@@ -149,6 +149,13 @@ def test_frozen_dataset_training_persists_run_metrics_registry_and_artifact(
         lambda: SimpleNamespace(model_artifacts_dir=artifacts_dir),
     )
 
+    audit_events: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        training_module,
+        "append_audit_event",
+        lambda **event: audit_events.append(event),
+    )
+
     model_version = training_module.train_registered_model(
         session=db_session,
         dataset_id=dataset.id,
@@ -171,6 +178,14 @@ def test_frozen_dataset_training_persists_run_metrics_registry_and_artifact(
     assert run.duration_ms is not None and run.duration_ms >= 0
     assert run.failure_summary is None
     assert run.output_artifact_uri == model_version.artifact_uri
+
+    assert len(audit_events) == 1
+    assert audit_events[0]["action"] == "training.execution"
+    assert audit_events[0]["resource_type"] == "training_run"
+    assert audit_events[0]["resource_id"] == str(run.id)
+    assert audit_events[0]["outcome"] == "SUCCEEDED"
+    assert audit_events[0]["request_id"] is None
+    assert audit_events[0]["details"]["output_model_version_id"] == str(model_version.id)
 
     artifact_path = artifacts_dir / model_version.artifact_uri
     assert artifact_path.is_file()
