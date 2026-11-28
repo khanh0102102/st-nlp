@@ -207,13 +207,13 @@ async def _store_attachment(
         )
     safe_name = _safe_filename(file.filename, mime_type)
 
-    root = _storage_root()
-    _recover_delete_tombstones(session, root)
-
     # Read the body before locking. The report row lock then serializes every
     # upload for this report across API worker processes until count + insert
-    # have committed, so the five-file limit cannot be raced.
+    # have committed, so the five-file limit cannot be raced. Ownership is
+    # checked before any local storage maintenance is performed.
     report = _owned_report(session, report_id, user.id, lock=True)
+    root = _storage_root()
+    _recover_delete_tombstones(session, root)
     count = session.scalar(
         select(func.count())
         .select_from(ReportAttachment)
@@ -596,9 +596,9 @@ def delete_citizen_report_attachment(
     session: Session = Depends(get_db),
     user: User = Depends(require_roles("CITIZEN")),
 ):
+    report = _owned_report(session, report_id, user.id, lock=True)
     root = _storage_root()
     _recover_delete_tombstones(session, root)
-    report = _owned_report(session, report_id, user.id, lock=True)
     attachment = session.scalar(
         select(ReportAttachment)
         .where(
