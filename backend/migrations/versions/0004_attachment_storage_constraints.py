@@ -53,8 +53,8 @@ def upgrade() -> None:
             ALTER TABLE report_attachments
             VALIDATE CONSTRAINT attachment_file_size_max_10_mib;
         END IF;
-    END
-    $$;
+    END;
+    $;
     """)
 
 
