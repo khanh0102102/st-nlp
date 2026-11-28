@@ -162,7 +162,6 @@ def train_registered_model(
             resource_id=dataset_id,
             outcome="FAILED",
             details={
-                "model_family": family,
                 "status": "REJECTED",
                 "reason_code": "UNSUPPORTED_MODEL_FAMILY",
             },
