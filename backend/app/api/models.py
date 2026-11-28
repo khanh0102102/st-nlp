@@ -111,8 +111,12 @@ def _audit(
             details=details,
         )
         return True
-    except OSError:
-        logger.exception("Model registry audit write failed")
+    except Exception:
+        logger.exception(
+            "Model registry audit write failed action=%s request_id=%s",
+            action,
+            getattr(request.state, "request_id", None),
+        )
         return False
 
 
@@ -220,12 +224,19 @@ def approve_model(
     if _sha256(_artifact_path(model.artifact_uri)) != model.artifact_checksum:
         raise HTTPException(status_code=409, detail="Model artifact checksum validation failed.")
 
+    previous_status = model.model_status
     model.model_status = "APPROVED"
     model.approved_by = staff.id
     model.approved_at = datetime.now(UTC)
     session.commit()
     session.refresh(model)
-    recorded = _audit(request, staff, "model.approved", model)
+    recorded = _audit(
+        request,
+        staff,
+        "model.approved",
+        model,
+        {"from_status": previous_status, "to_status": model.model_status},
+    )
     return {"data": _payload(model), "meta": {"audit_event_recorded": recorded}}
 
 
@@ -261,6 +272,7 @@ def activate_model(
     # unique index is immediate and must not see two ACTIVE rows mid-flush.
     if active_models:
         session.flush()
+    previous_status = model.model_status
     model.model_status = "ACTIVE"
     model.activated_at = now
     model.retired_at = None
@@ -278,7 +290,11 @@ def activate_model(
         staff,
         "model.activated",
         model,
-        {"retired_model_ids": [str(item.id) for item in active_models]},
+        {
+            "from_status": previous_status,
+            "to_status": model.model_status,
+            "retired_model_ids": [str(item.id) for item in active_models],
+        },
     )
     return {"data": _payload(model), "meta": {"audit_event_recorded": recorded}}
 
@@ -313,6 +329,7 @@ def rollback_model(
     # Preserve one-ACTIVE invariant with an immediate partial unique index.
     if active_models:
         session.flush()
+    previous_status = target.model_status
     target.model_status = "ACTIVE"
     target.activated_at = now
     target.retired_at = None
@@ -330,6 +347,10 @@ def rollback_model(
         staff,
         "model.rolled_back",
         target,
-        {"retired_model_ids": [str(item.id) for item in active_models]},
+        {
+            "from_status": previous_status,
+            "to_status": target.model_status,
+            "retired_model_ids": [str(item.id) for item in active_models],
+        },
     )
     return {"data": _payload(target), "meta": {"audit_event_recorded": recorded}}
