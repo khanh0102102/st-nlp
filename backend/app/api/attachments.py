@@ -38,7 +38,8 @@ MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES_PER_REPORT = 5
 _STORAGE_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
 _DELETE_TOMBSTONE_RE = re.compile(
-    r"^\.delete-([0-9a-f-]{36})-([0-9a-f-]{36})\.pending$"
+    r"^\.delete-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+    r"-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.pending$"
 )
 
 
