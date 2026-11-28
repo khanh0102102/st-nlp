@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+
+from app.infrastructure.request_id import RequestIDMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse
@@ -81,6 +83,10 @@ async def enforce_cookie_csrf(request, call_next):
             )
 
     return await call_next(request)
+
+
+# Keep request tracing outermost so CSRF short-circuits also receive X-Request-ID.
+app.add_middleware(RequestIDMiddleware)
 
 
 app.include_router(health_router)
