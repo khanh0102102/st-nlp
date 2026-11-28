@@ -83,9 +83,13 @@ class RequestIDMiddleware:
 
         try:
             await self.app(scope, receive, send_with_request_id)
-        except Exception:
-            self.logger.exception(
-                "Unhandled ASGI request failure method=%s path=%s",
+        except Exception as exc:
+            # Avoid logging exception text: database/client exceptions can contain
+            # bound parameters or user-submitted data. The type and request ID are
+            # sufficient for correlation while preserving the sensitive-data rule.
+            self.logger.error(
+                "Unhandled ASGI request failure exception_type=%s method=%s path=%s",
+                type(exc).__name__,
                 scope.get("method"),
                 scope.get("path"),
             )
