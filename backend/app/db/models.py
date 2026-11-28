@@ -44,6 +44,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "(auth_provider IS NOT NULL AND provider_subject IS NOT NULL)",
             name="auth_identity_pair",
         ),
+        CheckConstraint("session_version >= 1", name="session_version_positive"),
+        CheckConstraint(
+            "failed_login_attempts >= 0",
+            name="failed_login_attempts_nonnegative",
+        ),
         Index(
             "uq_users_auth_provider_subject",
             "auth_provider",
@@ -72,6 +77,15 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         String(30), nullable=False, default="ACTIVE", server_default=text("'ACTIVE'")
     )
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    session_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    failed_login_attempts: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    login_locked_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
 
 
 class IncidentCategory(UUIDPrimaryKeyMixin, TimestampMixin, Base):

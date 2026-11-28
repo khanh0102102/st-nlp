@@ -63,16 +63,22 @@ Lỗi:
 
 Cần chọn thống nhất 400/422 cho validation; không dùng hai kiểu tùy tiện.
 
-## 4. Authentication API dự kiến
+## 4. Authentication API hiện tại
 
 | Method | Endpoint | Mục đích | Quyền |
 |---|---|---|---|
-| GET | /api/v1/auth/google/start | Bắt đầu OAuth Google | Public |
-| GET | /api/v1/auth/google/callback | Xử lý callback | OAuth state |
-| GET | /api/v1/auth/me | Lấy identity/session hiện tại | Authenticated |
-| POST | /api/v1/auth/logout | Đăng xuất | Authenticated |
+| POST | /api/v1/auth/staff/login | Staff local login | Public + trusted Origin + rate limit |
+| GET | /api/v1/auth/google | Bắt đầu Google OIDC | Public + rate limit |
+| GET | /api/v1/auth/google/callback | OIDC callback | Authlib state/nonce + verified ID token |
+| GET | /api/v1/auth/me | Lấy identity/session hiện tại | Session ACTIVE, version còn hiệu lực |
+| GET | /api/v1/auth/csrf | Cấp signed CSRF token | Session ACTIVE |
+| POST | /api/v1/auth/logout | Đăng xuất và revoke các session cũ của tài khoản | Session + CSRF + trusted Origin |
 
-Cơ chế session/cookie hoặc bearer token còn TBD. Endpoint quản trị phải kiểm tra staff role; không mặc định login Google được cấp quyền Admin.
+Backend là nguồn xác thực và phân quyền. Google account mới chỉ được cấp CITIZEN; không liên kết tài khoản theo email và không tự cấp ADMIN/RECEIVER. Staff account chỉ được provisioning qua quy trình nội bộ.
+
+Cookie session có tuổi thọ 8 giờ và gắn session_version; CSRF token gắn với cùng version. Login rotate version; logout và thay đổi role/account invalidate version. Chính sách hiện tại là một session hiệu lực trên mỗi tài khoản, không tạo bảng session/permission. Rate-limit chi tiết, cookie flags, state/nonce, issuer/audience và phạm vi kiểm thử được mô tả tại [AUTHENTICATION_SESSION_SECURITY](../10_PROJECT_GOVERNANCE/AUTHENTICATION_SESSION_SECURITY.md).
+
+APP_ENV=development chỉ cho phép cookie session không Secure trên localhost. Môi trường dùng chung phải bật HTTPS/Secure cookie và cấu hình CORS allow-list phù hợp.
 
 ## 5. Citizen API dự kiến
 
@@ -261,4 +267,15 @@ Những route này chưa thay thế các endpoint còn lại trong API Specifica
 ### Giới hạn bảo đảm
 
 JSONL là sink dành cho local development, append-only theo cách triển khai hiện tại, có quyền file hạn chế và xử lý write failure rõ ràng. Nó KHÔNG phải tamper-proof, không đảm bảo durability/retention/backup hay access control đủ cho production. Production audit sink và tamper-evidence tiếp tục là quyết định riêng theo ADR-0004.
+
+## 16. Authentication and session security
+
+- Every protected request re-reads the account from PostgreSQL and rejects invalid signature, expired token, inactive account or mismatched session version.
+- The database trigger increments session version when roles or account status change. Role authorization uses current database roles, not frontend state or stale role claims.
+- Cookie-authenticated unsafe methods require an Origin in the configured allow-list and a signed CSRF token in both cookie and header.
+- Login success rotates the session version; logout increments it to revoke previously issued sessions for the account.
+- New Google users receive CITIZEN only. Google identity uses the stable provider subject sub, not email.
+- Staff provisioning is internal. There is no public staff registration route.
+- Staff failures are persistently locked after five consecutive bad passwords for 15 minutes; source-IP throttling is a process-local additional control.
+- See [AUTHENTICATION_SESSION_SECURITY](../10_PROJECT_GOVERNANCE/AUTHENTICATION_SESSION_SECURITY.md) for OIDC validation, session policy, rate-limit boundaries and live-Google verification caveats.
 

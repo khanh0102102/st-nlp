@@ -81,10 +81,10 @@ async def enforce_cookie_csrf(request, call_next):
         and SESSION_COOKIE_NAME in request.cookies
     ):
         origin = request.headers.get("origin")
-        if origin and origin not in set(settings.cors_origins):
+        if not origin or origin not in set(settings.cors_origins):
             return JSONResponse(
                 status_code=403,
-                content={"detail": "Invalid request origin."},
+                content={"detail": "A trusted Origin header is required."},
             )
 
         session_user_id = read_session_token(request.cookies[SESSION_COOKIE_NAME])
