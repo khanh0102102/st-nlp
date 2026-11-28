@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -527,7 +528,10 @@ def test_concurrent_uploads_cannot_race_past_five_file_limit(
             select(ReportAttachment).where(ReportAttachment.report_id == report_id)
         ).all()
         assert len(rows) == 5
-        uploaded = next((row for row in rows if row.upload_status == "READY"), None)
+        uploaded = next(
+            (row for row in rows if (storage / row.storage_key).is_file()),
+            None,
+        )
         if uploaded is not None:
             (storage / uploaded.storage_key).unlink(missing_ok=True)
         for row in rows:
