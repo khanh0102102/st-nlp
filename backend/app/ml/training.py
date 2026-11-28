@@ -365,7 +365,7 @@ def train_registered_model(
             failed_run.run_status = "FAILED"
             failed_run.finished_at = datetime.now(UTC)
             failed_run.duration_ms = int((time.monotonic() - started_clock) * 1000)
-            failed_run.failure_summary = f"{type(exc).__name__}: {exc}"[:2000]
+            failed_run.failure_summary = type(exc).__name__[:2000]
             session.commit()
         _audit_training_event(
             actor_id=created_by,
