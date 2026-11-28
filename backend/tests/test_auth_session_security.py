@@ -262,7 +262,12 @@ def test_logout_revokes_old_session_and_audits_event(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _auth_settings(monkeypatch)
-    user = _user(db_session, roles=["CITIZEN"])
+    user = _user(
+        db_session,
+        roles=["CITIZEN"],
+        provider="GOOGLE",
+        subject=f"google-logout-{uuid4().hex}",
+    )
     old_token = create_session_token(user.id, user.session_version)
     old_csrf = create_csrf_token(user.id, user.session_version)
     events: list[dict] = []
@@ -291,7 +296,7 @@ def test_logout_revokes_old_session_and_audits_event(
     assert logout.headers["X-Audit-Event-Recorded"] == "true"
     assert user.session_version == 2
     assert stale_session.status_code == 401
-    assert events[-1]["action"] == "auth.staff.logout"
+    assert events[-1]["action"] == "auth.google.logout"
     assert events[-1]["details"]["session_revoked"] is True
 
 
