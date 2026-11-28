@@ -524,7 +524,7 @@ class FakeGoogleClient:
             "iss": "https://accounts.google.com",
             "aud": "stnlp-test-client.apps.googleusercontent.com",
             "sub": "google-subject-stable-123",
-            "email": "verified-citizen@example.test",
+            "email": "verified-citizen@example.com",
             "email_verified": True,
             "iat": now,
             "exp": now + 600,
@@ -619,6 +619,7 @@ def test_google_oidc_rejects_invalid_state(
         {"aud": "another-client-id"},
         {"sub": ""},
         {"exp": 1},
+        {"email": "not-an-email"},
     ],
 )
 def test_google_oidc_rejects_invalid_nonce_identity_and_token_claims(
