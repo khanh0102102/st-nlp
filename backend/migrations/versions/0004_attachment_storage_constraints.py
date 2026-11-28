@@ -1,11 +1,11 @@
 """Constrain private attachment metadata to safe local-storage values.
 
-Revision ID: 0004_attachment_storage_constraints
+Revision ID: 0004_attachment_storage
 Revises: 0003_user_session_security
 """
 from alembic import op
 
-revision = "0004_attachment_storage_constraints"
+revision = "0004_attachment_storage"
 down_revision = "0003_user_session_security"
 branch_labels = None
 depends_on = None
