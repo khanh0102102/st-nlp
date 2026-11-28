@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime
 
 from authlib.integrations.starlette_client import OAuth
@@ -18,8 +19,42 @@ from app.core.sessions import (
     create_session_token,
 )
 from app.db.models import User
+from app.infrastructure.audit import append_audit_event
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
+
+
+def _audit_auth_event(
+    request: Request,
+    *,
+    actor_id,
+    action: str,
+    resource_type: str,
+    resource_id,
+    outcome: str,
+    details: dict[str, object] | None = None,
+) -> bool:
+    request_id = getattr(request.state, "request_id", None)
+    try:
+        append_audit_event(
+            actor_id=actor_id,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            outcome=outcome,
+            request_id=request_id,
+            details=details,
+        )
+        return True
+    except Exception:
+        logger.exception(
+            "Authentication audit write failed action=%s request_id=%s",
+            action,
+            request_id,
+        )
+        return False
 
 
 class StaffLoginRequest(BaseModel):
@@ -101,6 +136,15 @@ def staff_login(
         or not set(user.role_codes or []).intersection({"ADMIN", "RECEIVER"})
         or not verify_password(payload.password, user.password_hash)
     ):
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.staff.login",
+            resource_type="authentication",
+            resource_id="staff-login",
+            outcome="FAILED",
+            details={"auth_provider": "STAFF", "reason_code": "INVALID_CREDENTIALS"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -109,11 +153,21 @@ def staff_login(
     user.last_login_at = datetime.now(UTC)
     session.commit()
     _set_auth_cookie(response, user)
+    audit_recorded = _audit_auth_event(
+        request,
+        actor_id=user.id,
+        action="auth.staff.login",
+        resource_type="user",
+        resource_id=user.id,
+        outcome="SUCCEEDED",
+        details={"auth_provider": "STAFF", "account_status": user.account_status},
+    )
     return {
         "id": str(user.id),
         "email": user.email,
         "display_name": user.display_name,
         "role_codes": user.role_codes,
+        "meta": {"audit_event_recorded": audit_recorded},
     }
 
 
@@ -148,6 +202,7 @@ def issue_csrf_token(
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
+    request: Request,
     response: Response,
     user: User = Depends(require_csrf),
 ) -> Response:
@@ -165,17 +220,67 @@ def logout(
         httponly=False,
         samesite="strict",
     )
+    provider = "GOOGLE" if user.auth_provider == "GOOGLE" else "STAFF"
+    audit_recorded = _audit_auth_event(
+        request,
+        actor_id=user.id,
+        action="auth.google.logout" if provider == "GOOGLE" else "auth.staff.logout",
+        resource_type="user",
+        resource_id=user.id,
+        outcome="SUCCEEDED",
+        details={"auth_provider": provider},
+    )
+    response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
 @router.get("/google")
 async def google_login(request: Request):
-    google = _google_client()
-    return await google.authorize_redirect(
+    try:
+        google = _google_client()
+        response = await google.authorize_redirect(
+            request,
+            get_settings().google_redirect_uri,
+        )
+    except HTTPException as exc:
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.google.login.started",
+            resource_type="authentication",
+            resource_id="google-oauth",
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
+        )
+        raise
+    except Exception:
+        logger.exception("Google OAuth redirect failed")
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.google.login.started",
+            resource_type="authentication",
+            resource_id="google-oauth",
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_REDIRECT_FAILED"},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Google sign-in could not be started.",
+        ) from None
+
+    audit_recorded = _audit_auth_event(
         request,
-        get_settings().google_redirect_uri,
+        actor_id=None,
+        action="auth.google.login.started",
+        resource_type="authentication",
+        resource_id="google-oauth",
+        outcome="SUCCEEDED",
+        details={"auth_provider": "GOOGLE"},
     )
+    response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+    return response
 
 
 @router.get("/google/callback", name="google_callback")
@@ -189,6 +294,15 @@ async def google_callback(
         userinfo = token.get("userinfo") or {}
     except Exception:
         request.session.clear()
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.google.login",
+            resource_type="authentication",
+            resource_id="google-oauth",
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "TOKEN_EXCHANGE_FAILED"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Google sign-in could not be completed.",
@@ -197,6 +311,15 @@ async def google_callback(
     subject = userinfo.get("sub")
     email = userinfo.get("email")
     if not subject or not email or userinfo.get("email_verified") is not True:
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.google.login",
+            resource_type="authentication",
+            resource_id="google-oauth",
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "UNVERIFIED_IDENTITY"},
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Google did not provide a verified account identity.",
@@ -208,6 +331,7 @@ async def google_callback(
             User.provider_subject == subject,
         )
     )
+    account_audit_recorded = True
     if user is None:
         user = User(
             auth_provider="GOOGLE",
@@ -221,8 +345,30 @@ async def google_callback(
         session.add(user)
         session.commit()
         session.refresh(user)
+        account_audit_recorded = _audit_auth_event(
+            request,
+            actor_id=None,
+            action="account.google.created",
+            resource_type="user",
+            resource_id=user.id,
+            outcome="SUCCEEDED",
+            details={
+                "auth_provider": "GOOGLE",
+                "role_codes": ["CITIZEN"],
+                "account_status": "ACTIVE",
+            },
+        )
 
     if user.account_status != "ACTIVE":
+        _audit_auth_event(
+            request,
+            actor_id=user.id,
+            action="auth.google.login",
+            resource_type="user",
+            resource_id=user.id,
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "ACCOUNT_INACTIVE"},
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account is not active.",
@@ -236,4 +382,16 @@ async def google_callback(
     )
     _set_auth_cookie(response, user)
     request.session.clear()
+    login_audit_recorded = _audit_auth_event(
+        request,
+        actor_id=user.id,
+        action="auth.google.login",
+        resource_type="user",
+        resource_id=user.id,
+        outcome="SUCCEEDED",
+        details={"auth_provider": "GOOGLE", "account_status": user.account_status},
+    )
+    response.headers["X-Audit-Event-Recorded"] = (
+        "true" if account_audit_recorded and login_audit_recorded else "false"
+    )
     return response
