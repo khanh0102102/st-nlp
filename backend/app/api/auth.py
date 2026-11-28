@@ -137,7 +137,7 @@ def staff_login(
         or not set(user.role_codes or []).intersection({"ADMIN", "RECEIVER"})
         or not verify_password(payload.password, user.password_hash)
     ):
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.staff.login",
@@ -149,6 +149,7 @@ def staff_login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
+            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
         )
 
     user.last_login_at = datetime.now(UTC)
@@ -244,8 +245,8 @@ async def google_login(request: Request):
             request,
             get_settings().google_redirect_uri,
         )
-    except HTTPException:
-        _audit_auth_event(
+    except HTTPException as exc:
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.google.login.started",
@@ -254,6 +255,8 @@ async def google_login(request: Request):
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
         )
+        exc.headers = exc.headers or {}
+        exc.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
         raise
     except Exception as exc:
         logger.error(
@@ -261,7 +264,7 @@ async def google_login(request: Request):
             type(exc).__name__,
             getattr(request.state, "request_id", None),
         )
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.google.login.started",
@@ -273,6 +276,7 @@ async def google_login(request: Request):
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Google sign-in could not be started.",
+            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
         ) from None
 
     audit_recorded = _audit_auth_event(
@@ -297,9 +301,9 @@ async def google_callback(
         google = _google_client()
         token = await google.authorize_access_token(request)
         userinfo = token.get("userinfo") or {}
-    except HTTPException:
+    except HTTPException as exc:
         request.session.clear()
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.google.login",
@@ -308,10 +312,12 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
         )
+        exc.headers = exc.headers or {}
+        exc.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
         raise
     except Exception:
         request.session.clear()
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.google.login",
@@ -323,12 +329,13 @@ async def google_callback(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Google sign-in could not be completed.",
+            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
         ) from None
 
     subject = userinfo.get("sub")
     email = userinfo.get("email")
     if not subject or not email or userinfo.get("email_verified") is not True:
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
             action="auth.google.login",
@@ -340,6 +347,7 @@ async def google_callback(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Google did not provide a verified account identity.",
+            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
         )
 
     user = session.scalar(
@@ -377,7 +385,7 @@ async def google_callback(
         )
 
     if user.account_status != "ACTIVE":
-        _audit_auth_event(
+        audit_recorded = _audit_auth_event(
             request,
             actor_id=user.id,
             action="auth.google.login",
@@ -389,6 +397,7 @@ async def google_callback(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account is not active.",
+            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
         )
 
     user.last_login_at = datetime.now(UTC)
