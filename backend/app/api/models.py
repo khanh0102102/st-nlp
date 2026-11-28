@@ -189,7 +189,7 @@ def register_model(
         staff,
         "model.registered",
         model,
-        {"model_family": model.model_family, "version_label": model.version_label},
+        {"model_family": model.model_family},
     )
     return {"data": _payload(model), "meta": {"audit_event_recorded": recorded}}
 
