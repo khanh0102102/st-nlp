@@ -13,6 +13,10 @@ _request_id_context: ContextVar[str | None] = ContextVar(
 )
 
 
+def current_request_id() -> str | None:
+    return _request_id_context.get()
+
+
 def install_request_id_log_record_factory() -> None:
     """Attach the active request ID to every log record and rendered log message."""
     current_factory = logging.getLogRecordFactory()
