@@ -281,6 +281,9 @@ def test_citizen_cannot_target_another_users_profile(
         ({"display_name": "x" * 151}, 422),
         ({"avatar_url": "http://images.example.com/avatar.png"}, 422),
         ({"avatar_url": "javascript:alert(1)"}, 422),
+        ({"avatar_url": "https://user:secret@images.example.com/avatar.png"}, 422),
+        ({"avatar_url": "https://images.example.com:bad/avatar.png"}, 422),
+        ({"avatar_url": "https://images.example.com/avatar.png#fragment"}, 422),
         ({"avatar_url": ""}, 422),
     ],
 )
