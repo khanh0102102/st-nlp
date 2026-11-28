@@ -645,7 +645,11 @@ def _persist_prediction(
         if (error_code or candidate_error_code) else None,
         processing_time_ms=processing_time_ms,
     )
+    # The composite FK on predictions references (preprocessing_run_id,
+    # report_id). There is no ORM relationship to express this dependency, so
+    # force the preprocessing row into the transaction before adding Prediction.
     session.add(preprocessing)
+    session.flush()
     session.add(prediction)
     session.commit()
     session.refresh(prediction)
