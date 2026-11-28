@@ -18,11 +18,12 @@ _REQUEST_ID_RE = re.compile(
     re.IGNORECASE,
 )
 _SENSITIVE_KEY_PARTS = (
-    "raw", "content", "text", "password", "token", "secret", "cookie",
-    "authorization", "credential", "session", "email", "phone", "address",
-    "avatar", "image", "photo", "payload", "prompt", "response", "note",
-    "query", "body", "url", "uri", "path", "filename", "storagekey",
-    "file", "binary", "blob",
+    "raw", "content", "text", "password", "passwd", "token", "secret",
+    "cookie", "authorization", "credential", "session", "email", "phone",
+    "address", "avatar", "image", "photo", "payload", "prompt", "response",
+    "note", "query", "body", "url", "uri", "path", "filename", "storagekey",
+    "filecontent", "filebytes", "binary", "blob", "privatekey", "apikey",
+    "authcode", "oauthcode",
 )
 _EMAIL_RE = re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.IGNORECASE)
 _BEARER_RE = re.compile(r"\bBearer\s+\S+", re.IGNORECASE)
