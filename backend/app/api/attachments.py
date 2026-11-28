@@ -178,7 +178,10 @@ def _write_private_file(target: Path, content: bytes) -> None:
             output.flush()
             os.fsync(output.fileno())
     except Exception:
-        target.unlink(missing_ok=True)
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).exception("Failed to clean partial private attachment.")
         raise
 
 
@@ -230,7 +233,10 @@ async def _store_attachment(
     try:
         _write_private_file(target, content)
     except OSError:
-        target.unlink(missing_ok=True)
+        try:
+            target.unlink(missing_ok=True)
+        except OSError:
+            logging.getLogger(__name__).exception("Failed to clean partial attachment write.")
         logging.getLogger(__name__).exception("Attachment local write failed.")
         raise HTTPException(
             status_code=503,
@@ -256,14 +262,20 @@ async def _store_attachment(
         # The standard PostgreSQL failure path is compensated synchronously.
         # If a database/network failure leaves commit outcome uncertain, retain
         # the file when a fresh read can still see its metadata row.
-        persisted = False
+        persisted: bool | None = None
         try:
             persisted = session.scalar(
                 select(ReportAttachment.id).where(ReportAttachment.id == attachment.id)
             ) is not None
         except Exception:
             session.rollback()
-        if not persisted:
+            # An unavailable database makes the commit outcome ambiguous. Keep
+            # the file rather than risk a committed metadata row with no object.
+            logging.getLogger(__name__).exception(
+                "Attachment commit outcome is unknown; retaining file for reconciliation attachment_id=%s",
+                attachment.id,
+            )
+        if persisted is False:
             try:
                 target.unlink(missing_ok=True)
             except OSError:
