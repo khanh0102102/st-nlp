@@ -116,6 +116,7 @@ def append_audit_event(
     with _write_lock:
         fd = os.open(path, flags, 0o600)
         try:
+            os.fchmod(fd, 0o600)
             remaining = memoryview(encoded)
             while remaining:
                 written = os.write(fd, remaining)
