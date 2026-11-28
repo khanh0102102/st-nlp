@@ -3,12 +3,14 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-import httpx
 import re
 import uuid
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
+
+import httpx
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -159,6 +161,483 @@ def _audit(
         return False
 
 
+INFERENCE_TIMEOUT_SECONDS = 8.0
+ALLOWED_INFERENCE_STATUSES = {
+    "PENDING",
+    "SUCCEEDED",
+    "INSUFFICIENT_INFORMATION",
+    "INVALID_INPUT",
+    "INFERENCE_FAILED",
+}
+ALLOWED_CONFIDENCE_TYPES = {
+    "RAW_DECISION_SCORE",
+    "MODEL_PROBABILITY_UNCALIBRATED",
+    "CALIBRATED_PROBABILITY",
+}
+
+
+def _request_ml_prediction(
+    report_id: UUID,
+    *,
+    ml_service_url: str,
+    ml_internal_token: str,
+) -> tuple[dict | None, str | None]:
+    """Call the inference service only after the report transaction has committed."""
+    if not ml_service_url.strip():
+        return None, "ML_SERVICE_NOT_CONFIGURED"
+
+    try:
+        with httpx.Client(
+            timeout=httpx.Timeout(INFERENCE_TIMEOUT_SECONDS, connect=2.0)
+        ) as client:
+            response = client.post(
+                ml_service_url.rstrip("/") + "/internal/v1/predict",
+                headers={"Authorization": f"Bearer {ml_internal_token}"},
+                json={"report_id": str(report_id)},
+            )
+    except httpx.TimeoutException:
+        logging.getLogger(__name__).warning(
+            "ML inference timed out report_id=%s", report_id
+        )
+        return None, "ML_SERVICE_TIMEOUT"
+    except httpx.HTTPError as exc:
+        logging.getLogger(__name__).warning(
+            "ML inference request failed exception_type=%s report_id=%s",
+            type(exc).__name__,
+            report_id,
+        )
+        return None, "ML_SERVICE_UNAVAILABLE"
+
+    if response.status_code == 409:
+        return None, "NO_ACTIVE_MODEL"
+    if response.status_code != 200:
+        code = (
+            "ML_SERVICE_UNAVAILABLE"
+            if response.status_code >= 500
+            else "ML_SERVICE_REJECTED"
+        )
+        logging.getLogger(__name__).warning(
+            "ML inference returned HTTP %s report_id=%s",
+            response.status_code,
+            report_id,
+        )
+        return None, code
+
+    try:
+        body = response.json()
+    except (ValueError, TypeError):
+        return None, "ML_RESPONSE_MALFORMED"
+
+    candidate = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(candidate, dict):
+        return None, "ML_RESPONSE_MALFORMED"
+    return candidate, None
+
+
+def _candidate_model(
+    session: Session,
+    candidate: dict,
+    inference_status: str,
+) -> tuple[ModelVersion | None, str | None]:
+    model_value = candidate.get("model_version_id")
+    if model_value is None and isinstance(candidate.get("model_version"), dict):
+        model_value = candidate["model_version"].get("id")
+
+    if model_value is None:
+        return (
+            (None, "MODEL_NOT_FOUND")
+            if inference_status == "SUCCEEDED"
+            else (None, None)
+        )
+
+    try:
+        model_id = UUID(str(model_value))
+    except (ValueError, TypeError, AttributeError):
+        return None, "MODEL_NOT_FOUND"
+
+    model = session.get(ModelVersion, model_id)
+    if model is None:
+        return None, "MODEL_NOT_FOUND"
+    return model, None
+
+
+def _candidate_category(
+    session: Session,
+    candidate: dict,
+) -> tuple[IncidentCategory | None, str | None]:
+    value = candidate.get("predicted_category")
+    if value is None:
+        value = candidate.get("predicted_category_id")
+
+    category_id_value = None
+    category_code_value = None
+    if isinstance(value, dict):
+        category_id_value = value.get("id") or value.get("category_id")
+        category_code_value = value.get("category_code")
+    elif isinstance(value, str):
+        try:
+            UUID(value)
+            category_id_value = value
+        except ValueError:
+            category_code_value = value
+    else:
+        return None, "INVALID_CATEGORY"
+
+    category_by_id = None
+    if category_id_value is not None:
+        try:
+            category_by_id = session.get(IncidentCategory, UUID(str(category_id_value)))
+        except (ValueError, TypeError, AttributeError):
+            return None, "INVALID_CATEGORY"
+        if category_by_id is None or not category_by_id.is_active:
+            return None, "INVALID_CATEGORY"
+
+    category_by_code = None
+    if category_code_value is not None:
+        if not isinstance(category_code_value, str) or not category_code_value.strip():
+            return None, "INVALID_CATEGORY"
+        category_by_code = session.scalar(
+            select(IncidentCategory).where(
+                IncidentCategory.category_code == category_code_value.strip(),
+                IncidentCategory.is_active.is_(True),
+            )
+        )
+        if category_by_code is None:
+            return None, "INVALID_CATEGORY"
+
+    if (
+        category_by_id is not None
+        and category_by_code is not None
+        and category_by_id.id != category_by_code.id
+    ):
+        return None, "INVALID_CATEGORY"
+    category = category_by_id or category_by_code
+    return (category, None) if category is not None else (None, "INVALID_CATEGORY")
+
+
+def _candidate_confidence(candidate: dict) -> tuple[Decimal | None, str | None, str | None]:
+    raw_value = candidate.get("confidence_value")
+    confidence_type = candidate.get("confidence_type")
+    if confidence_type is not None and confidence_type not in ALLOWED_CONFIDENCE_TYPES:
+        return None, None, "ML_RESPONSE_MALFORMED"
+    if raw_value is None:
+        return None, confidence_type, None
+    if isinstance(raw_value, bool):
+        return None, None, "ML_RESPONSE_MALFORMED"
+
+    try:
+        value = Decimal(str(raw_value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None, None, "ML_RESPONSE_MALFORMED"
+
+    # predictions.confidence_value is NUMERIC(12, 10): retain only values
+    # representable by that column instead of letting the DB silently overflow.
+    if not value.is_finite() or abs(value) > Decimal("99.9999999999"):
+        return None, None, "ML_RESPONSE_MALFORMED"
+    if confidence_type is None:
+        return None, None, "ML_RESPONSE_MALFORMED"
+    if (
+        confidence_type != "RAW_DECISION_SCORE"
+        and not Decimal("0") <= value <= Decimal("1")
+    ):
+        return None, None, "ML_RESPONSE_MALFORMED"
+    return value, confidence_type, None
+
+
+def _candidate_preprocessing(
+    session: Session,
+    report_id: UUID,
+    candidate: dict,
+    model: ModelVersion | None,
+    *,
+    transport_error: str | None,
+) -> tuple[PreprocessingRun, str | None]:
+    metadata = candidate.get("preprocessing_run")
+    if metadata is None:
+        metadata = candidate.get("preprocessing")
+    if metadata is None:
+        metadata = {}
+    if not isinstance(metadata, dict):
+        metadata = {}
+        metadata_error = "ML_RESPONSE_MALFORMED"
+    else:
+        metadata_error = None
+
+    run_id_value = candidate.get("preprocessing_run_id") or metadata.get("id")
+    if run_id_value is None:
+        run_id = uuid.uuid4()
+    else:
+        try:
+            run_id = UUID(str(run_id_value))
+        except (ValueError, TypeError, AttributeError):
+            run_id = uuid.uuid4()
+            metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    existing = session.get(PreprocessingRun, run_id)
+    if existing is not None:
+        if existing.report_id != report_id:
+            return (
+                PreprocessingRun(
+                    report_id=report_id,
+                    preprocessing_version="nlp-not-configured",
+                    pipeline_name="not-run",
+                    normalization_config_json={"status": "not_run"},
+                    processing_status="SKIPPED",
+                    error_code="PREPROCESSING_RUN_MISMATCH",
+                ),
+                "PREPROCESSING_RUN_MISMATCH",
+            )
+        return existing, metadata_error
+
+    preprocessing_version = (
+        candidate.get("preprocessing_version")
+        or metadata.get("preprocessing_version")
+        or (model.preprocessing_version if model is not None else "nlp-not-configured")
+    )
+    pipeline_name = (
+        metadata.get("pipeline_name")
+        or candidate.get("pipeline_name")
+        or (model.algorithm_name if model is not None else "not-run")
+    )
+    if not isinstance(preprocessing_version, str) or not preprocessing_version.strip():
+        preprocessing_version = (
+            model.preprocessing_version if model is not None else "nlp-not-configured"
+        )
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+    if not isinstance(pipeline_name, str) or not pipeline_name.strip():
+        pipeline_name = "not-run"
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    if (
+        model is not None
+        and preprocessing_version != model.preprocessing_version
+    ):
+        metadata_error = metadata_error or "PREPROCESSING_VERSION_MISMATCH"
+
+    normalization = (
+        metadata.get("normalization_config_json")
+        or metadata.get("normalization_config")
+        or candidate.get("normalization_config_json")
+        or {}
+    )
+    stopwords = metadata.get("stopword_config_json") or metadata.get("stopword_config")
+    if not isinstance(normalization, dict) or (
+        stopwords is not None and not isinstance(stopwords, dict)
+    ):
+        normalization = {}
+        stopwords = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    processed_text = metadata.get("processed_text", candidate.get("processed_text"))
+    if processed_text is not None and not isinstance(processed_text, str):
+        processed_text = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    input_fingerprint = metadata.get("input_fingerprint")
+    if input_fingerprint is not None and (
+        not isinstance(input_fingerprint, str)
+        or len(input_fingerprint) != 64
+        or any(character not in "0123456789abcdef" for character in input_fingerprint.lower())
+    ):
+        input_fingerprint = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    run_status = (
+        metadata.get("processing_status")
+        or candidate.get("preprocessing_status")
+    )
+    if run_status is None:
+        if transport_error in {"ML_SERVICE_NOT_CONFIGURED", "NO_ACTIVE_MODEL",
+                               "ML_SERVICE_TIMEOUT", "ML_SERVICE_UNAVAILABLE",
+                               "ML_SERVICE_REJECTED", "ML_RESPONSE_MALFORMED"}:
+            run_status = "SKIPPED"
+        else:
+            run_status = "SUCCEEDED"
+    if run_status not in {"SUCCEEDED", "FAILED", "SKIPPED"}:
+        run_status = "FAILED"
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    processing_time_ms = metadata.get(
+        "processing_time_ms", candidate.get("preprocessing_time_ms")
+    )
+    if processing_time_ms is not None and (
+        isinstance(processing_time_ms, bool)
+        or not isinstance(processing_time_ms, int)
+        or processing_time_ms < 0
+    ):
+        processing_time_ms = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    tokenizer_name = metadata.get("tokenizer_name")
+    tokenizer_version = metadata.get("tokenizer_version")
+    if tokenizer_name is not None and not isinstance(tokenizer_name, str):
+        tokenizer_name = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+    if tokenizer_version is not None and not isinstance(tokenizer_version, str):
+        tokenizer_version = None
+        metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
+
+    run = PreprocessingRun(
+        id=run_id,
+        report_id=report_id,
+        preprocessing_version=preprocessing_version[:80],
+        pipeline_name=pipeline_name[:100],
+        tokenizer_name=tokenizer_name[:100] if tokenizer_name else None,
+        tokenizer_version=tokenizer_version[:80] if tokenizer_version else None,
+        normalization_config_json=normalization,
+        stopword_config_json=stopwords,
+        processed_text=processed_text,
+        input_fingerprint=input_fingerprint,
+        processing_status=run_status,
+        error_code=(
+            metadata.get("error_code")[:80]
+            if isinstance(metadata.get("error_code"), str)
+            else None
+        ),
+        processing_time_ms=processing_time_ms,
+    )
+    return run, metadata_error
+
+
+def _persist_prediction(
+    session: Session,
+    report: Report,
+    candidate: dict | None,
+    *,
+    transport_error: str | None = None,
+) -> Prediction:
+    """Append exactly one prediction after inference; never mutate a prediction row."""
+    candidate = candidate if isinstance(candidate, dict) else {}
+    requested_status = candidate.get("inference_status")
+    status_is_valid = requested_status in ALLOWED_INFERENCE_STATUSES
+    inference_status = requested_status if status_is_valid else "INFERENCE_FAILED"
+    error_code = transport_error
+    if not status_is_valid:
+        error_code = error_code or "ML_RESPONSE_MALFORMED"
+
+    model, model_error = _candidate_model(
+        session, candidate, inference_status
+    )
+    error_code = error_code or model_error
+
+    preprocessing, preprocessing_error = _candidate_preprocessing(
+        session,
+        report.id,
+        candidate,
+        model,
+        transport_error=transport_error,
+    )
+    error_code = error_code or preprocessing_error
+
+    category = None
+    confidence_value = None
+    confidence_type = None
+    needs_review = True
+
+    if error_code is None and inference_status == "SUCCEEDED":
+        category, category_error = _candidate_category(session, candidate)
+        error_code = error_code or category_error
+
+        confidence_value, confidence_type, confidence_error = _candidate_confidence(
+            candidate
+        )
+        error_code = error_code or confidence_error
+
+        requested_review = candidate.get("needs_review", True)
+        if not isinstance(requested_review, bool):
+            error_code = error_code or "ML_RESPONSE_MALFORMED"
+        else:
+            needs_review = requested_review
+
+        if preprocessing.processing_status != "SUCCEEDED":
+            error_code = error_code or "PREPROCESSING_FAILED"
+
+    elif inference_status != "SUCCEEDED":
+        # The database contract forbids a category on any non-success row.
+        if candidate.get("predicted_category") is not None or candidate.get(
+            "predicted_category_id"
+        ) is not None:
+            error_code = error_code or "ML_RESPONSE_MALFORMED"
+
+    if error_code is not None:
+        inference_status = "INFERENCE_FAILED"
+        category = None
+        confidence_value = None
+        confidence_type = None
+        needs_review = True
+
+    processing_time_ms = candidate.get("processing_time_ms")
+    if processing_time_ms is not None and (
+        isinstance(processing_time_ms, bool)
+        or not isinstance(processing_time_ms, int)
+        or processing_time_ms < 0
+    ):
+        processing_time_ms = None
+        inference_status = "INFERENCE_FAILED"
+        category = None
+        confidence_value = None
+        confidence_type = None
+        needs_review = True
+        error_code = error_code or "ML_RESPONSE_MALFORMED"
+
+    prediction = Prediction(
+        report_id=report.id,
+        preprocessing_run_id=preprocessing.id,
+        model_version_id=model.id if model is not None else None,
+        predicted_category_id=category.id if category is not None else None,
+        confidence_value=confidence_value,
+        confidence_type=confidence_type,
+        needs_review=needs_review,
+        inference_status=inference_status,
+        error_code=(error_code or candidate.get("error_code")),
+        processing_time_ms=processing_time_ms,
+    )
+    session.add(preprocessing)
+    session.add(prediction)
+    session.commit()
+    session.refresh(prediction)
+    return prediction
+
+
+def _prediction_payload(session: Session, prediction: Prediction) -> dict:
+    category = (
+        session.get(IncidentCategory, prediction.predicted_category_id)
+        if prediction.predicted_category_id else None
+    )
+    model = (
+        session.get(ModelVersion, prediction.model_version_id)
+        if prediction.model_version_id else None
+    )
+    preprocessing = session.get(PreprocessingRun, prediction.preprocessing_run_id)
+    return {
+        "id": str(prediction.id),
+        "predicted_category_id": (
+            str(prediction.predicted_category_id)
+            if prediction.predicted_category_id else None
+        ),
+        "predicted_category": _category_payload(category),
+        "model_version_id": (
+            str(prediction.model_version_id)
+            if prediction.model_version_id else None
+        ),
+        "model_version": model.version_label if model else None,
+        "preprocessing_run_id": str(prediction.preprocessing_run_id),
+        "preprocessing_version": (
+            preprocessing.preprocessing_version if preprocessing else None
+        ),
+        "confidence_value": (
+            float(prediction.confidence_value)
+            if prediction.confidence_value is not None else None
+        ),
+        "confidence_type": prediction.confidence_type,
+        "inference_status": prediction.inference_status,
+        "needs_review": prediction.needs_review,
+        "error_code": prediction.error_code,
+        "processing_time_ms": prediction.processing_time_ms,
+        "created_at": prediction.created_at.isoformat(),
+    }
+
+
 @catalog_router.get("/categories")
 def list_categories(session: Session = Depends(get_db)):
     rows = session.scalars(
@@ -220,106 +699,55 @@ def create_report(
             status_code=422,
             detail="Latitude and longitude must be provided together.",
         )
-    # Validate whitespace without altering the citizen's submitted text.
     raw_content = payload.raw_content
     if not raw_content.strip():
         raise HTTPException(status_code=422, detail="Report content is required.")
 
     report = Report(
-        user_id=user.id, raw_content=raw_content,
+        user_id=user.id,
+        raw_content=raw_content,
         address=payload.address.strip() if payload.address else None,
-        latitude=payload.latitude, longitude=payload.longitude,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
         status="SUBMITTED",
     )
     session.add(report)
-    session.flush()
 
-    # Until a model is registered, save the report and an explicit unavailable
-    # inference record. Do not invent an AI label or substitute OTHER.
-    preprocessing = PreprocessingRun(
-        report_id=report.id,
-        preprocessing_version="nlp-not-configured",
-        pipeline_name="not-run",
-        normalization_config_json={"status": "not_configured"},
-        processing_status="SKIPPED",
-        error_code="NLP_PIPELINE_NOT_READY",
-    )
-    session.add(preprocessing)
-    session.flush()
-    prediction = Prediction(
-        report_id=report.id,
-        preprocessing_run_id=preprocessing.id,
-        model_version_id=None,
-        predicted_category_id=None,
-        confidence_value=None,
-        confidence_type=None,
-        needs_review=True,
-        inference_status="INFERENCE_FAILED",
-        error_code="NO_ACTIVE_MODEL",
-    )
-    session.add(prediction)
+    # Phase 1: commit the citizen's report before any network dependency. If ML
+    # is slow or down, this transaction is already durable and is never rolled back.
     session.commit()
     session.refresh(report)
 
-    prediction_payload = {
-        "id": str(prediction.id),
-        "inference_status": prediction.inference_status,
-        "needs_review": True,
-        "predicted_category": None,
-        "confidence_value": None,
-        "confidence_type": None,
-    }
     settings = get_settings()
-    if settings.ml_service_url.strip():
-        try:
-            with httpx.Client(timeout=8.0) as client:
-                response = client.post(
-                    settings.ml_service_url.rstrip("/") + "/internal/v1/predict",
-                    headers={
-                        "Authorization": "Bearer "
-                        + settings.ml_internal_token.get_secret_value()
-                    },
-                    json={"report_id": str(report.id)},
-                )
-            if response.status_code == 200:
-                body = response.json()
-                candidate = body.get("data") if isinstance(body, dict) else None
-                allowed_statuses = {
-                    "PENDING", "SUCCEEDED", "INSUFFICIENT_INFORMATION",
-                    "INVALID_INPUT", "INFERENCE_FAILED",
-                }
-                if (
-                    not isinstance(candidate, dict)
-                    or candidate.get("inference_status") not in allowed_statuses
-                    or (
-                        candidate.get("inference_status") == "SUCCEEDED"
-                        and candidate.get("predicted_category") is None
-                    )
-                    or (
-                        candidate.get("inference_status") != "SUCCEEDED"
-                        and candidate.get("predicted_category") is not None
-                    )
-                    or (
-                        candidate.get("confidence_value") is not None
-                        and candidate.get("confidence_type") is None
-                    )
-                ):
-                    raise ValueError("ML service response does not match the prediction contract.")
-                prediction_payload = candidate
-            elif response.status_code != 409:
-                logging.getLogger(__name__).warning(
-                    "ML service returned HTTP %s for report %s",
-                    response.status_code,
-                    report.id,
-                )
-        except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
-            logging.getLogger(__name__).info(
-                "ML service unavailable or returned an invalid response (%s); report %s remains saved without a successful inference.",
-                type(exc).__name__,
-                report.id,
-            )
+    candidate, transport_error = _request_ml_prediction(
+        report.id,
+        ml_service_url=settings.ml_service_url,
+        ml_internal_token=settings.ml_internal_token.get_secret_value(),
+    )
 
-    # Audit every accepted report, including the normal no-ML-service path.
+    # Phase 2: append the preprocessing run and exactly one final prediction in a
+    # separate transaction. The predictions table is append-only: no placeholder
+    # row is inserted and no existing prediction is updated.
+    try:
+        prediction = _persist_prediction(
+            session,
+            report,
+            candidate,
+            transport_error=transport_error,
+        )
+    except Exception:
+        session.rollback()
+        logging.getLogger(__name__).exception(
+            "Prediction persistence failed after durable report creation report_id=%s",
+            report.id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Report was saved, but its prediction could not be persisted.",
+        ) from None
+
+    # Read the response from the committed row, not from the remote payload.
+    prediction_payload = _prediction_payload(session, prediction)
     recorded = _audit(
         request,
         actor_id=user.id,
@@ -328,20 +756,24 @@ def create_report(
         resource_id=report.id,
         details={
             "status": report.status,
-            "inference_status": prediction_payload["inference_status"],
+            "inference_status": prediction.inference_status,
+            "prediction_id": str(prediction.id),
+            "model_version_id": (
+                str(prediction.model_version_id)
+                if prediction.model_version_id else None
+            ),
+            "preprocessing_run_id": str(prediction.preprocessing_run_id),
+            "error_code": prediction.error_code,
             "attachment_count": 0,
         },
     )
     return {
         "data": _report_payload(report),
         "meta": {
-            "prediction": {
-                **prediction_payload,
-            },
+            "prediction": prediction_payload,
             "audit_event_recorded": recorded,
         },
     }
-
 
 @citizen_router.get("/citizen/reports")
 def list_my_reports(
@@ -401,30 +833,12 @@ def get_my_prediction(
     _owned_report(session, report_id, user.id)
     prediction = session.scalar(
         select(Prediction).where(Prediction.report_id == report_id)
-        .order_by(desc(Prediction.created_at)).limit(1)
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
+        .limit(1)
     )
     if prediction is None:
         raise HTTPException(status_code=404, detail="Prediction not found.")
-    category = (
-        session.get(IncidentCategory, prediction.predicted_category_id)
-        if prediction.predicted_category_id else None
-    )
-    model = (
-        session.get(ModelVersion, prediction.model_version_id)
-        if prediction.model_version_id else None
-    )
-    return {"data": {
-        "id": str(prediction.id),
-        "predicted_category": _category_payload(category),
-        "confidence_value": (
-            float(prediction.confidence_value)
-            if prediction.confidence_value is not None else None
-        ),
-        "confidence_type": prediction.confidence_type,
-        "model_version": model.version_label if model else None,
-        "inference_status": prediction.inference_status,
-        "needs_review": prediction.needs_review,
-    }}
+    return {"data": _prediction_payload(session, prediction)}
 
 
 @citizen_router.get("/citizen/reports/{report_id}/history")
@@ -451,6 +865,10 @@ def get_my_report_history(
             "action": event["action"],
             "timestamp": event["timestamp"],
             "status": event.get("details", {}).get("to_status"),
+            "inference_status": event.get("details", {}).get("inference_status"),
+            "prediction_id": event.get("details", {}).get("prediction_id"),
+            "model_version_id": event.get("details", {}).get("model_version_id"),
+            "preprocessing_run_id": event.get("details", {}).get("preprocessing_run_id"),
         }
         for event in events if event.get("action") in public_actions
     ]}
@@ -725,26 +1143,9 @@ def admin_list_predictions(
         raise HTTPException(status_code=404, detail="Report not found.")
     rows = session.scalars(
         select(Prediction).where(Prediction.report_id == report_id)
-        .order_by(desc(Prediction.created_at))
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
     ).all()
-    data = []
-    for row in rows:
-        category = (
-            session.get(IncidentCategory, row.predicted_category_id)
-            if row.predicted_category_id else None
-        )
-        model = session.get(ModelVersion, row.model_version_id) if row.model_version_id else None
-        data.append({
-            "id": str(row.id),
-            "predicted_category": _category_payload(category),
-            "confidence_value": float(row.confidence_value) if row.confidence_value is not None else None,
-            "confidence_type": row.confidence_type,
-            "model_version": model.version_label if model else None,
-            "inference_status": row.inference_status,
-            "needs_review": row.needs_review,
-            "created_at": row.created_at.isoformat(),
-        })
-    return {"data": data}
+    return {"data": [_prediction_payload(session, row) for row in rows]}
 
 
 def _attachment_file_for_admin(
@@ -782,7 +1183,7 @@ def admin_get_report(
     ).all()
     predictions = session.scalars(
         select(Prediction).where(Prediction.report_id == report.id)
-        .order_by(desc(Prediction.created_at))
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
     ).all()
     return {
         "data": _report_payload(report, category, include_owner=True),
@@ -794,15 +1195,7 @@ def admin_get_report(
             } for item in attachments
         ],
         "predictions": [
-            {
-                "id": str(item.id),
-                "inference_status": item.inference_status,
-                "predicted_category_id": str(item.predicted_category_id) if item.predicted_category_id else None,
-                "confidence_value": float(item.confidence_value) if item.confidence_value is not None else None,
-                "confidence_type": item.confidence_type,
-                "needs_review": item.needs_review,
-                "created_at": item.created_at.isoformat(),
-            } for item in predictions
+            _prediction_payload(session, item) for item in predictions
         ],
     }
 
@@ -839,7 +1232,7 @@ def create_review(
     else:
         prediction = session.scalar(
             select(Prediction).where(Prediction.report_id == report.id)
-            .order_by(desc(Prediction.created_at)).limit(1)
+            .order_by(desc(Prediction.created_at), desc(Prediction.id)).limit(1)
         )
     if prediction is None:
         raise HTTPException(
