@@ -1,9 +1,18 @@
 from __future__ import annotations
 
-from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from pydantic import (
+    AnyHttpUrl,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    TypeAdapter,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 
 def normalize_display_name(value: str | None) -> str | None:
@@ -19,6 +28,9 @@ def normalize_display_name(value: str | None) -> str | None:
     return normalized
 
 
+_AVATAR_URL_ADAPTER = TypeAdapter(AnyHttpUrl)
+
+
 def normalize_avatar_url(value: str | None) -> str | None:
     if value is None:
         return None
@@ -31,24 +43,23 @@ def normalize_avatar_url(value: str | None) -> str | None:
         raise ValueError("Avatar URL contains unsupported control characters.")
 
     try:
-        parsed = urlsplit(normalized)
-        hostname = parsed.hostname
-        # Avatar links are externally loaded by the client. Require HTTPS and
-        # reject user-info URLs so credentials can never be embedded in a link.
-        if (
-            parsed.scheme.casefold() != "https"
-            or not hostname
-            or parsed.username is not None
-            or parsed.password is not None
-            or parsed.fragment
-        ):
-            raise ValueError
-        parsed.port  # Accessing port also validates malformed port values.
-    except ValueError:
-        raise ValueError("Avatar URL must be a valid HTTPS URL without credentials or fragments.") from None
+        parsed = _AVATAR_URL_ADAPTER.validate_python(normalized)
+    except ValidationError:
+        raise ValueError("Avatar URL must be a valid HTTPS URL.") from None
 
-    return normalized
-
+    # Avatar links are externally loaded by the client. Require HTTPS and
+    # reject user-info/fragment components so credentials cannot be embedded
+    # in a link and clients cannot receive unneeded URL fragments.
+    if (
+        parsed.scheme.casefold() != "https"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.fragment
+    ):
+        raise ValueError(
+            "Avatar URL must be HTTPS and must not contain credentials or fragments."
+        )
+    return str(parsed)
 
 class CitizenProfilePatch(BaseModel):
     """Only user-editable profile properties; identity and authorization are server-managed."""
