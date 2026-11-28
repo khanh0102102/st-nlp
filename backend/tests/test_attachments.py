@@ -368,6 +368,9 @@ def test_database_delete_commit_failure_restores_file_and_metadata(
     storage.mkdir(parents=True, exist_ok=True)
     target = storage / row.storage_key
     target.write_bytes(content)
+    # Persist fixture rows into the outer rollbackable transaction before
+    # simulating a failed request transaction; rollback must not erase fixtures.
+    db_session.commit()
     previous = _override_dependencies(db_session, user)
     real_commit = Session.commit
 
@@ -572,7 +575,11 @@ def test_concurrent_uploads_cannot_race_past_five_file_limit(
             (storage / uploaded.storage_key).unlink(missing_ok=True)
         for row in rows:
             verify.delete(row)
+        # ReportAttachment has no ORM relationship collection; flush child
+        # deletes explicitly before deleting the referenced report.
+        verify.flush()
         verify.delete(verify.get(Report, report_id))
+        verify.flush()
         verify.delete(verify.get(User, user_id))
         verify.commit()
 
