@@ -545,12 +545,38 @@ def _delete_attachment(
         session.commit()
     except Exception:
         session.rollback()
-        if tombstone.exists():
+        deletion_committed: bool | None = None
+        try:
+            deletion_committed = session.scalar(
+                select(ReportAttachment.id).where(
+                    ReportAttachment.id == attachment_id,
+                    ReportAttachment.report_id == report.id,
+                )
+            ) is None
+        except Exception:
+            session.rollback()
+            # When the database outcome cannot be read, leave the tombstone in
+            # place. The next authorized request resolves it against DB truth.
+            logging.getLogger(__name__).exception(
+                "Attachment delete outcome is unknown attachment_id=%s",
+                attachment_id,
+            )
+
+        if deletion_committed is True:
+            # The DELETE committed despite a lost acknowledgement. Metadata is
+            # gone, so keep the file hidden in the tombstone for recovery cleanup.
+            try:
+                tombstone.unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).exception(
+                    "Committed attachment delete cleanup pending attachment_id=%s",
+                    attachment_id,
+                )
+        elif deletion_committed is False and tombstone.exists():
             try:
                 os.replace(tombstone, target)
             except OSError:
-                # The next attachment operation will retry recovery while
-                # consulting the still-authoritative database row.
+                # The next attachment operation retries restore using the row.
                 logging.getLogger(__name__).exception(
                     "Attachment restore after rollback failed attachment_id=%s",
                     attachment_id,
