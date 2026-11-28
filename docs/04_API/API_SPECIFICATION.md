@@ -199,7 +199,7 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 |---|---|---|---|
 | GET | `/api/v1/categories` | Public | Danh mục active, đúng 11 codes |
 | POST | `/api/v1/auth/staff/login` | Public | Staff local login |
-| GET | `/api/v1/auth/google/start` | Public/config required | Bắt đầu Google OIDC |
+| GET | `/api/v1/auth/google` | Public/config required | Bắt đầu Google OIDC |
 | GET | `/api/v1/auth/google/callback` | Provider callback | Google OIDC callback |
 | GET | `/api/v1/auth/me` | Authenticated | Principal hiện tại |
 | GET | `/api/v1/auth/csrf` | Authenticated | Cấp signed CSRF token |
