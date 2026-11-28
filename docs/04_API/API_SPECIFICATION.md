@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 |
+| Phiên bản | 1.2 |
 | Trạng thái | Baseline mixed contract — một phần endpoints đã triển khai; API tổng thể tiếp tục mở rộng |
 | API prefix đề xuất | /api/v1 |
 | Data format | JSON; multipart/form-data hoặc signed upload cho file |
@@ -209,8 +209,10 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 | GET | `/api/v1/citizen/reports/{report_id}` | Owner | Chi tiết phản ánh |
 | GET | `/api/v1/citizen/reports/{report_id}/prediction` | Owner | Kết quả prediction gần nhất |
 | GET | `/api/v1/citizen/reports/{report_id}/history` | Owner | Timeline từ local audit sink |
-| POST | `/api/v1/attachments` | Authenticated + owner check | Multipart upload với `report_id` và `file` |
+| POST | `/api/v1/attachments` | Authenticated + owner check | Multipart upload tương thích với `report_id` và `file` |
+| POST | `/api/v1/citizen/reports/{report_id}/attachments` | Owner | Upload minh chứng cho report |
 | GET | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Owner | Download minh chứng |
+| DELETE | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Owner + CSRF | Xóa tệp minh chứng; response báo trạng thái cleanup và audit |
 | GET | `/api/v1/admin/categories` | RECEIVER/ADMIN | Catalog cho khu quản trị |
 | GET | `/api/v1/admin/reports` | RECEIVER/ADMIN | Tìm kiếm/lọc/phân trang |
 | GET | `/api/v1/admin/reports/{report_id}` | RECEIVER/ADMIN | Chi tiết phản ánh và prediction history |
@@ -234,3 +236,29 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 - Upload kiểm tra magic bytes, JPEG/PNG/WebP, tối đa 10 MiB/file và tối đa 5 file/report; binary lưu ở private local volume.
 
 Những route này chưa thay thế các endpoint còn lại trong API Specification; tiếp tục mở rộng theo RTM và Use Case.
+
+## 15. Request tracing và audit event (local baseline)
+
+### Request ID
+
+- Mỗi HTTP request được Backend cấp một UUIDv4 mới; giá trị X-Request-ID do client gửi lên luôn bị bỏ qua, kể cả khi hợp lệ về hình thức.
+- Middleware đặt UUID server-side vào request.state.request_id và trả X-Request-ID trong response header. Error handler cũng giữ header cho lỗi 500.
+- Log record trong request context có trường request_id; message log được nối mã request để vẫn đọc được với formatter hiện tại.
+- Client chỉ được dùng ID phản hồi để tra cứu/hỗ trợ; không thể chọn ID audit bằng request header.
+- Request chạy qua CLI không có HTTP context nên request_id = null.
+
+### Audit sink và event contract
+
+- Local development ghi một JSON object mỗi dòng vào JSONL tại cấu hình AUDIT_LOG_PATH (named volume riêng); không tạo bảng audit_logs và không thay đổi 12 bảng nghiệp vụ.
+- Mọi event có actor_id, action, resource_type, resource_id, timestamp (UTC ISO 8601), outcome, request_id và details đã lọc.
+- Bộ lọc loại bỏ field/key nhạy cảm như raw/content/text, password, token, secret, cookie, authorization, email, phone, address, note, payload và thông tin file; các metadata không hỗ trợ JSON bị loại.
+- Các endpoint có trả meta audit cung cấp audit_event_recorded; một số luồng authentication dùng response header X-Audit-Event-Recorded. Giá trị false nghĩa là thao tác nghiệp vụ đã hoàn thành nhưng local audit sink không ghi được; cần xử lý như lỗi vận hành, không được coi là audit thành công.
+- Khi xóa attachment, storage_cleanup = PENDING biểu thị DB đã xóa metadata nhưng file tombstone chưa dọn được; event outcome là PARTIAL.
+- Lịch sử report chỉ đọc được bởi chủ sở hữu report đã xác thực; lỗi đọc audit sink trả 503 thay vì giả vờ không có lịch sử.
+- Event hiện có gồm authentication/account creation, report/profile, attachment upload/delete, review/status, dataset sample import/freeze/version, training execution và model register/approve/activate/rollback.
+- Dataset sample API hiện nhập từng sample theo request; chưa có bulk-import endpoint. Hiện chưa có API thay đổi role/account hiện hữu; khi bổ sung phải thêm event cho before/after tối thiểu đã lọc.
+
+### Giới hạn bảo đảm
+
+JSONL là sink dành cho local development, append-only theo cách triển khai hiện tại, có quyền file hạn chế và xử lý write failure rõ ràng. Nó KHÔNG phải tamper-proof, không đảm bảo durability/retention/backup hay access control đủ cho production. Production audit sink và tamper-evidence tiếp tục là quyết định riêng theo ADR-0004.
+
