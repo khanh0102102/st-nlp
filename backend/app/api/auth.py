@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime
+from uuid import UUID
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -29,10 +30,10 @@ router = APIRouter(prefix="/api/v1/auth", tags=["authentication"])
 def _audit_auth_event(
     request: Request,
     *,
-    actor_id,
+    actor_id: UUID | None,
     action: str,
     resource_type: str,
-    resource_id,
+    resource_id: UUID | str,
     outcome: str,
     details: dict[str, object] | None = None,
 ) -> bool:
@@ -288,10 +289,22 @@ async def google_callback(
     request: Request,
     session: Session = Depends(get_db),
 ):
-    google = _google_client()
     try:
+        google = _google_client()
         token = await google.authorize_access_token(request)
         userinfo = token.get("userinfo") or {}
+    except HTTPException:
+        request.session.clear()
+        _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.google.login",
+            resource_type="authentication",
+            resource_id="google-oauth",
+            outcome="FAILED",
+            details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
+        )
+        raise
     except Exception:
         request.session.clear()
         _audit_auth_event(
