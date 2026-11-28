@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 
 from app.infrastructure.request_id import RequestIDMiddleware
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,6 +36,23 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 app.state.settings = settings
+logger = logging.getLogger(__name__)
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    logger.error(
+        "Unhandled application error exception_type=%s request_id=%s",
+        type(exc).__name__,
+        request_id or "-",
+    )
+    headers = {"X-Request-ID": request_id} if request_id else {}
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+        headers=headers,
+    )
 
 app.add_middleware(
     SessionMiddleware,
