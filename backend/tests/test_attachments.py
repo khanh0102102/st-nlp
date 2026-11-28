@@ -138,13 +138,13 @@ def test_upload_valid_image_persists_private_file_and_checksum(
     previous = _override_dependencies(db_session, user)
     try:
         with TestClient(app) as client:
-            response = _upload(client, report.id)
+            response = _upload(client, report.id, filename="../../nested/road photo.png")
     finally:
         _restore_dependencies(previous)
 
     assert response.status_code == 201
     body = response.json()
-    assert body["data"]["filename"] == "proof.png"
+    assert body["data"]["filename"] == "road_photo.png"
     assert body["data"]["mime_type"] == "image/png"
     assert body["data"]["size_bytes"] == len(PNG_BYTES)
     assert "storage_key" not in response.text
@@ -522,3 +522,62 @@ def test_concurrent_uploads_cannot_race_past_five_file_limit(
         verify.delete(verify.get(Report, report_id))
         verify.delete(verify.get(User, user_id))
         verify.commit()
+
+
+def test_citizen_cannot_upload_to_another_citizens_report(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _runtime(monkeypatch, tmp_path)
+    owner = _citizen(db_session)
+    stranger = _citizen(db_session)
+    report = _report(db_session, owner)
+    previous = _override_dependencies(db_session, stranger)
+    try:
+        with TestClient(app) as client:
+            response = _upload(client, report.id)
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 404
+    assert db_session.scalar(
+        select(ReportAttachment.id).where(ReportAttachment.report_id == report.id)
+    ) is None
+
+
+def test_download_checksum_mismatch_disables_attachment(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    storage, _ = _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    report = _report(db_session, user)
+    row, _ = _attachment(db_session, report)
+    storage.mkdir(parents=True, exist_ok=True)
+    tampered = PNG_BYTES.replace(b"valid", b"xxxxx")
+    assert len(tampered) == row.file_size_bytes
+    (storage / row.storage_key).write_bytes(tampered)
+    previous = _override_dependencies(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{row.id}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 409
+    db_session.refresh(row)
+    assert row.upload_status == "FAILED"
+
+
+def test_invalid_storage_key_cannot_escape_private_root(tmp_path) -> None:
+    from fastapi import HTTPException
+
+    root = tmp_path / "private"
+    root.mkdir()
+    with pytest.raises(HTTPException) as exc:
+        attachments_module._storage_target(root, "../../outside")
+    assert exc.value.status_code == 404
