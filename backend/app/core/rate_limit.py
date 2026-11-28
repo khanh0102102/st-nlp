@@ -26,6 +26,10 @@ class InMemoryRateLimiter:
             attempts = self._attempts[key]
             while attempts and attempts[0] <= cutoff:
                 attempts.popleft()
+            if len(self._attempts) > 10_000:
+                for stale_key, stale_attempts in list(self._attempts.items()):
+                    if not stale_attempts or stale_attempts[-1] <= cutoff:
+                        self._attempts.pop(stale_key, None)
             if len(attempts) >= limit:
                 return max(1, math.ceil(window_seconds - (now - attempts[0])))
             attempts.append(now)
