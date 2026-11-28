@@ -490,7 +490,7 @@ def test_concurrent_uploads_cannot_race_past_five_file_limit(
         setup.flush()
         report = _report(setup, user)
         for _ in range(4):
-            _attachment(setup, report, status_value="FAILED")
+            _attachment(setup, report, status_value="READY")
         setup.commit()
         user_id, report_id = user.id, report.id
 
