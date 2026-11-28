@@ -356,6 +356,7 @@ def test_failed_staff_login_emits_failed_audit_event_with_request_id(
                     "email": "not-a-real-account@example.test",
                     "password": "not-a-real-password",
                 },
+                headers={"Origin": "http://localhost:8080"},
             )
     finally:
         app.dependency_overrides.clear()
