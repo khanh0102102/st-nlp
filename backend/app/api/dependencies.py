@@ -1,5 +1,4 @@
 from collections.abc import Generator
-from typing import Callable
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
@@ -66,10 +65,10 @@ def require_csrf(
     user: User = Depends(get_current_user),
 ) -> User:
     origin = request.headers.get("origin")
-    if origin and origin not in set(get_settings().cors_origins):
+    if not origin or origin not in set(get_settings().cors_origins):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Invalid request origin.",
+            detail="A trusted Origin header is required.",
         )
 
     cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
