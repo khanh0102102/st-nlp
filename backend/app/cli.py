@@ -1,4 +1,5 @@
 import argparse
+import logging
 from getpass import getpass
 
 from sqlalchemy import func, select
@@ -6,7 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.core.passwords import hash_password
 from app.db.models import User
+from app.infrastructure.audit import append_audit_event
 from app.infrastructure.database import engine
+
+logger = logging.getLogger(__name__)
 
 
 def create_staff(email: str, display_name: str, role: str) -> None:
@@ -34,17 +38,40 @@ def create_staff(email: str, display_name: str, role: str) -> None:
             raise SystemExit(
                 "An account with this email already exists; automatic account linking is disabled."
             )
-        session.add(
-            User(
-                auth_provider=None,
-                provider_subject=None,
-                email=normalized_email,
-                display_name=display_name.strip()[:150],
-                password_hash=password_hash,
-                role_codes=[role],
-                account_status="ACTIVE",
-            )
+        user = User(
+            auth_provider=None,
+            provider_subject=None,
+            email=normalized_email,
+            display_name=display_name.strip()[:150],
+            password_hash=password_hash,
+            role_codes=[role],
+            account_status="ACTIVE",
         )
+        session.add(user)
+        session.flush()
+        user_id = user.id
+
+    try:
+        append_audit_event(
+            actor_id=None,
+            action="account.staff.created",
+            resource_type="user",
+            resource_id=user_id,
+            outcome="SUCCEEDED",
+            request_id=None,
+            details={
+                "auth_provider": "STAFF",
+                "role_codes": [role],
+                "account_status": "ACTIVE",
+            },
+        )
+    except Exception:
+        logger.exception("Staff account was created but its audit event could not be written")
+        raise SystemExit(
+            f"Staff account {user_id} was created, but audit recording failed. "
+            "Check the local audit sink before proceeding."
+        ) from None
+
     print(f"Created local staff account {normalized_email} with role {role}.")
 
 

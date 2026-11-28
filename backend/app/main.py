@@ -1,5 +1,9 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.infrastructure.request_id import RequestIDMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.responses import JSONResponse
 
@@ -32,6 +36,23 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 app.state.settings = settings
+logger = logging.getLogger(__name__)
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    logger.error(
+        "Unhandled application error exception_type=%s request_id=%s",
+        type(exc).__name__,
+        request_id or "-",
+    )
+    headers = {"X-Request-ID": request_id} if request_id else {}
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error."},
+        headers=headers,
+    )
 
 app.add_middleware(
     SessionMiddleware,
@@ -47,6 +68,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-CSRF-Token", "X-Request-ID"],
+    expose_headers=["X-Request-ID", "X-Audit-Event-Recorded"],
 )
 
 
@@ -81,6 +103,10 @@ async def enforce_cookie_csrf(request, call_next):
             )
 
     return await call_next(request)
+
+
+# Keep request tracing outermost so CSRF short-circuits also receive X-Request-ID.
+app.add_middleware(RequestIDMiddleware)
 
 
 app.include_router(health_router)

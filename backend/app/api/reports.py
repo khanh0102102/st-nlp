@@ -136,20 +136,26 @@ def _audit(
     resource_type: str,
     resource_id: UUID,
     details: dict | None = None,
+    outcome: str = "SUCCEEDED",
 ) -> bool:
+    request_id = getattr(request.state, "request_id", None)
     try:
         append_audit_event(
             actor_id=actor_id,
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
-            outcome="SUCCEEDED",
-            request_id=getattr(request.state, "request_id", None),
+            outcome=outcome,
+            request_id=request_id,
             details=details,
         )
         return True
-    except OSError:
-        logging.getLogger(__name__).exception("Local audit sink write failed")
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Local audit sink write failed action=%s request_id=%s",
+            action,
+            request_id,
+        )
         return False
 
 
@@ -424,11 +430,19 @@ def get_my_prediction(
 @citizen_router.get("/citizen/reports/{report_id}/history")
 def get_my_report_history(
     report_id: UUID,
+    request: Request,
     session: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     _owned_report(session, report_id, user.id)
-    events = read_resource_audit_events(resource_type="report", resource_id=report_id)
+    try:
+        events = read_resource_audit_events(resource_type="report", resource_id=report_id)
+    except OSError:
+        logging.getLogger(__name__).exception("Audit history read failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Audit history is temporarily unavailable.",
+        ) from None
     public_actions = {
         "report.submitted", "report.status.changed", "report.reviewed",
     }
@@ -549,6 +563,92 @@ def _attachment_file(session: Session, report_id: UUID, attachment_id: UUID):
         filename=attachment.original_filename or "attachment",
         headers={"X-Content-Type-Options": "nosniff"},
     )
+
+
+@citizen_router.delete(
+    "/citizen/reports/{report_id}/attachments/{attachment_id}"
+)
+def delete_my_report_attachment(
+    report_id: UUID,
+    attachment_id: UUID,
+    request: Request,
+    session: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    report = _owned_report(session, report_id, user.id)
+    attachment = session.scalar(
+        select(ReportAttachment).where(
+            ReportAttachment.id == attachment_id,
+            ReportAttachment.report_id == report.id,
+            ReportAttachment.upload_status == "READY",
+        ).with_for_update()
+    )
+    if attachment is None:
+        raise HTTPException(status_code=404, detail="Attachment not found.")
+
+    storage_root = get_settings().uploads_dir.resolve()
+    target = (storage_root / attachment.storage_key).resolve()
+    if target.parent != storage_root or not target.is_file():
+        raise HTTPException(status_code=404, detail="Attachment not found.")
+
+    # Rename first so the file can be restored if the database transaction fails.
+    tombstone = storage_root / f".{uuid.uuid4().hex}.deleting"
+    try:
+        os.replace(target, tombstone)
+    except OSError:
+        logging.getLogger(__name__).exception(
+            "Attachment delete staging failed attachment_id=%s",
+            attachment_id,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Attachment could not be deleted.",
+        ) from None
+
+    try:
+        session.delete(attachment)
+        session.commit()
+    except Exception:
+        session.rollback()
+        try:
+            if tombstone.exists():
+                os.replace(tombstone, target)
+        except OSError:
+            logging.getLogger(__name__).exception(
+                "Attachment restore after delete rollback failed attachment_id=%s",
+                attachment_id,
+            )
+        raise
+
+    storage_cleanup = "SUCCEEDED"
+    try:
+        tombstone.unlink(missing_ok=True)
+    except OSError:
+        storage_cleanup = "PENDING"
+        logging.getLogger(__name__).exception(
+            "Deleted attachment file remains for cleanup attachment_id=%s",
+            attachment_id,
+        )
+
+    recorded = _audit(
+        request,
+        actor_id=user.id,
+        action="report.attachment.deleted",
+        resource_type="report",
+        resource_id=report.id,
+        outcome="SUCCEEDED" if storage_cleanup == "SUCCEEDED" else "PARTIAL",
+        details={
+            "attachment_id": str(attachment_id),
+            "storage_cleanup": storage_cleanup,
+        },
+    )
+    return {
+        "data": {"id": str(attachment_id), "deleted": True},
+        "meta": {
+            "audit_event_recorded": recorded,
+            "storage_cleanup": storage_cleanup,
+        },
+    }
 
 
 @citizen_router.get(

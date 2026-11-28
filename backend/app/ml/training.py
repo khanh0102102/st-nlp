@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import platform
 import time
@@ -24,6 +25,41 @@ from app.db.models import (
 from app.ml.classical import fit_classical
 from app.ml.metrics import evaluate_predictions, flatten_metrics
 from app.ml.preprocessing import PREPROCESSING_VERSION, text_fingerprint
+from app.infrastructure.audit import append_audit_event
+from app.infrastructure.request_id import current_request_id
+
+logger = logging.getLogger(__name__)
+
+
+def _audit_training_event(
+    *,
+    actor_id: UUID,
+    action: str,
+    resource_type: str,
+    resource_id: UUID,
+    outcome: str,
+    details: dict[str, object] | None = None,
+) -> bool:
+    request_id = current_request_id()
+    try:
+        append_audit_event(
+            actor_id=actor_id,
+            action=action,
+            resource_type=resource_type,
+            resource_id=resource_id,
+            outcome=outcome,
+            request_id=request_id,
+            details=details,
+        )
+        return True
+    except Exception:
+        logger.exception(
+            "Training audit write failed action=%s request_id=%s",
+            action,
+            request_id,
+        )
+        return False
+
 
 SUPPORTED_FAMILIES = {"NB", "SVM", "CNN_1D", "LSTM"}
 
@@ -119,11 +155,37 @@ def train_registered_model(
 ) -> ModelVersion:
     family = model_family.upper()
     if family not in SUPPORTED_FAMILIES:
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="dataset",
+            resource_id=dataset_id,
+            outcome="FAILED",
+            details={
+                "status": "REJECTED",
+                "reason_code": "UNSUPPORTED_MODEL_FAMILY",
+            },
+        )
         raise ValueError("model_family must be NB, SVM, CNN_1D or LSTM.")
 
-    dataset, splits, class_codes, categories = _load_training_data(
-        session, dataset_id
-    )
+    try:
+        dataset, splits, class_codes, categories = _load_training_data(
+            session, dataset_id
+        )
+    except Exception as exc:
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="dataset",
+            resource_id=dataset_id,
+            outcome="FAILED",
+            details={
+                "model_family": family,
+                "status": "REJECTED",
+                "reason_code": type(exc).__name__,
+            },
+        )
+        raise
     started = datetime.now(UTC)
     run = TrainingRun(
         dataset_id=dataset_id,
@@ -151,18 +213,35 @@ def train_registered_model(
         started_at=started,
         created_by=created_by,
     )
-    session.add(run)
-    session.commit()
-    session.refresh(run)
-
-    settings = get_settings()
-    version_label = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:6]
-    suffix = ".joblib" if family in {"NB", "SVM"} else ".pt"
-    relative_path = Path("models") / family.lower() / version_label / ("model" + suffix)
-    artifact_path = settings.model_artifacts_dir / relative_path
-    started_clock = time.monotonic()
-
     try:
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+    except Exception as exc:
+        session.rollback()
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="dataset",
+            resource_id=dataset_id,
+            outcome="FAILED",
+            details={
+                "model_family": family,
+                "status": "FAILED",
+                "phase": "training_run_persist",
+                "reason_code": type(exc).__name__,
+            },
+        )
+        raise
+
+    started_clock = time.monotonic()
+    try:
+        settings = get_settings()
+        version_label = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:6]
+        suffix = ".joblib" if family in {"NB", "SVM"} else ".pt"
+        relative_path = Path("models") / family.lower() / version_label / ("model" + suffix)
+        artifact_path = settings.model_artifacts_dir / relative_path
+
         if family in {"NB", "SVM"}:
             model, metadata = fit_classical(
                 family,
@@ -278,7 +357,6 @@ def train_registered_model(
         session.add(model_version)
         session.commit()
         session.refresh(model_version)
-        return model_version
     except Exception as exc:
         session.rollback()
         failed_run = session.get(TrainingRun, run.id)
@@ -286,6 +364,39 @@ def train_registered_model(
             failed_run.run_status = "FAILED"
             failed_run.finished_at = datetime.now(UTC)
             failed_run.duration_ms = int((time.monotonic() - started_clock) * 1000)
-            failed_run.failure_summary = f"{type(exc).__name__}: {exc}"[:2000]
+            failed_run.failure_summary = type(exc).__name__[:2000]
             session.commit()
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="training_run",
+            resource_id=run.id,
+            outcome="FAILED",
+            details={
+                "model_family": family,
+                "status": "FAILED",
+                "reason_code": type(exc).__name__,
+            },
+        )
         raise
+
+    audit_recorded = _audit_training_event(
+        actor_id=created_by,
+        action="training.execution",
+        resource_type="training_run",
+        resource_id=run.id,
+        outcome="SUCCEEDED",
+        details={
+            "model_family": family,
+            "status": "SUCCEEDED",
+            "dataset_status": dataset.dataset_status,
+            "output_model_version_id": str(model_version.id),
+            "duration_ms": run.duration_ms,
+        },
+    )
+    if not audit_recorded:
+        raise RuntimeError(
+            "Training committed successfully, but its audit event could not be written. "
+            f"TrainingRun={run.id}; ModelVersion={model_version.id}. Check the local audit sink."
+        )
+    return model_version
