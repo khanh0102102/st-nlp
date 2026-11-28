@@ -231,9 +231,11 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 
 ### Semantics đang áp dụng ở bản foundation
 
-- Report luôn được lưu trước. Khi chưa có active ML model, hệ thống ghi một preprocessing run SKIPPED và prediction `INFERENCE_FAILED` với `NO_ACTIVE_MODEL`; không tự gán `OTHER`.
+- Report được commit bền vững trước khi gọi ML service. Timeout được giới hạn 8 giây; timeout, service unavailable, HTTP error, không có model hoặc response sai hợp đồng không làm mất report.
 - `reports.raw_content` không bị sửa bởi preprocessing.
 - Review insert/flush, transaction-local marker và update `reports.final_category_id` dùng cùng SQLAlchemy transaction; lỗi rollback. PostgreSQL trigger kiểm tra staff ACTIVE RECEIVER/ADMIN và consistency.
+- Sau inference, API append đúng một preprocessing run và một prediction trong transaction riêng. Không tạo prediction placeholder trước inference và không UPDATE prediction cũ; lỗi inference được ghi bằng một prediction `INFERENCE_FAILED` với category/confidence NULL và error_code tương ứng.
+- Khi inference thành công, API xác thực model/category/preprocessing metadata và persist `predicted_category_id`, `model_version_id`, `preprocessing_run_id`, confidence, status và needs_review. POST response được dựng lại từ bản ghi đã commit; GET prediction và admin prediction history dùng cùng payload từ Database.
 - Prediction/review rows được DB trigger bảo vệ append-only; `reports.raw_content` không cho UPDATE. Model registry chỉ có một ACTIVE nhờ partial unique index/advisory lock.
 - Nếu ML_SERVICE_URL rỗng, service lỗi hoặc body sai hợp đồng, POST report vẫn trả 201 khi report đã lưu; prediction INFERENCE_FAILED và category/confidence NULL (không phải inference success).
 - PostgreSQL từ chối review do citizen/inactive user và update final_category_id thiếu review marker cùng transaction.

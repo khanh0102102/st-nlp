@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 import app.api.reports as reports_module
 from app.api.dependencies import get_current_user, get_db
-from app.db.models import Prediction, PreprocessingRun, Report, User
+from app.db.models import IncidentCategory, ModelVersion, Prediction, PreprocessingRun, Report, User
 from app.infrastructure.database import engine
 from app.main import app
 
@@ -297,3 +297,394 @@ def test_database_rejects_mutation_of_original_report_content(
 
     db_session.refresh(report)
     assert report.raw_content == original_text
+
+
+
+def _active_model(session: Session) -> ModelVersion:
+    model = ModelVersion(
+        model_family="NB",
+        algorithm_name="MultinomialNB",
+        version_label=f"report-persistence-{uuid4().hex[:10]}",
+        text_representation="TFIDF_WORD_NGRAM_1_2",
+        preprocessing_version="vi-nfc-lower-underthesea-v1",
+        label_schema_version="stnlp-11-categories-v1",
+        artifact_uri="test-artifacts/report-persistence.joblib",
+        artifact_checksum="a" * 64,
+        model_status="ACTIVE",
+    )
+    session.add(model)
+    session.flush()
+    return model
+
+
+def _patch_ml_response(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    db_session: Session,
+    response_body: dict,
+    status_code: int = 200,
+) -> None:
+    class FakeResponse:
+        def __init__(self) -> None:
+            self.status_code = status_code
+
+        def json(self) -> dict:
+            return response_body
+
+    class FakeClient:
+        def __init__(self, timeout) -> None:
+            self.timeout = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def post(self, url, *, headers, json):
+            assert url == "http://ml-service.test/internal/v1/predict"
+            assert headers["Authorization"] == "Bearer test-only-token"
+            report_id = UUID(json["report_id"])
+            # The independent inference call can already read the committed report.
+            assert db_session.get(Report, report_id) is not None
+            return FakeResponse()
+
+    monkeypatch.setattr(reports_module.httpx, "Client", FakeClient)
+
+
+def _successful_ml_body(
+    model: ModelVersion,
+    category: IncidentCategory,
+    preprocessing_run_id: UUID,
+) -> dict:
+    return {
+        "data": {
+            "inference_status": "SUCCEEDED",
+            "model_version_id": str(model.id),
+            "preprocessing_run_id": str(preprocessing_run_id),
+            "preprocessing_version": model.preprocessing_version,
+            "pipeline_name": "test-nb-pipeline",
+            "preprocessing": {
+                "processing_status": "SUCCEEDED",
+                "tokenizer_name": "underthesea.word_tokenize",
+                "tokenizer_version": "test-version",
+                "normalization_config_json": {
+                    "unicode_normalization": "NFC",
+                    "case_normalization": "lower",
+                },
+                "processed_text": "den tin hieu giao thong bi hong",
+                "input_fingerprint": "b" * 64,
+                "processing_time_ms": 9,
+            },
+            "predicted_category": {
+                "id": str(category.id),
+                "category_code": category.category_code,
+            },
+            "confidence_value": 0.9375,
+            "confidence_type": "MODEL_PROBABILITY_UNCALIBRATED",
+            "needs_review": False,
+            "processing_time_ms": 17,
+        }
+    }
+
+
+def test_ml_success_is_persisted_and_post_get_history_are_consistent(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch, url="http://ml-service.test")
+    model = _active_model(db_session)
+    category = db_session.scalar(
+        select(IncidentCategory).where(
+            IncidentCategory.category_code == "TRAFFIC_LIGHTS"
+        )
+    )
+    assert category is not None
+    preprocessing_run_id = uuid4()
+    body = _successful_ml_body(model, category, preprocessing_run_id)
+    _patch_ml_response(monkeypatch, db_session=db_session, response_body=body)
+
+    user = _citizen(db_session)
+    receiver = User(
+        email=f"report-history-receiver-{uuid4().hex}@example.test",
+        role_codes=["RECEIVER"],
+    )
+    db_session.add(receiver)
+    db_session.flush()
+    audit_events: list[dict] = []
+    monkeypatch.setattr(
+        reports_module,
+        "_audit",
+        lambda *args, **kwargs: audit_events.append(kwargs) or True,
+    )
+    monkeypatch.setattr(
+        reports_module,
+        "read_resource_audit_events",
+        lambda **kwargs: [
+            {
+                "action": event["action"],
+                "timestamp": "2026-11-28T00:00:00+00:00",
+                "details": event["details"],
+            }
+            for event in audit_events
+            if event["resource_id"] == kwargs["resource_id"]
+        ],
+    )
+    previous = _client_for(db_session, user)
+
+    try:
+        with TestClient(app) as client:
+            created = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Đèn tín hiệu giao thông không hoạt động."},
+            )
+            assert created.status_code == 201
+            report_id = UUID(created.json()["data"]["id"])
+
+            read_back = client.get(
+                f"/api/v1/citizen/reports/{report_id}/prediction"
+            )
+            history = client.get(
+                f"/api/v1/citizen/reports/{report_id}/history"
+            )
+
+            citizen_prediction = created.json()["meta"]["prediction"]
+            assert read_back.status_code == 200
+            assert read_back.json()["data"] == citizen_prediction
+
+            # Verify the staff prediction-history endpoint reads the same row.
+            app.dependency_overrides[get_current_user] = lambda: receiver
+            admin_history = client.get(
+                f"/api/v1/admin/reports/{report_id}/predictions"
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert admin_history.status_code == 200
+    assert len(admin_history.json()["data"]) == 1
+    assert admin_history.json()["data"][0] == citizen_prediction
+
+    prediction = db_session.scalar(
+        select(Prediction).where(Prediction.report_id == report_id)
+    )
+    preprocessing = db_session.get(PreprocessingRun, preprocessing_run_id)
+    saved_report = db_session.get(Report, report_id)
+    assert saved_report is not None
+    assert prediction is not None
+    assert preprocessing is not None
+    assert prediction.inference_status == "SUCCEEDED"
+    assert prediction.predicted_category_id == category.id
+    assert prediction.model_version_id == model.id
+    assert prediction.preprocessing_run_id == preprocessing.id
+    assert prediction.confidence_value is not None
+    assert float(prediction.confidence_value) == pytest.approx(0.9375)
+    assert prediction.confidence_type == "MODEL_PROBABILITY_UNCALIBRATED"
+    assert prediction.needs_review is False
+    assert preprocessing.report_id == saved_report.id
+    assert preprocessing.processing_status == "SUCCEEDED"
+    assert preprocessing.preprocessing_version == model.preprocessing_version
+    assert preprocessing.processed_text == "den tin hieu giao thong bi hong"
+    assert preprocessing.input_fingerprint == "b" * 64
+
+    report_event = next(
+        event for event in audit_events if event["action"] == "report.submitted"
+    )
+    assert report_event["details"]["inference_status"] == "SUCCEEDED"
+    assert report_event["details"]["prediction_id"] == str(prediction.id)
+    assert history.status_code == 200
+    assert history.json()["data"][0]["inference_status"] == "SUCCEEDED"
+    assert history.json()["data"][0]["prediction_id"] == str(prediction.id)
+    assert history.json()["data"][0]["model_version_id"] == str(model.id)
+    assert (
+        history.json()["data"][0]["preprocessing_run_id"]
+        == str(preprocessing.id)
+    )
+
+    assert len(
+        db_session.scalars(
+            select(Prediction).where(Prediction.report_id == report_id)
+        ).all()
+    ) == 1
+    assert len(
+        db_session.scalars(
+            select(PreprocessingRun).where(PreprocessingRun.report_id == report_id)
+        ).all()
+    ) == 1
+
+
+def test_ml_timeout_keeps_report_and_appends_one_failed_prediction(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch, url="http://ml-service.test")
+
+    class TimeoutClient:
+        def __init__(self, timeout) -> None:
+            self.timeout = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def post(self, *args, **kwargs):
+            raise reports_module.httpx.ReadTimeout("simulated inference timeout")
+
+    monkeypatch.setattr(reports_module.httpx, "Client", TimeoutClient)
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Đường bị ngập nước."},
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 201
+    report_id = UUID(response.json()["data"]["id"])
+    saved_report = db_session.get(Report, report_id)
+    prediction = db_session.scalar(
+        select(Prediction).where(Prediction.report_id == report_id)
+    )
+    preprocessing = db_session.scalar(
+        select(PreprocessingRun).where(PreprocessingRun.report_id == report_id)
+    )
+    assert saved_report is not None
+    assert prediction is not None
+    assert preprocessing is not None
+    assert prediction.inference_status == "INFERENCE_FAILED"
+    assert prediction.error_code == "ML_SERVICE_TIMEOUT"
+    assert prediction.predicted_category_id is None
+    assert prediction.model_version_id is None
+    assert prediction.confidence_value is None
+    assert prediction.needs_review is True
+    assert prediction.preprocessing_run_id == preprocessing.id
+    assert preprocessing.processing_status == "SKIPPED"
+    assert response.json()["meta"]["prediction"] == (
+        reports_module._prediction_payload(db_session, prediction)
+    )
+    assert db_session.scalar(
+        select(Report.id).where(Report.id == report_id)
+    ) == report_id
+
+
+def test_invalid_category_from_ml_is_persisted_as_failed_not_as_success(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch, url="http://ml-service.test")
+    model = _active_model(db_session)
+    category = db_session.scalar(select(IncidentCategory).limit(1))
+    assert category is not None
+    candidate = _successful_ml_body(model, category, uuid4())
+    candidate["data"]["predicted_category"] = {
+        "id": str(uuid4()),
+        "category_code": "NOT_A_REAL_CATEGORY",
+    }
+    _patch_ml_response(monkeypatch, db_session=db_session, response_body=candidate)
+
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Biển báo giao thông bị hư hỏng."},
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 201
+    report_id = UUID(response.json()["data"]["id"])
+    prediction = db_session.scalar(
+        select(Prediction).where(Prediction.report_id == report_id)
+    )
+    assert prediction is not None
+    assert prediction.inference_status == "INFERENCE_FAILED"
+    assert prediction.error_code == "INVALID_CATEGORY"
+    assert prediction.model_version_id == model.id
+    assert prediction.predicted_category_id is None
+    assert response.json()["meta"]["prediction"]["inference_status"] == "INFERENCE_FAILED"
+    assert response.json()["meta"]["prediction"]["model_version_id"] == str(model.id)
+
+
+def test_model_not_found_from_ml_is_persisted_without_invalid_foreign_key(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch, url="http://ml-service.test")
+    category = db_session.scalar(select(IncidentCategory).limit(1))
+    assert category is not None
+    missing_model_id = uuid4()
+    candidate = {
+        "data": {
+            "inference_status": "SUCCEEDED",
+            "model_version_id": str(missing_model_id),
+            "preprocessing_run_id": str(uuid4()),
+            "preprocessing_version": "vi-nfc-lower-underthesea-v1",
+            "predicted_category": {"id": str(category.id)},
+            "confidence_value": 0.8,
+            "confidence_type": "MODEL_PROBABILITY_UNCALIBRATED",
+            "needs_review": False,
+        }
+    }
+    _patch_ml_response(monkeypatch, db_session=db_session, response_body=candidate)
+
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Cống thoát nước bị nghẹt."},
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 201
+    report_id = UUID(response.json()["data"]["id"])
+    prediction = db_session.scalar(
+        select(Prediction).where(Prediction.report_id == report_id)
+    )
+    assert prediction is not None
+    assert prediction.inference_status == "INFERENCE_FAILED"
+    assert prediction.error_code == "MODEL_NOT_FOUND"
+    assert prediction.model_version_id is None
+    assert prediction.predicted_category_id is None
+    assert prediction.confidence_value is None
+    assert prediction.preprocessing_run_id is not None
+
+
+def test_malformed_ml_payload_is_stored_as_failed_and_get_matches_post(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch, url="http://ml-service.test")
+    _patch_ml_response(
+        monkeypatch,
+        db_session=db_session,
+        response_body={"unexpected": "shape"},
+    )
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+    try:
+        with TestClient(app) as client:
+            created = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Nắp hố ga bị vỡ."},
+            )
+            report_id = UUID(created.json()["data"]["id"])
+            latest = client.get(
+                f"/api/v1/citizen/reports/{report_id}/prediction"
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert created.status_code == 201
+    assert latest.status_code == 200
+    assert latest.json()["data"] == created.json()["meta"]["prediction"]
+    assert latest.json()["data"]["inference_status"] == "INFERENCE_FAILED"
+    assert latest.json()["data"]["error_code"] == "ML_RESPONSE_MALFORMED"
