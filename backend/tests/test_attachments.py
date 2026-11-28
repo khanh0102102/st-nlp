@@ -356,6 +356,42 @@ def test_owner_can_delete_file_and_metadata_with_audit(
     assert audit == ["report.attachment.deleted"]
 
 
+def test_database_delete_commit_failure_restores_file_and_metadata(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    storage, _ = _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    report = _report(db_session, user)
+    row, content = _attachment(db_session, report)
+    storage.mkdir(parents=True, exist_ok=True)
+    target = storage / row.storage_key
+    target.write_bytes(content)
+    previous = _override_dependencies(db_session, user)
+    real_commit = Session.commit
+
+    def fail_attachment_delete(session: Session) -> None:
+        if any(isinstance(item, ReportAttachment) for item in session.deleted):
+            raise RuntimeError("simulated PostgreSQL delete commit failure")
+        real_commit(session)
+
+    monkeypatch.setattr(Session, "commit", fail_attachment_delete)
+    try:
+        with TestClient(app) as client:
+            response = client.delete(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{row.id}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 503
+    assert db_session.get(ReportAttachment, row.id) is not None
+    assert target.read_bytes() == PNG_BYTES
+    assert not list(storage.glob(".delete-*.pending"))
+
+
+
 def test_download_missing_storage_file_cleans_stale_metadata(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
