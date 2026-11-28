@@ -78,16 +78,18 @@ Nguyên tắc:
 
 ## 7. Upload và file storage
 
-- Allowlist extension và MIME; kiểm tra signature/magic bytes nếu có thể.
-- Đặt giới hạn số file, dung lượng và tổng dung lượng theo request.
-- Sinh storage key ngẫu nhiên; không dùng trực tiếp filename làm path.
-- Chặn path traversal, file polyglot và nội dung độc hại.
-- Quét malware nếu môi trường yêu cầu và có dịch vụ phù hợp.
-- Không public bucket mặc định.
-- Download phải xác minh quyền đối với report.
-- Dùng URL ký có thời hạn ngắn hoặc proxy được bảo vệ.
-- Xử lý orphan file nếu DB transaction thất bại.
-- Chính sách giữ/xóa file và metadata: TBD.
+Attachment baseline dùng multipart proxy qua Backend và private local volume `uploads_data` chỉ được mount vào API container. Volume không public, không mount vào web container và không phục vụ qua StaticFiles. API storage directory/file permission là 0700/0600.
+
+- Allowlist JPEG/PNG/WebP; xác minh magic bytes, extension khớp signature, file size 1 byte đến 10 MiB, tối đa 5 ảnh/report.
+- Storage key random 32-char hex; PostgreSQL check constraint chặn key ngoài allow-list, checksum SHA-256 sai định dạng và file vượt 10 MiB. Client filename chỉ là display metadata, không tham gia tạo path.
+- API mở file với no-follow, chỉ chấp nhận regular file, so sánh size và SHA-256 với metadata trước download; response là private/no-store và nosniff.
+- Citizen phải có role CITIZEN và ownership của report cho upload/download/delete. Staff download yêu cầu permission `report.attachment.download` từ policy tập trung; baseline map permission này cho RECEIVER/ADMIN. Không có staff upload/delete route.
+- Upload đồng thời được tuần tự hóa bằng row lock trên report trong PostgreSQL. Nếu metadata commit thất bại, backend rollback và xóa file vừa ghi.
+- Delete staging dùng tombstone; DB rollback thì restore file. Tombstone được phục hồi hoặc dọn theo trạng thái metadata sau crash. Metadata có file bị mất được dọn khi download phát hiện trạng thái này.
+- Không expose storage key, filesystem path hoặc public URL. File upload không được gắn StaticFiles hoặc public web route.
+- Magic bytes, extension và checksum chỉ xác minh format/integrity cơ bản; không phải malware scan, không chứng minh nội dung an toàn và không chặn toàn bộ file polyglot.
+
+Chưa chọn malware-scanning provider, production object storage hay signed-upload service. Các lựa chọn này cần ADR riêng và không được suy diễn từ local Docker baseline.
 
 ## 8. Bảo vệ vị trí và quyền riêng tư
 
@@ -166,7 +168,7 @@ users là bảng tài khoản dùng chung cho Citizen và cán bộ. role_codes 
 
 Baseline 12 bảng không có roles/permissions mapping table. Quyền nghiệp vụ AI/Data Manager được biểu diễn bằng permission policy tập trung và được cấp cho tài khoản được ủy quyền; không đồng nghĩa mọi ADMIN tự động được phép huấn luyện/kích hoạt model. Nếu cần role/permission động quản lý bằng giao diện/Database, phải đề xuất mở rộng schema trước khi triển khai.
 
-Citizen phải được scope theo users.id của principal hiện tại ở mọi truy vấn reports và report_attachments. RECEIVER/ADMIN chỉ truy cập chức năng theo permission; vai trò ADMIN không bỏ qua audit hoặc các quy tắc dữ liệu.
+Citizen phải được scope theo users.id của principal hiện tại ở mọi truy vấn reports và report_attachments. Permission `report.attachment.download` được policy tập trung ánh xạ cho RECEIVER/ADMIN trong baseline; staff download còn phải chỉ ra report và attachment khớp nhau. RECEIVER/ADMIN chỉ truy cập chức năng theo permission; vai trò ADMIN không bỏ qua audit hoặc các quy tắc dữ liệu.
 
 ## 16. Audit khi Database giới hạn 12 bảng
 
