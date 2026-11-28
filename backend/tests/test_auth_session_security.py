@@ -619,6 +619,7 @@ def test_google_oidc_rejects_invalid_state(
         {"aud": "another-client-id"},
         {"sub": ""},
         {"exp": 1},
+        {"email": "not-an-email"},
     ],
 )
 def test_google_oidc_rejects_invalid_nonce_identity_and_token_claims(
