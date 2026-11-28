@@ -111,12 +111,22 @@ def _auth_settings(monkeypatch: pytest.MonkeyPatch, *, app_env: str = "test") ->
     )
 
 
-def _set_session_cookies(client: TestClient, user: User) -> tuple[str, str]:
-    session_token = create_session_token(user.id, user.session_version)
-    csrf_token = create_csrf_token(user.id, user.session_version)
-    client.cookies.set(SESSION_COOKIE_NAME, session_token)
-    client.cookies.set(CSRF_COOKIE_NAME, csrf_token)
-    return session_token, csrf_token
+def _session_tokens(user: User) -> tuple[str, str]:
+    return (
+        create_session_token(user.id, user.session_version),
+        create_csrf_token(user.id, user.session_version),
+    )
+
+
+def test_rate_limit_uses_trusted_nginx_x_real_ip_not_client_forwarded_for() -> None:
+    request = SimpleNamespace(
+        headers={
+            "x-real-ip": "192.0.2.20",
+            "x-forwarded-for": "203.0.113.99",
+        },
+        client=SimpleNamespace(host="172.20.0.5"),
+    )
+    assert auth_module._client_ip(request) == "192.0.2.20"
 
 
 def test_session_token_expiration_and_version_claim() -> None:
@@ -306,9 +316,7 @@ def test_missing_or_untrusted_origin_and_invalid_csrf_are_rejected(
 ) -> None:
     _auth_settings(monkeypatch)
     user = _user(db_session)
-    session_token, csrf_token = _set_session_cookies(
-        TestClient(app, base_url="https://testserver"), user
-    )
+    session_token, csrf_token = _session_tokens(user)
     previous = _override_db(app, db_session)
     try:
         with TestClient(app, base_url="https://testserver") as client:
