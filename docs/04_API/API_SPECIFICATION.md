@@ -94,6 +94,14 @@ APP_ENV=development chỉ cho phép cookie session không Secure trên localhost
 
 Không nhận owner_id từ client để quyết định chủ sở hữu. Backend lấy owner từ principal đã xác thực.
 
+### Citizen profile contract
+
+- `GET /api/v1/citizen/profile` yêu cầu session ACTIVE có role `CITIZEN`; response gồm `data.id/email/display_name/avatar_url` và `meta`.
+- `PATCH /api/v1/citizen/profile` chỉ nhận `display_name` và `avatar_url`. Bỏ field khỏi payload nghĩa là không thay đổi; gửi `null` để xóa giá trị nullable; chuỗi rỗng/whitespace bị từ chối.
+- `email` là read-only vì gắn với định danh xác thực; muốn đổi email cần quy trình xác minh riêng. `user_id`, `auth_provider`, `provider_subject`, `role_codes` và `account_status` là server-managed, mọi field ngoài allow-list nhận HTTP 422.
+- `display_name` được trim, bắt buộc còn ký tự nếu không null, tối đa 150 ký tự. `avatar_url` tối đa 2048 ký tự và phải là HTTPS URL hợp lệ, không có user-info/fragment.
+- PATCH yêu cầu session, trusted Origin và CSRF token. Audit event `citizen.profile.updated` ghi actor/resource và danh sách field đã đổi, không ghi nội dung PII mới.
+
 ## 6. Attachment API dự kiến
 
 Có thể chọn một trong hai chiến lược sau khi chốt storage:
