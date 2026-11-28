@@ -318,7 +318,10 @@ def _candidate_category(
 def _candidate_confidence(candidate: dict) -> tuple[Decimal | None, str | None, str | None]:
     raw_value = candidate.get("confidence_value")
     confidence_type = candidate.get("confidence_type")
-    if confidence_type is not None and confidence_type not in ALLOWED_CONFIDENCE_TYPES:
+    if confidence_type is not None and (
+        not isinstance(confidence_type, str)
+        or confidence_type not in ALLOWED_CONFIDENCE_TYPES
+    ):
         return None, None, "ML_RESPONSE_MALFORMED"
     if raw_value is None:
         return None, confidence_type, None
@@ -375,7 +378,17 @@ def _candidate_preprocessing(
 
     existing = session.get(PreprocessingRun, run_id)
     if existing is not None:
-        if existing.report_id != report_id:
+        existing_prediction_id = session.scalar(
+            select(Prediction.id).where(
+                Prediction.preprocessing_run_id == existing.id
+            ).limit(1)
+        )
+        if existing.report_id != report_id or existing_prediction_id is not None:
+            mismatch_code = (
+                "PREPROCESSING_RUN_MISMATCH"
+                if existing.report_id != report_id
+                else "PREPROCESSING_RUN_ALREADY_USED"
+            )
             return (
                 PreprocessingRun(
                     report_id=report_id,
@@ -383,10 +396,15 @@ def _candidate_preprocessing(
                     pipeline_name="not-run",
                     normalization_config_json={"status": "not_run"},
                     processing_status="SKIPPED",
-                    error_code="PREPROCESSING_RUN_MISMATCH",
+                    error_code=mismatch_code,
                 ),
-                "PREPROCESSING_RUN_MISMATCH",
+                mismatch_code,
             )
+        if (
+            model is not None
+            and existing.preprocessing_version != model.preprocessing_version
+        ):
+            return existing, "PREPROCESSING_VERSION_MISMATCH"
         return existing, metadata_error
 
     preprocessing_version = (
@@ -399,12 +417,20 @@ def _candidate_preprocessing(
         or candidate.get("pipeline_name")
         or (model.algorithm_name if model is not None else "not-run")
     )
-    if not isinstance(preprocessing_version, str) or not preprocessing_version.strip():
+    if (
+        not isinstance(preprocessing_version, str)
+        or not preprocessing_version.strip()
+        or len(preprocessing_version) > 80
+    ):
         preprocessing_version = (
             model.preprocessing_version if model is not None else "nlp-not-configured"
         )
         metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
-    if not isinstance(pipeline_name, str) or not pipeline_name.strip():
+    if (
+        not isinstance(pipeline_name, str)
+        or not pipeline_name.strip()
+        or len(pipeline_name) > 100
+    ):
         pipeline_name = "not-run"
         metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
 
@@ -447,12 +473,15 @@ def _candidate_preprocessing(
         or candidate.get("preprocessing_status")
     )
     if run_status is None:
-        if transport_error in {"ML_SERVICE_NOT_CONFIGURED", "NO_ACTIVE_MODEL",
-                               "ML_SERVICE_TIMEOUT", "ML_SERVICE_UNAVAILABLE",
-                               "ML_SERVICE_REJECTED", "ML_RESPONSE_MALFORMED"}:
+        candidate_status = candidate.get("inference_status")
+        if transport_error or candidate_status in {None, "PENDING"}:
             run_status = "SKIPPED"
-        else:
+        elif candidate_status == "INFERENCE_FAILED":
+            run_status = "FAILED"
+        elif candidate_status in {"SUCCEEDED", "INSUFFICIENT_INFORMATION"}:
             run_status = "SUCCEEDED"
+        else:
+            run_status = "FAILED"
     if run_status not in {"SUCCEEDED", "FAILED", "SKIPPED"}:
         run_status = "FAILED"
         metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
@@ -464,6 +493,7 @@ def _candidate_preprocessing(
         isinstance(processing_time_ms, bool)
         or not isinstance(processing_time_ms, int)
         or processing_time_ms < 0
+        or processing_time_ms > 9_223_372_036_854_775_807
     ):
         processing_time_ms = None
         metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
@@ -492,7 +522,7 @@ def _candidate_preprocessing(
         error_code=(
             metadata.get("error_code")[:80]
             if isinstance(metadata.get("error_code"), str)
-            else None
+            else (transport_error if run_status in {"FAILED", "SKIPPED"} else None)
         ),
         processing_time_ms=processing_time_ms,
     )
@@ -509,7 +539,10 @@ def _persist_prediction(
     """Append exactly one prediction after inference; never mutate a prediction row."""
     candidate = candidate if isinstance(candidate, dict) else {}
     requested_status = candidate.get("inference_status")
-    status_is_valid = requested_status in ALLOWED_INFERENCE_STATUSES
+    status_is_valid = (
+        isinstance(requested_status, str)
+        and requested_status in ALLOWED_INFERENCE_STATUSES
+    )
     inference_status = requested_status if status_is_valid else "INFERENCE_FAILED"
     error_code = transport_error
     if not status_is_valid:
@@ -571,8 +604,19 @@ def _persist_prediction(
         isinstance(processing_time_ms, bool)
         or not isinstance(processing_time_ms, int)
         or processing_time_ms < 0
+        or processing_time_ms > 9_223_372_036_854_775_807
     ):
         processing_time_ms = None
+        inference_status = "INFERENCE_FAILED"
+        category = None
+        confidence_value = None
+        confidence_type = None
+        needs_review = True
+        error_code = error_code or "ML_RESPONSE_MALFORMED"
+
+    candidate_error_code = candidate.get("error_code")
+    if candidate_error_code is not None and not isinstance(candidate_error_code, str):
+        candidate_error_code = None
         inference_status = "INFERENCE_FAILED"
         category = None
         confidence_value = None
@@ -589,7 +633,8 @@ def _persist_prediction(
         confidence_type=confidence_type,
         needs_review=needs_review,
         inference_status=inference_status,
-        error_code=(error_code or candidate.get("error_code")),
+        error_code=(error_code or candidate_error_code)[:80]
+        if (error_code or candidate_error_code) else None,
         processing_time_ms=processing_time_ms,
     )
     session.add(preprocessing)
