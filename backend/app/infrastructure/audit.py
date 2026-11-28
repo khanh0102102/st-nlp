@@ -3,6 +3,11 @@ from __future__ import annotations
 import json
 import math
 import os
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - local Docker baseline is POSIX
+    fcntl = None
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -116,7 +121,13 @@ def append_audit_event(
         flags |= os.O_NOFOLLOW
     with _write_lock:
         fd = os.open(path, flags, 0o600)
+        locked = False
         try:
+            # The named volume can be shared by API workers and the ML trainer.
+            # flock prevents multiple processes from interleaving a JSONL line.
+            if fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                locked = True
             os.fchmod(fd, 0o600)
             remaining = memoryview(encoded)
             while remaining:
@@ -125,7 +136,11 @@ def append_audit_event(
                     raise OSError("Audit sink write returned no progress.")
                 remaining = remaining[written:]
         finally:
-            os.close(fd)
+            try:
+                if locked and fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
 
 
 def read_resource_audit_events(
@@ -145,14 +160,22 @@ def read_resource_audit_events(
     # Permission and I/O errors deliberately propagate to the API caller so it
     # can return an explicit audit-read failure instead of an empty fake history.
     with stream:
-        for line in stream:
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if (
-                event.get("resource_type") == resource_type
-                and event.get("resource_id") == str(resource_id)
-            ):
-                events.append(event)
+        locked = False
+        try:
+            if fcntl is not None:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_SH)
+                locked = True
+            for line in stream:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if (
+                    event.get("resource_type") == resource_type
+                    and event.get("resource_id") == str(resource_id)
+                ):
+                    events.append(event)
+        finally:
+            if locked and fcntl is not None:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
     return events[-safe_limit:]
