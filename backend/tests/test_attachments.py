@@ -235,7 +235,7 @@ def test_upload_rejects_sixth_attachment(
     user = _citizen(db_session)
     report = _report(db_session, user)
     for _ in range(5):
-        _attachment(db_session, report, status_value="FAILED")
+        _attachment(db_session, report, status_value="READY")
     previous = _override_dependencies(db_session, user)
     try:
         with TestClient(app) as client:
@@ -438,6 +438,18 @@ def test_only_staff_with_attachment_permission_can_download(
 
     assert forbidden.status_code == 403
 
+    previous = _override_dependencies(db_session, staff)
+    monkeypatch.setattr(attachments_module, "has_permission", lambda *_: False)
+    try:
+        with TestClient(app) as client:
+            denied_by_policy = client.get(
+                f"/api/v1/admin/reports/{report.id}/attachments/{row.id}"
+            )
+    finally:
+        _restore_dependencies(previous)
+    assert denied_by_policy.status_code == 403
+
+    monkeypatch.undo()
     previous = _override_dependencies(db_session, staff)
     try:
         with TestClient(app) as client:
