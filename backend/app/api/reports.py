@@ -430,6 +430,7 @@ def get_my_prediction(
 @citizen_router.get("/citizen/reports/{report_id}/history")
 def get_my_report_history(
     report_id: UUID,
+    request: Request,
     session: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -437,10 +438,7 @@ def get_my_report_history(
     try:
         events = read_resource_audit_events(resource_type="report", resource_id=report_id)
     except OSError:
-        logging.getLogger(__name__).exception(
-            "Audit history read failed request_id=%s",
-            getattr(getattr(session, "info", {}), "request_id", None),
-        )
+        logging.getLogger(__name__).exception("Audit history read failed")
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Audit history is temporarily unavailable.",
