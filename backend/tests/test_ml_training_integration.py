@@ -182,7 +182,7 @@ def test_frozen_dataset_training_persists_run_metrics_registry_and_artifact(
     assert len(audit_events) == 1
     assert audit_events[0]["action"] == "training.execution"
     assert audit_events[0]["resource_type"] == "training_run"
-    assert audit_events[0]["resource_id"] == str(run.id)
+    assert audit_events[0]["resource_id"] == run.id
     assert audit_events[0]["outcome"] == "SUCCEEDED"
     assert audit_events[0]["request_id"] is None
     assert audit_events[0]["details"]["output_model_version_id"] == str(model_version.id)
