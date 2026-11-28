@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,7 @@ class Settings(BaseSettings):
         "postgresql+psycopg://stnlp:stnlp_local_only_change_me@db:5432/stnlp"
     )
     cors_origins_csv: str = "http://localhost:8080"
+    # Private local volume, mounted only into the API container (never StaticFiles).
     uploads_dir: Path = Path("/data/uploads")
     model_artifacts_dir: Path = Path("/data/model-artifacts")
     audit_log_path: Path = Path("/data/audit/audit-events.jsonl")
@@ -27,6 +28,13 @@ class Settings(BaseSettings):
     ml_internal_token: SecretStr = SecretStr(
         "local-only-change-ml-internal-token-before-sharing"
     )
+
+    @field_validator("uploads_dir")
+    @classmethod
+    def uploads_directory_must_be_absolute(cls, value: Path) -> Path:
+        if not value.is_absolute():
+            raise ValueError("UPLOADS_DIR must be an absolute private filesystem path")
+        return value
 
     @property
     def cors_origins(self) -> list[str]:

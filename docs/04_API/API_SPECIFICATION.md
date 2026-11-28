@@ -102,13 +102,26 @@ Không nhận owner_id từ client để quyết định chủ sở hữu. Backe
 - `display_name` được trim, bắt buộc còn ký tự nếu không null, tối đa 150 ký tự. `avatar_url` tối đa 2048 ký tự và phải là HTTPS URL hợp lệ, không có user-info/fragment.
 - PATCH yêu cầu session, trusted Origin và CSRF token. Audit event `citizen.profile.updated` ghi actor/resource và danh sách field đã đổi, không ghi nội dung PII mới.
 
-## 6. Attachment API dự kiến
+## 6. Attachment API — private local storage
 
-Có thể chọn một trong hai chiến lược sau khi chốt storage:
-- Multipart upload qua Backend: POST /api/v1/attachments.
-- Signed upload: POST /api/v1/uploads/presign → upload đến storage → POST /api/v1/uploads/complete.
+Baseline sử dụng multipart upload qua Backend và private local filesystem volume. Không có signed-upload endpoint, object-storage provider hay public file route. Upload chỉ nhận field multipart `file`; `report_id` nằm trên URL để ownership luôn được kiểm tra ở server.
 
-Chưa chọn chiến lược. Trong cả hai trường hợp Backend phải xác minh quyền, loại file, kích thước, checksum nếu có và trạng thái hoàn tất upload. Download file private phải kiểm tra quyền.
+| Method | Endpoint | Access | Request / response |
+|---|---|---|---|
+| POST | `/api/v1/citizen/reports/{report_id}/attachments` | CITIZEN + owner | Multipart `file`; 201 trả `data.id/filename/mime_type/size_bytes` và `meta.audit_event_recorded` |
+| GET | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | CITIZEN + owner | Binary stream; `Content-Disposition: attachment`; audit state ở `X-Audit-Event-Recorded` |
+| DELETE | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | CITIZEN + owner + CSRF | 200 trả `data.deleted` và `meta.audit_event_recorded/storage_cleanup` |
+| GET | `/api/v1/admin/reports/{report_id}/attachments/{attachment_id}` | RECEIVER/ADMIN + `report.attachment.download` permission | Binary stream; audit state ở `X-Audit-Event-Recorded` |
+
+Upload giới hạn JPEG, PNG, WebP; signature magic bytes và extension phải khớp; file rỗng bị từ chối; tối đa 10 MiB/file và 5 attachment/report. Tên file được chuẩn hóa chỉ để hiển thị, không bao giờ làm storage path. Storage key là 32 ký tự hex do server sinh; SHA-256 được lưu trong PostgreSQL và xác minh lại trước download. PostgreSQL còn áp constraint độ dài/charset key, checksum và file size.
+
+Mỗi upload lock row report bằng `SELECT FOR UPDATE` trong giao dịch đếm và insert; các upload đồng thời trên cùng report được tuần tự hóa để không vượt giới hạn 5. File lưu trong named volume `uploads_data`, chỉ mount vào API container; volume không được mount vào web container và không được expose bằng `StaticFiles`. Directory/file mode lần lượt là 0700/0600. API không trả `storage_key`, filesystem path hay URL công khai.
+
+Citizen chỉ thao tác trên report của principal hiện tại; report/attachment sai owner trả 404. Staff chỉ có thể download qua permission policy tập trung; baseline ánh xạ permission trên cho RECEIVER và ADMIN, không có quyền upload/delete bằng staff route. POST/DELETE vẫn chịu trusted-Origin và CSRF middleware. Upload/download/delete ghi audit event tối thiểu, không ghi nội dung ảnh, filename gốc hay đường dẫn storage.
+
+Delete rename file sang tombstone trước khi commit xóa metadata; khi commit rollback, file được restore. Tombstone còn sót sau crash được đối chiếu với metadata ở request attachment kế tiếp: row còn thì khôi phục, row đã xóa thì dọn file. Nếu file không còn trên storage, download trả 404 và dọn metadata stale. Nếu cleanup sau commit chưa hoàn tất, response báo `storage_cleanup=PENDING` hoặc `MISSING` thay vì giả vờ hoàn tất.
+
+Không có malware-scanning provider hoặc production object storage được chọn trong baseline. Kiểm tra magic bytes/extension/checksum không thay thế malware scanning hay kiểm định mọi dạng polyglot; quyết định scanner/retention production vẫn là ADR riêng.
 
 ## 7. Admin API dự kiến
 
@@ -223,10 +236,10 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 | GET | `/api/v1/citizen/reports/{report_id}` | Owner | Chi tiết phản ánh |
 | GET | `/api/v1/citizen/reports/{report_id}/prediction` | Owner | Kết quả prediction gần nhất |
 | GET | `/api/v1/citizen/reports/{report_id}/history` | Owner | Timeline từ local audit sink |
-| POST | `/api/v1/attachments` | Authenticated + owner check | Multipart upload tương thích với `report_id` và `file` |
-| POST | `/api/v1/citizen/reports/{report_id}/attachments` | Owner | Upload minh chứng cho report |
-| GET | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Owner | Download minh chứng |
-| DELETE | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Owner + CSRF | Xóa tệp minh chứng; response báo trạng thái cleanup và audit |
+| POST | `/api/v1/citizen/reports/{report_id}/attachments` | Citizen + owner + CSRF | Multipart upload field `file`; `report_id` nằm trên path |
+| GET | `/api/v1/admin/reports/{report_id}/attachments/{attachment_id}` | RECEIVER/ADMIN + `report.attachment.download` | Download minh chứng private theo permission và audit |
+| GET | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Citizen + owner | Download binary stream, checksum verified, audit header |
+| DELETE | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Citizen + owner + CSRF | Xóa metadata/file có rollback compensation và tombstone recovery |
 | GET | `/api/v1/admin/categories` | RECEIVER/ADMIN | Catalog cho khu quản trị |
 | GET | `/api/v1/admin/reports` | RECEIVER/ADMIN | Tìm kiếm/lọc/phân trang |
 | GET | `/api/v1/admin/reports/{report_id}` | RECEIVER/ADMIN | Chi tiết phản ánh và prediction history |
@@ -271,7 +284,7 @@ Những route này chưa thay thế các endpoint còn lại trong API Specifica
 - Các endpoint có trả meta audit cung cấp audit_event_recorded; một số luồng authentication dùng response header X-Audit-Event-Recorded. Giá trị false nghĩa là thao tác nghiệp vụ đã hoàn thành nhưng local audit sink không ghi được; cần xử lý như lỗi vận hành, không được coi là audit thành công.
 - Khi xóa attachment, storage_cleanup = PENDING biểu thị DB đã xóa metadata nhưng file tombstone chưa dọn được; event outcome là PARTIAL.
 - Lịch sử report chỉ đọc được bởi chủ sở hữu report đã xác thực; lỗi đọc audit sink trả 503 thay vì giả vờ không có lịch sử.
-- Event hiện có gồm authentication/account creation, report/profile, attachment upload/delete, review/status, dataset sample import/freeze/version, training execution và model register/approve/activate/rollback.
+- Event hiện có gồm authentication/account creation, report/profile, attachment upload/download/delete, review/status, dataset sample import/freeze/version, training execution và model register/approve/activate/rollback.
 - Dataset sample API hiện nhập từng sample theo request; chưa có bulk-import endpoint. Hiện chưa có API thay đổi role/account hiện hữu; khi bổ sung phải thêm event cho before/after tối thiểu đã lọc.
 
 ### Giới hạn bảo đảm
