@@ -24,6 +24,7 @@ from app.core.sessions import (
     create_csrf_token,
     create_session_token,
     read_session_identity,
+    validate_csrf_token,
 )
 from app.db.models import User
 from app.infrastructure.database import engine
@@ -137,6 +138,39 @@ def test_session_token_expiration_and_version_claim() -> None:
     assert read_session_identity(token, max_age_seconds=-1) is None
     assert read_session_identity(token + "tampered") is None
     assert read_session_identity(create_session_token(user_id)) == (user_id, 1)
+
+
+def test_staff_login_rejects_missing_origin_and_audits_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _auth_settings(monkeypatch)
+    events: list[dict] = []
+    monkeypatch.setattr(auth_module, "append_audit_event", lambda **event: events.append(event))
+    previous = app.dependency_overrides.copy()
+
+    class EmptySession:
+        def scalar(self, *_args, **_kwargs):
+            return None
+
+    def override():
+        yield EmptySession()
+
+    app.dependency_overrides[get_db] = override
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            response = client.post(
+                "/api/v1/auth/staff/login",
+                json={"email": "no-origin@example.test", "password": "not-used"},
+            )
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous)
+
+    assert response.status_code == 403
+    assert response.headers["X-Audit-Event-Recorded"] == "true"
+    assert events[-1]["action"] == "auth.staff.login"
+    assert events[-1]["outcome"] == "FAILED"
+    assert events[-1]["details"]["reason_code"] == "INVALID_ORIGIN"
 
 
 def test_staff_login_rotates_session_and_audits_success(
@@ -396,6 +430,9 @@ def test_role_change_invalidates_old_session_and_uses_current_db_roles(
 
     assert denied_before_change.status_code == 403
     assert user.session_version == 2
+    assert not validate_csrf_token(
+        user.id, create_csrf_token(user.id, 1), session_version=user.session_version
+    )
     assert stale_after_change.status_code == 401
     assert allowed_after_change.status_code == 200
     assert allowed_after_change.json()["roles"] == ["ADMIN"]
