@@ -391,6 +391,7 @@ def _candidate_preprocessing(
             )
             return (
                 PreprocessingRun(
+                    id=uuid.uuid4(),
                     report_id=report_id,
                     preprocessing_version="nlp-not-configured",
                     pipeline_name="not-run",
