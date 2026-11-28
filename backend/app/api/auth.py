@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import ipaddress
 from functools import lru_cache
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -80,7 +81,14 @@ def _dummy_staff_password_hash() -> str:
 
 
 def _client_ip(request: Request) -> str:
-    # Do not trust X-Forwarded-For unless a trusted-proxy configuration exists.
+    # docker/nginx.conf overwrites X-Real-IP with $remote_addr, and the API
+    # container has no published host port. Never trust client X-Forwarded-For.
+    forwarded = request.headers.get("x-real-ip")
+    if forwarded:
+        try:
+            return str(ipaddress.ip_address(forwarded))
+        except ValueError:
+            pass
     return request.client.host if request.client else "unknown"
 
 
