@@ -205,7 +205,7 @@ def test_staff_login_rotates_session_and_audits_success(
     assert response.status_code == 200
     assert user.session_version == 2
     session_cookie = SimpleCookie()
-    for header in response.headers.getlist("set-cookie"):
+    for header in response.headers.get_list("set-cookie"):
         session_cookie.load(header)
     new_token = session_cookie[SESSION_COOKIE_NAME].value
     assert read_session_identity(new_token) == (user.id, 2)
@@ -581,7 +581,7 @@ def test_google_oidc_callback_success_creates_citizen_and_uses_sub(
     assert "ADMIN" not in user.role_codes and "RECEIVER" not in user.role_codes
     assert user.session_version == 2
     session_cookie = next(
-        value for value in callback.headers.getlist("set-cookie")
+        value for value in callback.headers.get_list("set-cookie")
         if value.startswith(f"{SESSION_COOKIE_NAME}=")
     )
     parsed = SimpleCookie()
