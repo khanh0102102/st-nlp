@@ -157,7 +157,7 @@ Trước production phải có: contact/escalation, revoke token/secret, backup 
 - Phương thức auth của cán bộ và MFA.
 - Token/session framework.
 - Chính sách dữ liệu cá nhân, retention và deletion.
-- Upload limits, malware scanning.
+- Malware-scanning policy/provider and production file-retention policy (not selected in this baseline).
 - Public/private map policy.
 - Secret manager, backup encryption và incident SLA.
 
