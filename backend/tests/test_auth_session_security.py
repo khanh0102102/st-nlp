@@ -195,7 +195,10 @@ def test_staff_login_rotates_session_and_audits_success(
                 json={"email": user.email, "password": "a-correct-staff-password"},
                 headers={"Origin": TRUSTED_ORIGIN},
             )
-            stale_session = client.get(
+        # Use a fresh cookie jar so the browser's newly issued session cookie
+        # cannot override the deliberately supplied stale token in this check.
+        with TestClient(app, base_url="https://testserver") as stale_client:
+            stale_session = stale_client.get(
                 "/api/v1/auth/me",
                 cookies={SESSION_COOKIE_NAME: old_token},
             )
