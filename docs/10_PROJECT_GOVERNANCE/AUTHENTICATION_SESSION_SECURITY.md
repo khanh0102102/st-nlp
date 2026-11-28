@@ -41,7 +41,8 @@ The migration adds only three columns to `users`: `session_version`, `failed_log
 - Known staff accounts accumulate failed login attempts in PostgreSQL. Five consecutive failures trigger a 15-minute account lock. A successful login resets the counter and lock.
 - Staff login is also limited to 20 attempts per source IP per 15 minutes in the current process.
 - Google OAuth start/callback is limited to 30 attempts per source IP per 15 minutes in the current process.
-- The process-local IP limiter is an additional local safeguard; it resets on restart and is not shared across multiple workers/instances. For horizontally scaled production deployments, configure a trusted edge rate limit or shared Redis-backed limiter. Do not trust arbitrary `X-Forwarded-For` values.
+- The process-local IP limiter reads `X-Real-IP` only because the current Docker topology keeps the API container private and `docker/nginx.conf` overwrites that header with Nginx's `$remote_addr`. It does not trust client `X-Forwarded-For`. If the API is later exposed directly or placed behind a different proxy, the trusted-proxy boundary must be reconfigured before relying on this value.
+- The process-local IP limiter resets on restart and is not shared across multiple workers/instances. For horizontally scaled production deployments, configure a trusted edge rate limit or shared Redis-backed limiter.
 
 ## CSRF, Origin and cookie policy
 
@@ -49,7 +50,7 @@ The migration adds only three columns to `users`: `session_version`, `failed_log
 - Staff login requires an allowed Origin. Google callback relies on the OIDC state/nonce binding.
 - Session cookie: HttpOnly, Secure outside local development, SameSite=Lax, Path=/, 8-hour expiry.
 - CSRF cookie: readable by the browser client for double-submit, Secure outside local development, SameSite=Strict, Path=/, one-hour expiry.
-- OAuth transient state cookie: signed by Starlette SessionMiddleware, HttpOnly and SameSite=Lax, 10-minute expiry, Secure outside local development.
+- OAuth transient state cookie: signed by Starlette SessionMiddleware, HttpOnly and SameSite=Lax, 10-minute expiry, Secure outside local development (the isolated CI test harness is exempt).
 
 ## Audit and operations
 
