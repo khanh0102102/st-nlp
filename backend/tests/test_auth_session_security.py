@@ -524,7 +524,7 @@ class FakeGoogleClient:
             "iss": "https://accounts.google.com",
             "aud": "stnlp-test-client.apps.googleusercontent.com",
             "sub": "google-subject-stable-123",
-            "email": "verified-citizen@example.test",
+            "email": "verified-citizen@example.com",
             "email_verified": True,
             "iat": now,
             "exp": now + 600,
