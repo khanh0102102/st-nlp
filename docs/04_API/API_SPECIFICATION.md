@@ -237,7 +237,7 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 | GET | `/api/v1/citizen/reports/{report_id}/prediction` | Owner | Kết quả prediction gần nhất |
 | GET | `/api/v1/citizen/reports/{report_id}/history` | Owner | Timeline từ local audit sink |
 | POST | `/api/v1/citizen/reports/{report_id}/attachments` | Citizen + owner + CSRF | Multipart upload field `file`; `report_id` nằm trên path |
-| POST | `/api/v1/citizen/reports/{report_id}/attachments` | Owner | Upload minh chứng cho report |
+| GET | `/api/v1/admin/reports/{report_id}/attachments/{attachment_id}` | RECEIVER/ADMIN + `report.attachment.download` | Download minh chứng private theo permission và audit |
 | GET | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Citizen + owner | Download binary stream, checksum verified, audit header |
 | DELETE | `/api/v1/citizen/reports/{report_id}/attachments/{attachment_id}` | Citizen + owner + CSRF | Xóa metadata/file có rollback compensation và tombstone recovery |
 | GET | `/api/v1/admin/categories` | RECEIVER/ADMIN | Catalog cho khu quản trị |
@@ -284,7 +284,7 @@ Những route này chưa thay thế các endpoint còn lại trong API Specifica
 - Các endpoint có trả meta audit cung cấp audit_event_recorded; một số luồng authentication dùng response header X-Audit-Event-Recorded. Giá trị false nghĩa là thao tác nghiệp vụ đã hoàn thành nhưng local audit sink không ghi được; cần xử lý như lỗi vận hành, không được coi là audit thành công.
 - Khi xóa attachment, storage_cleanup = PENDING biểu thị DB đã xóa metadata nhưng file tombstone chưa dọn được; event outcome là PARTIAL.
 - Lịch sử report chỉ đọc được bởi chủ sở hữu report đã xác thực; lỗi đọc audit sink trả 503 thay vì giả vờ không có lịch sử.
-- Event hiện có gồm authentication/account creation, report/profile, attachment upload/delete, review/status, dataset sample import/freeze/version, training execution và model register/approve/activate/rollback.
+- Event hiện có gồm authentication/account creation, report/profile, attachment upload/download/delete, review/status, dataset sample import/freeze/version, training execution và model register/approve/activate/rollback.
 - Dataset sample API hiện nhập từng sample theo request; chưa có bulk-import endpoint. Hiện chưa có API thay đổi role/account hiện hữu; khi bổ sung phải thêm event cho before/after tối thiểu đã lọc.
 
 ### Giới hạn bảo đảm
