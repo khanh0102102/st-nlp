@@ -356,3 +356,42 @@ def test_patch_profile_rejects_empty_patch(
     assert response.status_code == 422
     db_session.refresh(user)
     assert user.display_name == "Citizen Profile Test"
+
+
+
+def test_non_citizen_cannot_access_citizen_profile(
+    db_session: Session,
+) -> None:
+    receiver = _user(
+        db_session,
+        email="profile-receiver@example.test",
+        roles=["RECEIVER"],
+    )
+    client, previous, _ = _client_for(db_session, receiver)
+    try:
+        response = client.get("/api/v1/citizen/profile")
+    finally:
+        client.close()
+        _restore(previous)
+
+    assert response.status_code == 403
+
+
+def test_patch_profile_requires_csrf_proof(
+    db_session: Session,
+) -> None:
+    user = _user(db_session, email="profile-csrf@example.test")
+    client, previous, _ = _client_for(db_session, user)
+    try:
+        response = client.patch(
+            "/api/v1/citizen/profile",
+            headers={"Origin": TRUSTED_ORIGIN},
+            json={"display_name": "Should Not Persist"},
+        )
+    finally:
+        client.close()
+        _restore(previous)
+
+    assert response.status_code == 403
+    db_session.refresh(user)
+    assert user.display_name == "Citizen Profile Test"
