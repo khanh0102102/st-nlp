@@ -49,7 +49,7 @@ def _user(
     roles: list[str] | None = None,
 ) -> User:
     user = User(
-        email=email or f"profile-{uuid4().hex}@example.test",
+        email=email or f"profile-{uuid4().hex}@example.com",
         display_name=display_name,
         avatar_url=avatar_url,
         role_codes=roles or ["CITIZEN"],
@@ -98,9 +98,9 @@ def test_get_profile_returns_only_authenticated_citizens_own_profile(
 ) -> None:
     user = _user(
         db_session,
-        email="profile-owner@example.test",
+        email="profile-owner@example.com",
         display_name="Profile Owner",
-        avatar_url="https://cdn.example.test/avatars/owner.png",
+        avatar_url="https://cdn.example.com/avatars/owner.png",
     )
     client, previous, _ = _client_for(db_session, user)
     try:
@@ -113,9 +113,9 @@ def test_get_profile_returns_only_authenticated_citizens_own_profile(
     assert response.json() == {
         "data": {
             "id": str(user.id),
-            "email": "profile-owner@example.test",
+            "email": "profile-owner@example.com",
             "display_name": "Profile Owner",
-            "avatar_url": "https://cdn.example.test/avatars/owner.png",
+            "avatar_url": "https://cdn.example.com/avatars/owner.png",
         },
         "meta": {},
     }
@@ -143,7 +143,7 @@ def test_patch_profile_updates_only_allowlisted_fields_and_audits(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    user = _user(db_session, email="profile-update@example.test")
+    user = _user(db_session, email="profile-update@example.com")
     audit_events: list[dict] = []
 
     def record_audit(*args, **kwargs) -> bool:
@@ -159,7 +159,7 @@ def test_patch_profile_updates_only_allowlisted_fields_and_audits(
             headers=_patch_headers(csrf_token),
             json={
                 "display_name": "  Updated Citizen  ",
-                "avatar_url": "https://images.example.test/citizen/new.png",
+                "avatar_url": "https://images.example.com/citizen/new.png",
             },
         )
     finally:
@@ -170,17 +170,17 @@ def test_patch_profile_updates_only_allowlisted_fields_and_audits(
     assert response.json() == {
         "data": {
             "id": str(user.id),
-            "email": "profile-update@example.test",
+            "email": "profile-update@example.com",
             "display_name": "Updated Citizen",
-            "avatar_url": "https://images.example.test/citizen/new.png",
+            "avatar_url": "https://images.example.com/citizen/new.png",
         },
         "meta": {"audit_event_recorded": True},
     }
 
     db_session.refresh(user)
     assert user.display_name == "Updated Citizen"
-    assert user.avatar_url == "https://images.example.test/citizen/new.png"
-    assert user.email == "profile-update@example.test"
+    assert user.avatar_url == "https://images.example.com/citizen/new.png"
+    assert user.email == "profile-update@example.com"
     assert user.role_codes == ["CITIZEN"]
     assert len(audit_events) == 1
     event = audit_events[0]["kwargs"]
@@ -194,14 +194,14 @@ def test_patch_profile_updates_only_allowlisted_fields_and_audits(
 def test_patch_profile_rejects_read_only_email_field(
     db_session: Session,
 ) -> None:
-    user = _user(db_session, email="profile-email@example.test")
+    user = _user(db_session, email="profile-email@example.com")
     client, previous, csrf_token = _client_for(db_session, user)
     assert csrf_token is not None
     try:
         response = client.patch(
             "/api/v1/citizen/profile",
             headers=_patch_headers(csrf_token),
-            json={"email": "new-address@example.test"},
+            json={"email": "new-address@example.com"},
         )
     finally:
         client.close()
@@ -209,14 +209,14 @@ def test_patch_profile_rejects_read_only_email_field(
 
     assert response.status_code == 422
     db_session.refresh(user)
-    assert user.email == "profile-email@example.test"
+    assert user.email == "profile-email@example.com"
 
 
 def test_patch_profile_rejects_mass_assignment_of_identity_and_authority_fields(
     db_session: Session,
 ) -> None:
-    user = _user(db_session, email="profile-mass-assignment@example.test")
-    other = _user(db_session, email="profile-other@example.test", roles=["CITIZEN"])
+    user = _user(db_session, email="profile-mass-assignment@example.com")
+    other = _user(db_session, email="profile-other@example.com", roles=["CITIZEN"])
     original_version = user.session_version
     client, previous, csrf_token = _client_for(db_session, user)
     assert csrf_token is not None
@@ -253,8 +253,8 @@ def test_patch_profile_rejects_mass_assignment_of_identity_and_authority_fields(
 def test_citizen_cannot_target_another_users_profile(
     db_session: Session,
 ) -> None:
-    actor = _user(db_session, email="profile-actor@example.test")
-    other = _user(db_session, email="profile-target@example.test")
+    actor = _user(db_session, email="profile-actor@example.com")
+    other = _user(db_session, email="profile-target@example.com")
     client, previous, csrf_token = _client_for(db_session, actor)
     assert csrf_token is not None
     try:
@@ -279,7 +279,7 @@ def test_citizen_cannot_target_another_users_profile(
     [
         ({"display_name": "   "}, 422),
         ({"display_name": "x" * 151}, 422),
-        ({"avatar_url": "http://images.example.test/avatar.png"}, 422),
+        ({"avatar_url": "http://images.example.com/avatar.png"}, 422),
         ({"avatar_url": "javascript:alert(1)"}, 422),
         ({"avatar_url": ""}, 422),
     ],
@@ -289,7 +289,7 @@ def test_patch_profile_rejects_invalid_name_and_avatar_values(
     payload: dict,
     expected_status: int,
 ) -> None:
-    user = _user(db_session, email=f"profile-invalid-{uuid4().hex}@example.test")
+    user = _user(db_session, email=f"profile-invalid-{uuid4().hex}@example.com")
     client, previous, csrf_token = _client_for(db_session, user)
     assert csrf_token is not None
     try:
@@ -313,9 +313,9 @@ def test_patch_profile_null_clears_nullable_name_and_avatar(
 ) -> None:
     user = _user(
         db_session,
-        email="profile-clear@example.test",
+        email="profile-clear@example.com",
         display_name="Will Be Cleared",
-        avatar_url="https://images.example.test/avatar.png",
+        avatar_url="https://images.example.com/avatar.png",
     )
     client, previous, csrf_token = _client_for(db_session, user)
     assert csrf_token is not None
@@ -340,7 +340,7 @@ def test_patch_profile_null_clears_nullable_name_and_avatar(
 def test_patch_profile_rejects_empty_patch(
     db_session: Session,
 ) -> None:
-    user = _user(db_session, email="profile-empty@example.test")
+    user = _user(db_session, email="profile-empty@example.com")
     client, previous, csrf_token = _client_for(db_session, user)
     assert csrf_token is not None
     try:
@@ -364,7 +364,7 @@ def test_non_citizen_cannot_access_citizen_profile(
 ) -> None:
     receiver = _user(
         db_session,
-        email="profile-receiver@example.test",
+        email="profile-receiver@example.com",
         roles=["RECEIVER"],
     )
     client, previous, _ = _client_for(db_session, receiver)
@@ -380,7 +380,7 @@ def test_non_citizen_cannot_access_citizen_profile(
 def test_patch_profile_requires_csrf_proof(
     db_session: Session,
 ) -> None:
-    user = _user(db_session, email="profile-csrf@example.test")
+    user = _user(db_session, email="profile-csrf@example.com")
     client, previous, _ = _client_for(db_session, user)
     try:
         response = client.patch(
