@@ -474,7 +474,11 @@ def _candidate_preprocessing(
     )
     if run_status is None:
         candidate_status = candidate.get("inference_status")
-        if transport_error or candidate_status in {None, "PENDING"}:
+        if (
+            transport_error
+            or not isinstance(candidate_status, str)
+            or candidate_status == "PENDING"
+        ):
             run_status = "SKIPPED"
         elif candidate_status == "INFERENCE_FAILED":
             run_status = "FAILED"
@@ -482,7 +486,10 @@ def _candidate_preprocessing(
             run_status = "SUCCEEDED"
         else:
             run_status = "FAILED"
-    if run_status not in {"SUCCEEDED", "FAILED", "SKIPPED"}:
+    if (
+        not isinstance(run_status, str)
+        or run_status not in {"SUCCEEDED", "FAILED", "SKIPPED"}
+    ):
         run_status = "FAILED"
         metadata_error = metadata_error or "ML_RESPONSE_MALFORMED"
 
