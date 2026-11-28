@@ -37,7 +37,9 @@ _EXTENSION_MIME_TYPES = {
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES_PER_REPORT = 5
 _STORAGE_KEY_RE = re.compile(r"^[0-9a-f]{32}$")
-_DELETE_TOMBSTONE_RE = re.compile(r"^\.delete-([0-9a-f-]{36})\.pending$")
+_DELETE_TOMBSTONE_RE = re.compile(
+    r"^\.delete-([0-9a-f-]{36})-([0-9a-f-]{36})\.pending$"
+)
 
 
 def _verified_image_mime(content: bytes) -> str | None:
@@ -115,23 +117,31 @@ def _storage_target(root: Path, storage_key: str) -> Path:
     return target
 
 
-def _recover_delete_tombstones(session: Session, root: Path) -> None:
-    """Recover interrupted local deletes using the attachment row as authority.
+def _recover_delete_tombstones(
+    session: Session,
+    root: Path,
+    report_id: UUID,
+) -> None:
+    """Recover interrupted deletes for one already-authorized report only.
 
     A row still present means the delete transaction did not commit and the
     tombstone must be restored. A missing row means deletion committed and the
-    tombstone can be removed. SELECT FOR UPDATE serializes this with live deletes.
+    tombstone can be removed. Scoping recovery to one report avoids taking row
+    locks across unrelated reports while an upload/delete holds its report lock.
     """
     logger = logging.getLogger(__name__)
-    for tombstone in root.glob(".delete-*.pending"):
+    for tombstone in root.glob(f".delete-{report_id}-*.pending"):
         match = _DELETE_TOMBSTONE_RE.fullmatch(tombstone.name)
-        if match is None:
+        if match is None or UUID(match.group(1)) != report_id:
             continue
+        attachment_id = UUID(match.group(2))
         try:
-            attachment_id = UUID(match.group(1))
             attachment = session.scalar(
                 select(ReportAttachment)
-                .where(ReportAttachment.id == attachment_id)
+                .where(
+                    ReportAttachment.id == attachment_id,
+                    ReportAttachment.report_id == report_id,
+                )
                 .with_for_update()
             )
             if attachment is None:
@@ -143,9 +153,15 @@ def _recover_delete_tombstones(session: Session, root: Path) -> None:
             else:
                 os.replace(tombstone, target)
         except OSError:
-            logger.exception("Attachment delete recovery failed attachment_id=%s", match.group(1))
+            logger.exception(
+                "Attachment delete recovery failed attachment_id=%s",
+                attachment_id,
+            )
         except HTTPException:
-            logger.exception("Attachment delete recovery found invalid metadata attachment_id=%s", match.group(1))
+            logger.exception(
+                "Attachment delete recovery found invalid metadata attachment_id=%s",
+                attachment_id,
+            )
 
 
 def _owned_report(
@@ -216,7 +232,7 @@ async def _store_attachment(
     # checked before any local storage maintenance is performed.
     report = _owned_report(session, report_id, user.id, lock=True)
     root = _storage_root()
-    _recover_delete_tombstones(session, root)
+    _recover_delete_tombstones(session, root, report.id)
     count = session.scalar(
         select(func.count())
         .select_from(ReportAttachment)
@@ -392,7 +408,7 @@ def _download_attachment(
     actor: User,
 ) -> StreamingResponse:
     root = _storage_root()
-    _recover_delete_tombstones(session, root)
+    _recover_delete_tombstones(session, root, report_id)
     attachment = session.scalar(
         select(ReportAttachment)
         .where(
@@ -505,7 +521,7 @@ def _delete_attachment(
 ):
     root = _storage_root()
     target = _storage_target(root, attachment.storage_key)
-    tombstone = root / f".delete-{attachment.id}.pending"
+    tombstone = root / f".delete-{report.id}-{attachment.id}.pending"
     storage_cleanup = "SUCCEEDED"
     try:
         if target.exists() or target.is_symlink():
@@ -610,7 +626,7 @@ def delete_citizen_report_attachment(
 ):
     report = _owned_report(session, report_id, user.id, lock=True)
     root = _storage_root()
-    _recover_delete_tombstones(session, root)
+    _recover_delete_tombstones(session, root, report.id)
     attachment = session.scalar(
         select(ReportAttachment)
         .where(
