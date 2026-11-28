@@ -14,6 +14,7 @@ from pydantic import SecretStr
 from sqlalchemy.orm import Session
 
 import app.api.auth as auth_module
+import app.api.attachments as attachments_module
 import app.api.reports as reports_module
 import app.infrastructure.audit as audit_module
 from app.api.dependencies import get_current_user, get_db
@@ -78,15 +79,14 @@ def _audit_settings(monkeypatch: pytest.MonkeyPatch, path) -> None:
 
 
 def _report_settings(monkeypatch: pytest.MonkeyPatch, uploads_dir=None) -> None:
-    monkeypatch.setattr(
-        reports_module,
-        "get_settings",
-        lambda: SimpleNamespace(
-            ml_service_url="",
-            ml_internal_token=SecretStr("test-only-not-a-real-secret"),
-            uploads_dir=uploads_dir,
-        ),
+    settings = lambda: SimpleNamespace(
+        ml_service_url="",
+        ml_internal_token=SecretStr("test-only-not-a-real-secret"),
+        uploads_dir=uploads_dir,
     )
+    monkeypatch.setattr(reports_module, "get_settings", settings)
+    # Attachment lifecycle now owns its storage settings import independently.
+    monkeypatch.setattr(attachments_module, "get_settings", settings)
 
 
 def test_request_id_is_generated_propagated_and_client_value_is_ignored(
