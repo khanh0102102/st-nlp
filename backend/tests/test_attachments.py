@@ -439,6 +439,7 @@ def test_only_staff_with_attachment_permission_can_download(
     assert forbidden.status_code == 403
 
     previous = _override_dependencies(db_session, staff)
+    original_permission = attachments_module.has_permission
     monkeypatch.setattr(attachments_module, "has_permission", lambda *_: False)
     try:
         with TestClient(app) as client:
@@ -449,7 +450,7 @@ def test_only_staff_with_attachment_permission_can_download(
         _restore_dependencies(previous)
     assert denied_by_policy.status_code == 403
 
-    monkeypatch.undo()
+    monkeypatch.setattr(attachments_module, "has_permission", original_permission)
     previous = _override_dependencies(db_session, staff)
     try:
         with TestClient(app) as client:
