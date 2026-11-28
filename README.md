@@ -1,74 +1,74 @@
-# ST-NLP
-## Smart Traffic & Urban Incident Classifier
+# ST-NLP — Smart Traffic & Urban Incident Classifier
 
-ST-NLP là hệ thống tiếp nhận, quản lý và hỗ trợ phân loại phản ánh về giao thông và hạ tầng đô thị bằng NLP và Machine Learning.
+ST-NLP là hệ thống hỗ trợ tiếp nhận phản ánh giao thông và hạ tầng đô thị. NLP được thiết kế để phân loại nội dung văn bản vào đúng 11 danh mục; kết quả AI chỉ là đề xuất, cán bộ có thẩm quyền mới xác nhận nhãn cuối cùng.
 
-Repository này là nguồn quản lý tập trung cho tài liệu, mã nguồn, kiểm thử và cấu hình triển khai của dự án. Hiện repository đang ở giai đoạn khởi tạo tài liệu; chưa có bản phát hành phần mềm chạy được.
+## Trạng thái repository
 
-## Quy tắc chạy dự án: Docker-only
+- Branch đang chứa implementation đã kiểm thử: feature/project-foundation.
+- main chưa được cập nhật các commit triển khai này; không dùng lệnh clone mặc định nếu cần lấy phiên bản đang phát triển.
+- CI run #26 ([result](https://github.com/khanh0102102/st-nlp/actions/runs/46146303002)) xác minh Docker build, PostgreSQL migration upgrade/downgrade/re-upgrade, đúng 11 categories/12 business tables, 61 backend tests passed + 1 skipped, 8 neural tests passed, model activate/rollback concurrency, trainer CLI smoke và health checks.
+- Đây là local development foundation, chưa phải release hoàn chỉnh hoặc production-ready.
 
-ST-NLP được định hướng để người dùng chỉ cần Git và Docker Desktop/Engine + Docker Compose trên máy cá nhân. Không yêu cầu cài Python, Node.js, database server hoặc thư viện dự án trực tiếp trên host. Mọi dependency, migration, test và worker chạy trong container.
+## Local development (Docker-only)
 
-Khi triển khai hoàn chỉnh, quy trình mục tiêu là:
+Prerequisites trên máy host: Git, Docker Desktop (Windows/macOS) hoặc Docker Engine + Docker Compose plugin (Linux), và trình duyệt. Không cần cài Python, Node.js, npm, pip, PostgreSQL hoặc thư viện NLP/ML trên host.
 
-```bash
-git clone https://github.com/khanh0102102/st-nlp.git
-cd st-nlp
-docker compose up --build -d
-```
+Lấy đúng branch đã triển khai:
 
-**Lưu ý:** docker-compose.yml hiện vẫn là scaffold chưa có service, nên lệnh trên chưa khởi chạy được ứng dụng ở trạng thái hiện tại. Các credential bên ngoài như Google OAuth có thể cần cấu hình riêng; không commit secret vào Git.
+    git clone --branch feature/project-foundation --single-branch https://github.com/khanh0102102/st-nlp.git
+    cd st-nlp
+    docker compose up --build -d
 
-## Bắt đầu từ đâu?
+Mở http://localhost:8080.
 
-1. Đọc [AGENTS.md](AGENTS.md) để hiểu quy tắc làm việc dành cho AI coding agents.
-2. Đọc [Project Overview](docs/00_OVERVIEW/PROJECT_OVERVIEW.md).
-3. Đọc [Project Scope](docs/00_OVERVIEW/PROJECT_SCOPE.md) và [Project Roadmap](docs/00_OVERVIEW/PROJECT_ROADMAP.md).
-4. Đọc SRS, kiến trúc, thiết kế dữ liệu và API trước khi triển khai module liên quan.
-5. Kiểm tra trạng thái quyết định trong tài liệu. Nội dung ghi TBD hoặc Proposed chưa phải quyết định đã được phê duyệt.
+Các cấu hình local mặc định đủ để chạy stack cơ bản. Sao chép .env.example thành .env khi muốn tùy chỉnh biến môi trường hoặc cấu hình Google OAuth. Đăng nhập Google thật cần OAuth client credentials và redirect URI hợp lệ; CI không kiểm thử tài khoản Google thật.
 
-## Các cổng chức năng
+Lệnh quản trị:
 
-- **Citizen Portal:** người dân đăng nhập, gửi phản ánh kèm nội dung, ảnh và vị trí; xem kết quả AI và lịch sử của mình.
-- **Admin Portal:** cán bộ tiếp nhận, xem dashboard/bản đồ và kiểm duyệt kết quả phân loại.
-- **AI & Data Management:** quản lý dataset, mẫu dữ liệu, lần huấn luyện, metrics và phiên bản mô hình.
+    docker compose ps
+    docker compose logs -f
+    docker compose logs -f api
+    docker compose down
 
-AI chỉ đưa ra kết quả đề xuất. Cán bộ có thẩm quyền là người xác nhận hoặc điều chỉnh nhãn.
+Cảnh báo: docker compose down -v xóa named volumes, bao gồm PostgreSQL, uploads, model artifacts và audit local. Chỉ dùng khi chủ động muốn xóa dữ liệu.
 
-## Tài liệu
+## Docker profiles
 
-Xem [Mục lục tài liệu](docs/README.md). Tài liệu được viết bằng tiếng Việt; tên file và một số thuật ngữ kỹ thuật dùng tiếng Anh để thống nhất trong repository.
+- Mặc định: PostgreSQL, FastAPI và frontend/Nginx.
+- Profile test: backend/API tests và CPU neural tests.
+- Profile training: image CLI huấn luyện riêng; không cài dependency ML nặng vào API runtime.
+
+Huấn luyện yêu cầu dataset đã đóng băng, đủ TRAIN/VALIDATION/TEST và TRAIN có đủ 11 danh mục. CI đã chạy NB/SVM training integration trên dataset tổng hợp trong PostgreSQL và xác minh TrainingRun, 120 TrainingMetric rows, ModelVersion, checksum và artifact reload; chưa chứng minh chất lượng mô hình trên dataset thật. Xem Deployment Guide.
+
+## Phạm vi hiện tại và giới hạn
+
+- Database implementation giữ đúng 12 bảng nghiệp vụ, seed đúng 11 danh mục; critical raw_content/review/model-registry invariants được bảo vệ ở PostgreSQL.
+- Backend có nền tảng auth, reports, review, dashboard, dataset và model-registry APIs; các luồng nghiệp vụ vẫn đang được hoàn thiện.
+- NLP/ML core đã có Vietnamese preprocessing, metrics, TF-IDF + Naive Bayes/Linear SVM, CNN 1D và BiLSTM components.
+- Chưa có inference service được xác thực để nạp active model và xử lý prediction end-to-end. Khi chưa có model, hệ thống không tự tạo nhãn AI giả.
+- Frontend hiện là trang foundation/status; Citizen Portal, Admin Portal, bản đồ và dashboard vận hành hoàn chỉnh chưa được triển khai.
 
 ## Cấu trúc repository
 
-- `docs/`: yêu cầu, nghiệp vụ, kiến trúc, database, API, UI/UX, phát triển, kiểm thử, triển khai và AI/ML.
-- `frontend/`: ứng dụng giao diện.
-- `backend/`: API và logic nghiệp vụ.
-- `database/`: migration, seed và tài nguyên database.
-- `tests/`: kiểm thử tích hợp và end-to-end ở cấp repository.
-- `AGENTS.md`: quy tắc dành cho AI agents.
+- docs/: yêu cầu, nghiệp vụ, kiến trúc, database, API, UI/UX, phát triển, kiểm thử, triển khai, AI/ML và governance.
+- backend/: FastAPI, SQLAlchemy, Alembic, APIs và NLP/ML modules.
+- frontend/: React/Vite SPA được phục vụ qua Nginx.
+- docker-compose.yml: local application, test và training profiles.
 
-## Trạng thái hiện tại
+## Tài liệu bắt đầu
 
-- Tài liệu nền tảng: bản nháp khởi tạo, cần được chủ dự án rà soát/phê duyệt.
-- Mã nguồn: chưa được đưa vào repository.
-- Technology stack chi tiết: một số lựa chọn còn TBD.
-- Danh mục 11 nhóm đã có Classification Specification; mã kỹ thuật được chuẩn hóa tại tài liệu này.
-- Database Design, ERD và Data Dictionary đã mô tả baseline 12 bảng đề xuất; Database Engine, kiểu vật lý cụ thể và migration vẫn chờ chốt/triển khai.
-- Repository vẫn chưa có backend/frontend/migration thực thi; tài liệu không phải bằng chứng hệ thống đã chạy.
+- AGENTS.md — quy tắc coding agent.
+- docs/README.md — mục lục.
+- Repository Audit, Requirements Traceability Matrix, Implementation Plan, Decision Log và Implementation Status trong docs/10_PROJECT_GOVERNANCE/.
 
-Không chạy lệnh triển khai ứng dụng cho đến khi các service và dependency được khai báo trong cấu hình tương ứng.
+## API foundation hiện có
 
+- Catalog: GET /api/v1/categories.
+- Citizen profile/reports: /api/v1/citizen/profile, /api/v1/citizen/reports.
+- Attachments: /api/v1/attachments và report-scoped download routes.
+- Staff review/history/status transitions: /api/v1/admin/reports.
+- Dashboard/map: /api/v1/admin/dashboard/*, /api/v1/admin/map/reports.
+- Auth: /api/v1/auth/staff/login, Google OIDC start/callback, session, CSRF và logout.
+- Dataset/model registry foundations: /api/v1/admin/datasets, /api/v1/admin/models.
 
-## Danh mục phân loại và Database baseline
-
-ST-NLP sử dụng chính xác 11 danh mục theo thứ tự chủ dự án cung cấp. Nguồn chuẩn: [Classification Specification](docs/01_REQUIREMENTS/CLASSIFICATION_SPECIFICATION.md).
-
-Thiết kế Database baseline gồm đúng 12 bảng: users, incident_categories, reports, report_attachments, preprocessing_runs, model_versions, predictions, prediction_reviews, datasets, dataset_samples, training_runs và training_metrics. Chi tiết nằm trong [Database Design](docs/03_DATABASE/DATABASE_DESIGN.md), [ERD](docs/03_DATABASE/ERD.md) và [Data Dictionary](docs/03_DATABASE/DATA_DICTIONARY.md).
-
-Các tài liệu này đang mô tả thiết kế đề xuất; chưa có SQLAlchemy models, migrations hay Database service được triển khai. DB engine và một số policy vận hành vẫn TBD.
-
-
-## Quản trị và theo dõi triển khai
-
-Xem [Repository Audit](docs/10_PROJECT_GOVERNANCE/REPOSITORY_AUDIT.md), [Requirements Traceability Matrix](docs/10_PROJECT_GOVERNANCE/REQUIREMENTS_TRACEABILITY_MATRIX.md), [Implementation Plan](docs/10_PROJECT_GOVERNANCE/IMPLEMENTATION_PLAN.md) và [Decision Log](docs/10_PROJECT_GOVERNANCE/DECISION_LOG.md) để theo dõi blockers, quyết định và tiến độ thực tế.
+Xem API Specification. Các endpoint tồn tại trong code chưa đồng nghĩa toàn bộ workflow và frontend đã được nghiệm thu. External Google OAuth chưa được thử bằng credentials thật; inference chưa hoàn chỉnh, nên không tạo prediction category/confidence giả.
