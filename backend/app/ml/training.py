@@ -202,18 +202,35 @@ def train_registered_model(
         started_at=started,
         created_by=created_by,
     )
-    session.add(run)
-    session.commit()
-    session.refresh(run)
-
-    settings = get_settings()
-    version_label = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:6]
-    suffix = ".joblib" if family in {"NB", "SVM"} else ".pt"
-    relative_path = Path("models") / family.lower() / version_label / ("model" + suffix)
-    artifact_path = settings.model_artifacts_dir / relative_path
-    started_clock = time.monotonic()
-
     try:
+        session.add(run)
+        session.commit()
+        session.refresh(run)
+    except Exception as exc:
+        session.rollback()
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="dataset",
+            resource_id=dataset_id,
+            outcome="FAILED",
+            details={
+                "model_family": family,
+                "status": "FAILED",
+                "phase": "training_run_persist",
+                "reason_code": type(exc).__name__,
+            },
+        )
+        raise
+
+    started_clock = time.monotonic()
+    try:
+        settings = get_settings()
+        version_label = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid4().hex[:6]
+        suffix = ".joblib" if family in {"NB", "SVM"} else ".pt"
+        relative_path = Path("models") / family.lower() / version_label / ("model" + suffix)
+        artifact_path = settings.model_artifacts_dir / relative_path
+
         if family in {"NB", "SVM"}:
             model, metadata = fit_classical(
                 family,
