@@ -164,12 +164,12 @@ def staff_login(
         outcome="SUCCEEDED",
         details={"auth_provider": "STAFF", "account_status": user.account_status},
     )
+    response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
     return {
         "id": str(user.id),
         "email": user.email,
         "display_name": user.display_name,
         "role_codes": user.role_codes,
-        "meta": {"audit_event_recorded": audit_recorded},
     }
 
 
