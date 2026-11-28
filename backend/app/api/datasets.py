@@ -76,19 +76,34 @@ class NewDatasetVersion(BaseModel):
     version_label: str = Field(min_length=1, max_length=60)
 
 
-def _audit(request: Request, actor: User, action: str, resource_type: str, resource_id: UUID) -> bool:
+def _audit(
+    request: Request,
+    actor: User,
+    action: str,
+    resource_type: str,
+    resource_id: UUID,
+    *,
+    details: dict[str, object] | None = None,
+    outcome: str = "SUCCEEDED",
+) -> bool:
+    request_id = getattr(request.state, "request_id", None)
     try:
         append_audit_event(
             actor_id=actor.id,
             action=action,
             resource_type=resource_type,
             resource_id=resource_id,
-            outcome="SUCCEEDED",
-            request_id=getattr(request.state, "request_id", None),
+            outcome=outcome,
+            request_id=request_id,
+            details=details,
         )
         return True
-    except OSError:
-        logger.exception("Dataset audit write failed")
+    except Exception:
+        logger.exception(
+            "Dataset audit write failed action=%s request_id=%s",
+            action,
+            request_id,
+        )
         return False
 
 
@@ -462,7 +477,19 @@ def create_dataset_sample(
     _refresh_dataset_stats(session, dataset)
     session.commit()
     session.refresh(sample)
-    recorded = _audit(request, staff, "dataset.sample.created", "dataset", dataset.id)
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.sample.imported",
+        "dataset",
+        dataset.id,
+        details={
+            "split": sample.split,
+            "labeling_status": sample.labeling_status,
+            "category_code": category.category_code if category else None,
+            "source_type": sample.source_type,
+        },
+    )
     return {
         "data": _sample_payload(sample, category),
         "meta": {"audit_event_recorded": recorded},
@@ -528,14 +555,21 @@ def update_dataset_sample(
     _refresh_dataset_stats(session, dataset)
     session.commit()
     session.refresh(sample)
-    recorded = _audit(request, staff, "dataset.sample.updated", "dataset", dataset.id)
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.sample.updated",
+        "dataset",
+        dataset.id,
+        details={"changed_fields": sorted(payload.model_fields_set)},
+    )
     return {
         "data": _sample_payload(sample, category),
         "meta": {"audit_event_recorded": recorded},
     }
 
 
-@router.delete("/samples/{sample_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/samples/{sample_id}")
 def delete_dataset_sample(
     sample_id: UUID,
     request: Request,
@@ -548,11 +582,22 @@ def delete_dataset_sample(
     if sample is None:
         raise HTTPException(status_code=404, detail="Dataset sample not found.")
     dataset = _dataset_for_update(session, sample.dataset_id)
-    sample_id = sample.id
+    deleted_sample_id = sample.id
     session.delete(sample)
     _refresh_dataset_stats(session, dataset)
     session.commit()
-    _audit(request, staff, "dataset.sample.deleted", "dataset", dataset.id)
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.sample.deleted",
+        "dataset",
+        dataset.id,
+        details={"sample_id": str(deleted_sample_id)},
+    )
+    return {
+        "data": {"deleted_sample_id": str(deleted_sample_id)},
+        "meta": {"audit_event_recorded": recorded},
+    }
 
 
 @router.post("/{dataset_id}/validate")
@@ -640,8 +685,35 @@ def create_dataset_version(
     session.commit()
     session.refresh(parent)
     session.refresh(child)
-    recorded = _audit(request, staff, "dataset.version.created", "dataset", child.id)
+    frozen_recorded = _audit(
+        request,
+        staff,
+        "dataset.frozen",
+        "dataset",
+        parent.id,
+        details={
+            "from_status": "READY",
+            "to_status": "FROZEN",
+            "child_dataset_id": str(child.id),
+        },
+    )
+    version_recorded = _audit(
+        request,
+        staff,
+        "dataset.version.created",
+        "dataset",
+        child.id,
+        details={
+            "parent_dataset_id": str(parent.id),
+            "dataset_status": child.dataset_status,
+            "version_label": child.version_label,
+        },
+    )
     return {
         "data": {"frozen_parent": _dataset_payload(parent), "new_version": _dataset_payload(child)},
-        "meta": {"audit_event_recorded": recorded},
+        "meta": {
+            "audit_event_recorded": frozen_recorded and version_recorded,
+            "freeze_audit_event_recorded": frozen_recorded,
+            "version_audit_event_recorded": version_recorded,
+        },
     }
