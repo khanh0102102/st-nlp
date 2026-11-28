@@ -151,6 +151,10 @@ def test_staff_login_rotates_session_and_audits_success(
                 json={"email": user.email, "password": "a-correct-staff-password"},
                 headers={"Origin": TRUSTED_ORIGIN},
             )
+            stale_session = client.get(
+                "/api/v1/auth/me",
+                cookies={SESSION_COOKIE_NAME: old_token},
+            )
     finally:
         _restore_overrides(app, previous)
 
@@ -162,6 +166,7 @@ def test_staff_login_rotates_session_and_audits_success(
     new_token = session_cookie[SESSION_COOKIE_NAME].value
     assert read_session_identity(new_token) == (user.id, 2)
     assert read_session_identity(old_token) == (user.id, 1)
+    assert stale_session.status_code == 401
     assert events[-1]["action"] == "auth.staff.login"
     assert events[-1]["outcome"] == "SUCCEEDED"
 
