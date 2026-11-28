@@ -156,9 +156,19 @@ class Report(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class ReportAttachment(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     __tablename__ = "report_attachments"
     __table_args__ = (
-        CheckConstraint("file_size_bytes BETWEEN 1 AND 10485760", name="file_size_max_10_mib"),
         CheckConstraint(
-            "storage_key ~ '^[0-9a-f]{32}
+            "file_size_bytes BETWEEN 1 AND 10485760",
+            name="file_size_max_10_mib",
+        ),
+        CheckConstraint(
+            "length(storage_key) = 32 AND storage_key !~ '[^0-9a-f]'",
+            name="attachment_storage_key_hex",
+        ),
+        CheckConstraint(
+            "checksum_sha256 IS NULL OR "
+            "(length(checksum_sha256) = 64 AND checksum_sha256 !~ '[^0-9a-f]')",
+            name="attachment_checksum_sha256_hex",
+        ),
         CheckConstraint(
             "verified_mime_type IN ('image/jpeg', 'image/png', 'image/webp')",
             name="mime_type_allowed",
