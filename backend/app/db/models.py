@@ -44,6 +44,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "(auth_provider IS NOT NULL AND provider_subject IS NOT NULL)",
             name="auth_identity_pair",
         ),
+        CheckConstraint("session_version >= 1", name="session_version_positive"),
+        CheckConstraint(
+            "failed_login_attempts >= 0",
+            name="failed_login_attempts_nonnegative",
+        ),
         Index(
             "uq_users_auth_provider_subject",
             "auth_provider",
