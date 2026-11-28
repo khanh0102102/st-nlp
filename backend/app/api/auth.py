@@ -356,7 +356,7 @@ def staff_login(
 
         audit_recorded = _audit_auth_event(
             request,
-            actor_id=user.id if user is not None else None,
+            actor_id=None,
             action="auth.staff.login",
             resource_type="user" if user is not None else "authentication",
             resource_id=user.id if user is not None else "staff-login",
@@ -661,7 +661,7 @@ async def google_callback(
     if user.account_status != "ACTIVE":
         audit_recorded = _audit_auth_event(
             request,
-            actor_id=user.id,
+            actor_id=None,
             action="auth.google.login",
             resource_type="user",
             resource_id=user.id,
