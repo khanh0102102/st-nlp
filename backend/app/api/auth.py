@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from functools import lru_cache
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -16,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, get_db, require_csrf
 from app.core.config import get_settings
-from app.core.passwords import verify_password
+from app.core.passwords import hash_password, verify_password
 from app.core.rate_limit import login_rate_limiter
 from app.core.sessions import (
     CSRF_COOKIE_NAME,
@@ -70,6 +71,12 @@ def _audit_auth_event(
             request_id,
         )
         return False
+
+
+@lru_cache(maxsize=1)
+def _dummy_staff_password_hash() -> str:
+    # Equalize the expensive Argon2 verification path for unknown/non-staff users.
+    return hash_password("stnlp-dummy-password-never-valid")
 
 
 def _client_ip(request: Request) -> str:
@@ -309,7 +316,12 @@ def staff_login(
         and user.account_status == "ACTIVE"
         and set(user.role_codes or []).intersection({"ADMIN", "RECEIVER"})
     )
-    password_ok = verify_password(payload.password, user.password_hash if user else None)
+    candidate_hash = (
+        user.password_hash
+        if user is not None and user.password_hash
+        else _dummy_staff_password_hash()
+    )
+    password_ok = verify_password(payload.password, candidate_hash)
     if not is_staff or not password_ok:
         account_locked = False
         if user is not None and is_staff:
