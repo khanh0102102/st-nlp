@@ -12,7 +12,7 @@ from uuid import UUID
 from authlib.integrations.starlette_client import OAuth
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ from app.core.sessions import (
 )
 from app.db.models import User
 from app.infrastructure.audit import append_audit_event
+from app.schemas.profile import normalize_avatar_url, normalize_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -235,6 +236,10 @@ def _validate_google_identity(
         or userinfo.get("email_verified") is not True
     ):
         raise ValueError("Google email is missing or not verified.")
+    try:
+        email = TypeAdapter(EmailStr).validate_python(email.strip())
+    except ValidationError:
+        raise ValueError("Google email does not match the application email schema.") from None
 
     nonce = userinfo.get("nonce")
     if not isinstance(nonce, str) or not secrets.compare_digest(nonce, expected_nonce):
@@ -632,12 +637,31 @@ async def google_callback(
     account_audit_recorded = True
     if user is None:
         # Never link by email and never derive staff authority from Google claims.
+        userinfo = token["userinfo"]
+        raw_name = userinfo.get("name")
+        try:
+            display_name = normalize_display_name(
+                raw_name if isinstance(raw_name, str) else email
+            )
+        except ValueError:
+            display_name = email[:150]
+
+        raw_avatar = userinfo.get("picture")
+        try:
+            avatar_url = normalize_avatar_url(
+                raw_avatar if isinstance(raw_avatar, str) else None
+            )
+        except ValueError:
+            # An invalid optional image URL must not prevent a verified user
+            # from signing in or be persisted as an unsafe external URL.
+            avatar_url = None
+
         user = User(
             auth_provider="GOOGLE",
             provider_subject=subject,
-            email=email,
-            display_name=str(token["userinfo"].get("name") or email)[:150],
-            avatar_url=token["userinfo"].get("picture"),
+            email=str(email),
+            display_name=display_name,
+            avatar_url=avatar_url,
             role_codes=["CITIZEN"],
             account_status="ACTIVE",
         )
