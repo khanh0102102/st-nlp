@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import stat
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -19,7 +20,7 @@ from app.api.dependencies import get_current_user, get_db
 from app.db.models import Report, ReportAttachment, User
 from app.infrastructure.database import engine
 from app.infrastructure.request_id import RequestIDMiddleware
-from app.main import app
+from app.main import app, handle_unexpected_error
 
 
 @pytest.fixture
@@ -114,6 +115,24 @@ def test_request_id_is_generated_propagated_and_client_value_is_ignored(
     assert second.headers["X-Request-ID"] in caplog.text
 
 
+def test_request_id_is_preserved_on_unhandled_500_response() -> None:
+    probe = FastAPI()
+    probe.add_exception_handler(Exception, handle_unexpected_error)
+    probe.add_middleware(RequestIDMiddleware)
+
+    @probe.get("/explode")
+    def explode():
+        raise RuntimeError("private details must not enter the response")
+
+    with TestClient(probe, raise_server_exceptions=False) as client:
+        response = client.get("/explode", headers={"X-Request-ID": "attacker-value"})
+
+    assert response.status_code == 500
+    assert UUID(response.headers["X-Request-ID"])
+    assert response.headers["X-Request-ID"] != "attacker-value"
+    assert response.json() == {"detail": "Internal server error."}
+
+
 def test_audit_append_has_required_fields_and_redacts_sensitive_values(
     tmp_path,
     monkeypatch: pytest.MonkeyPatch,
@@ -143,6 +162,7 @@ def test_audit_append_has_required_fields_and_redacts_sensitive_values(
     )
     event = json.loads(audit_path.read_text(encoding="utf-8").splitlines()[0])
 
+    assert stat.S_IMODE(audit_path.stat().st_mode) == 0o600
     assert set(event) == {
         "actor_id",
         "action",
