@@ -262,7 +262,22 @@ def staff_login(
     response: Response,
     session: Session = Depends(get_db),
 ) -> dict[str, object]:
-    _check_login_origin(request)
+    try:
+        _check_login_origin(request)
+    except HTTPException as exc:
+        audit_recorded = _audit_auth_event(
+            request,
+            actor_id=None,
+            action="auth.staff.login",
+            resource_type="authentication",
+            resource_id="staff-login",
+            outcome="FAILED",
+            details={"auth_provider": "STAFF", "reason_code": "INVALID_ORIGIN"},
+        )
+        exc.headers = exc.headers or {}
+        exc.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        raise
+
     ip_key = f"staff:{_client_ip(request)}"
     retry_after = login_rate_limiter.check_and_record(
         ip_key,
@@ -366,6 +381,7 @@ def staff_login(
     user.session_version += 1
     session.commit()
     session.refresh(user)
+    request.session.clear()
     _set_auth_cookie(response, user)
     audit_recorded = _audit_auth_event(
         request,
@@ -426,6 +442,7 @@ def logout(
     # for the account. Database role/status changes use the same version policy.
     user.session_version += 1
     session.commit()
+    request.session.clear()
 
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
