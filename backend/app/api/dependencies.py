@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.core.sessions import (
     CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
-    read_session_token,
+    read_session_identity,
     validate_csrf_token,
 )
 from app.db.models import User
@@ -28,15 +28,20 @@ def get_current_user(
     session: Session = Depends(get_db),
 ) -> User:
     token = request.cookies.get(SESSION_COOKIE_NAME)
-    user_id = read_session_token(token) if token else None
-    if user_id is None:
+    identity = read_session_identity(token) if token else None
+    if identity is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
         )
 
+    user_id, token_version = identity
     user = session.get(User, user_id)
-    if user is None or user.account_status != "ACTIVE":
+    if (
+        user is None
+        or user.account_status != "ACTIVE"
+        or user.session_version != token_version
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
@@ -73,7 +78,9 @@ def require_csrf(
         not cookie_token
         or not header_token
         or cookie_token != header_token
-        or not validate_csrf_token(user.id, header_token)
+        or not validate_csrf_token(
+            user.id, header_token, session_version=user.session_version
+        )
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
