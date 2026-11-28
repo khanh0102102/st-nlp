@@ -244,7 +244,7 @@ async def google_login(request: Request):
             request,
             get_settings().google_redirect_uri,
         )
-    except HTTPException as exc:
+    except HTTPException:
         _audit_auth_event(
             request,
             actor_id=None,
@@ -255,8 +255,12 @@ async def google_login(request: Request):
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
         )
         raise
-    except Exception:
-        logger.exception("Google OAuth redirect failed")
+    except Exception as exc:
+        logger.error(
+            "Google OAuth redirect failed exception_type=%s request_id=%s",
+            type(exc).__name__,
+            getattr(request.state, "request_id", None),
+        )
         _audit_auth_event(
             request,
             actor_id=None,
