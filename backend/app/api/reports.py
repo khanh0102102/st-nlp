@@ -25,6 +25,7 @@ from app.db.models import (
     PreprocessingRun, Report, ReportAttachment, User,
 )
 from app.infrastructure.audit import append_audit_event, read_resource_audit_events
+from app.schemas.profile import CitizenProfilePatch, CitizenProfileResponse
 
 citizen_router = APIRouter(prefix="/api/v1", tags=["citizen"])
 admin_router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -53,10 +54,6 @@ class ReportCreate(BaseModel):
     address: str | None = Field(default=None, max_length=2000)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
-
-
-class ProfilePatch(BaseModel):
-    display_name: str | None = Field(default=None, min_length=1, max_length=150)
 
 
 class ReviewCreate(BaseModel):
@@ -705,42 +702,65 @@ def list_categories(session: Session = Depends(get_db)):
     return {"data": [_category_payload(row) for row in rows]}
 
 
-@citizen_router.get("/citizen/profile")
-def get_profile(user: User = Depends(get_current_user)):
-    if "CITIZEN" not in set(user.role_codes or []):
-        raise HTTPException(status_code=403, detail="Citizen access required.")
-    return {"data": {
-        "id": str(user.id), "email": user.email,
-        "display_name": user.display_name, "avatar_url": user.avatar_url,
-    }}
+@citizen_router.get(
+    "/citizen/profile",
+    response_model=CitizenProfileResponse,
+)
+def get_profile(
+    user: User = Depends(require_roles("CITIZEN")),
+):
+    # The principal is loaded from the signed, versioned session cookie. There
+    # is intentionally no user_id/path parameter: a citizen can only read self.
+    return {
+        "data": {
+            "id": user.id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "avatar_url": user.avatar_url,
+        },
+        "meta": {},
+    }
 
 
-@citizen_router.patch("/citizen/profile")
+@citizen_router.patch(
+    "/citizen/profile",
+    response_model=CitizenProfileResponse,
+)
 def update_profile(
-    payload: ProfilePatch,
+    payload: CitizenProfilePatch,
     request: Request,
     session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("CITIZEN")),
 ):
-    if "CITIZEN" not in set(user.role_codes or []):
-        raise HTTPException(status_code=403, detail="Citizen access required.")
+    # CitizenProfilePatch has extra="forbid"; only display_name/avatar_url can
+    # reach this function. Email and all identity/authorization fields remain
+    # immutable through this endpoint.
+    changed_fields = sorted(payload.model_fields_set)
     if "display_name" in payload.model_fields_set:
-        user.display_name = payload.display_name.strip() if payload.display_name else None
+        user.display_name = payload.display_name
+    if "avatar_url" in payload.model_fields_set:
+        user.avatar_url = payload.avatar_url
+
     session.commit()
     session.refresh(user)
+
     recorded = _audit(
-        request, actor_id=user.id, action="citizen.profile.updated",
-        resource_type="user", resource_id=user.id,
-        details={"changed_fields": sorted(payload.model_fields_set)},
+        request,
+        actor_id=user.id,
+        action="citizen.profile.updated",
+        resource_type="user",
+        resource_id=user.id,
+        details={"changed_fields": changed_fields},
     )
     return {
         "data": {
-            "id": str(user.id), "email": user.email,
-            "display_name": user.display_name, "avatar_url": user.avatar_url,
+            "id": user.id,
+            "email": user.email,
+            "display_name": user.display_name,
+            "avatar_url": user.avatar_url,
         },
         "meta": {"audit_event_recorded": recorded},
     }
-
 
 @citizen_router.post("/citizen/reports", status_code=status.HTTP_201_CREATED)
 def create_report(
