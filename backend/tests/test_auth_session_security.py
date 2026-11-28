@@ -506,7 +506,8 @@ class FakeGoogleClient:
         self.nonce = nonce
         request.session["fake_google_state"] = self.state
         return RedirectResponse(
-            f"https://accounts.google.com/o/oauth2/v2/auth?state={self.state}"
+            f"https://accounts.google.com/o/oauth2/v2/auth?state={self.state}",
+            status_code=302,
         )
 
     async def authorize_access_token(self, request):
