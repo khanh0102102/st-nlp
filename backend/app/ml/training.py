@@ -155,6 +155,18 @@ def train_registered_model(
 ) -> ModelVersion:
     family = model_family.upper()
     if family not in SUPPORTED_FAMILIES:
+        _audit_training_event(
+            actor_id=created_by,
+            action="training.execution",
+            resource_type="dataset",
+            resource_id=dataset_id,
+            outcome="FAILED",
+            details={
+                "model_family": family,
+                "status": "REJECTED",
+                "reason_code": "UNSUPPORTED_MODEL_FAMILY",
+            },
+        )
         raise ValueError("model_family must be NB, SVM, CNN_1D or LSTM.")
 
     try:
