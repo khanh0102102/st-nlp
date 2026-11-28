@@ -22,7 +22,7 @@ def upgrade() -> None:
         ) THEN
             ALTER TABLE report_attachments
             ADD CONSTRAINT attachment_storage_key_hex
-            CHECK (storage_key ~ '^[0-9a-f]{32}$') NOT VALID;
+            CHECK (length(storage_key) = 32 AND storage_key !~ '[^0-9a-f]') NOT VALID;
             ALTER TABLE report_attachments
             VALIDATE CONSTRAINT attachment_storage_key_hex;
         END IF;
@@ -36,7 +36,10 @@ def upgrade() -> None:
             ADD CONSTRAINT attachment_checksum_sha256_hex
             CHECK (
                 checksum_sha256 IS NULL
-                OR checksum_sha256 ~ '^[0-9a-f]{64}$'
+                OR (
+                    length(checksum_sha256) = 64
+                    AND checksum_sha256 !~ '[^0-9a-f]'
+                )
             ) NOT VALID;
             ALTER TABLE report_attachments
             VALIDATE CONSTRAINT attachment_checksum_sha256_hex;
@@ -54,7 +57,7 @@ def upgrade() -> None:
             VALIDATE CONSTRAINT attachment_file_size_max_10_mib;
         END IF;
     END;
-    $;
+    $$;
     """)
 
 
