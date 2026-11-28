@@ -1,19 +1,13 @@
 from __future__ import annotations
 
-import hashlib
 import logging
-import os
-import re
 import uuid
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
-from typing import Annotated
 from uuid import UUID
 
 import httpx
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select, text
 from sqlalchemy.orm import Session
@@ -31,13 +25,6 @@ citizen_router = APIRouter(prefix="/api/v1", tags=["citizen"])
 admin_router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 catalog_router = APIRouter(prefix="/api/v1", tags=["catalog"])
 
-ALLOWED_IMAGE_TYPES = {
-    "image/jpeg": (".jpg", ".jpeg"),
-    "image/png": (".png",),
-    "image/webp": (".webp",),
-}
-MAX_FILE_BYTES = 10 * 1024 * 1024
-MAX_FILES_PER_REPORT = 5
 MAX_PAGE_SIZE = 100
 VALID_WORKFLOW = {
     "SUBMITTED": {"UNDER_REVIEW", "REJECTED"},
@@ -107,24 +94,6 @@ def _owned_report(session: Session, report_id: UUID, user_id: UUID) -> Report:
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
     return report
-
-
-def _verified_image_mime(content: bytes) -> str | None:
-    if content.startswith(b"\xff\xd8\xff"):
-        return "image/jpeg"
-    if content.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
-        return "image/webp"
-    return None
-
-
-def _safe_filename(filename: str | None, mime_type: str) -> str:
-    allowed = ALLOWED_IMAGE_TYPES[mime_type]
-    safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(filename or "upload").name)[:255]
-    if Path(safe).suffix.lower() not in allowed:
-        return f"attachment{allowed[0]}"
-    return safe or f"attachment{allowed[0]}"
 
 
 def _audit(
@@ -951,214 +920,6 @@ def get_my_report_history(
     ]}
 
 
-async def _store_attachment(
-    report_id: UUID,
-    request: Request,
-    file: UploadFile,
-    session: Session,
-    user: User,
-):
-    report = _owned_report(session, report_id, user.id)
-    count = session.scalar(
-        select(func.count()).select_from(ReportAttachment)
-        .where(ReportAttachment.report_id == report.id)
-    ) or 0
-    if count >= MAX_FILES_PER_REPORT:
-        raise HTTPException(status_code=422, detail="Maximum 5 attachments per report.")
-
-    content = await file.read(MAX_FILE_BYTES + 1)
-    if not content:
-        raise HTTPException(status_code=422, detail="Empty files are not allowed.")
-    if len(content) > MAX_FILE_BYTES:
-        raise HTTPException(status_code=413, detail="Maximum file size is 10 MiB.")
-    mime_type = _verified_image_mime(content)
-    if mime_type is None:
-        raise HTTPException(
-            status_code=415,
-            detail="Only JPEG, PNG and WebP images are accepted.",
-        )
-
-    safe_name = _safe_filename(file.filename, mime_type)
-    storage_dir = get_settings().uploads_dir.resolve()
-    storage_dir.mkdir(parents=True, exist_ok=True)
-    storage_key = uuid.uuid4().hex
-    target = (storage_dir / storage_key).resolve()
-    if target.parent != storage_dir:
-        raise HTTPException(status_code=400, detail="Invalid storage path.")
-
-    try:
-        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as output:
-            output.write(content)
-    except OSError:
-        raise HTTPException(
-            status_code=500, detail="Attachment could not be stored."
-        ) from None
-
-    attachment = ReportAttachment(
-        report_id=report.id, uploaded_by=user.id,
-        storage_key=storage_key, original_filename=safe_name,
-        verified_mime_type=mime_type, file_size_bytes=len(content),
-        checksum_sha256=hashlib.sha256(content).hexdigest(),
-        upload_status="READY",
-    )
-    try:
-        session.add(attachment)
-        session.commit()
-        session.refresh(attachment)
-    except Exception:
-        target.unlink(missing_ok=True)
-        session.rollback()
-        raise
-
-    recorded = _audit(
-        request, actor_id=user.id, action="report.attachment.uploaded",
-        resource_type="report", resource_id=report.id,
-        details={"attachment_id": str(attachment.id), "mime_type": mime_type},
-    )
-    return {
-        "data": {
-            "id": str(attachment.id), "filename": safe_name,
-            "mime_type": mime_type, "size_bytes": len(content),
-        },
-        "meta": {"audit_event_recorded": recorded},
-    }
-
-
-@citizen_router.post(
-    "/citizen/reports/{report_id}/attachments", status_code=status.HTTP_201_CREATED
-)
-async def upload_report_attachment(
-    report_id: UUID,
-    request: Request,
-    file: Annotated[UploadFile, File()],
-    session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    return await _store_attachment(report_id, request, file, session, user)
-
-
-def _attachment_file(session: Session, report_id: UUID, attachment_id: UUID):
-    attachment = session.scalar(
-        select(ReportAttachment).where(
-            ReportAttachment.id == attachment_id,
-            ReportAttachment.report_id == report_id,
-            ReportAttachment.upload_status == "READY",
-        )
-    )
-    if attachment is None:
-        raise HTTPException(status_code=404, detail="Attachment not found.")
-    root = get_settings().uploads_dir.resolve()
-    target = (root / attachment.storage_key).resolve()
-    if target.parent != root or not target.is_file():
-        raise HTTPException(status_code=404, detail="Attachment not found.")
-    return FileResponse(
-        target,
-        media_type=attachment.verified_mime_type,
-        filename=attachment.original_filename or "attachment",
-        headers={"X-Content-Type-Options": "nosniff"},
-    )
-
-
-@citizen_router.delete(
-    "/citizen/reports/{report_id}/attachments/{attachment_id}"
-)
-def delete_my_report_attachment(
-    report_id: UUID,
-    attachment_id: UUID,
-    request: Request,
-    session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    report = _owned_report(session, report_id, user.id)
-    attachment = session.scalar(
-        select(ReportAttachment).where(
-            ReportAttachment.id == attachment_id,
-            ReportAttachment.report_id == report.id,
-            ReportAttachment.upload_status == "READY",
-        ).with_for_update()
-    )
-    if attachment is None:
-        raise HTTPException(status_code=404, detail="Attachment not found.")
-
-    storage_root = get_settings().uploads_dir.resolve()
-    target = (storage_root / attachment.storage_key).resolve()
-    if target.parent != storage_root or not target.is_file():
-        raise HTTPException(status_code=404, detail="Attachment not found.")
-
-    # Rename first so the file can be restored if the database transaction fails.
-    tombstone = storage_root / f".{uuid.uuid4().hex}.deleting"
-    try:
-        os.replace(target, tombstone)
-    except OSError:
-        logging.getLogger(__name__).exception(
-            "Attachment delete staging failed attachment_id=%s",
-            attachment_id,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Attachment could not be deleted.",
-        ) from None
-
-    try:
-        session.delete(attachment)
-        session.commit()
-    except Exception:
-        session.rollback()
-        try:
-            if tombstone.exists():
-                os.replace(tombstone, target)
-        except OSError:
-            logging.getLogger(__name__).exception(
-                "Attachment restore after delete rollback failed attachment_id=%s",
-                attachment_id,
-            )
-        raise
-
-    storage_cleanup = "SUCCEEDED"
-    try:
-        tombstone.unlink(missing_ok=True)
-    except OSError:
-        storage_cleanup = "PENDING"
-        logging.getLogger(__name__).exception(
-            "Deleted attachment file remains for cleanup attachment_id=%s",
-            attachment_id,
-        )
-
-    recorded = _audit(
-        request,
-        actor_id=user.id,
-        action="report.attachment.deleted",
-        resource_type="report",
-        resource_id=report.id,
-        outcome="SUCCEEDED" if storage_cleanup == "SUCCEEDED" else "PARTIAL",
-        details={
-            "attachment_id": str(attachment_id),
-            "storage_cleanup": storage_cleanup,
-        },
-    )
-    return {
-        "data": {"id": str(attachment_id), "deleted": True},
-        "meta": {
-            "audit_event_recorded": recorded,
-            "storage_cleanup": storage_cleanup,
-        },
-    }
-
-
-@citizen_router.get(
-    "/citizen/reports/{report_id}/attachments/{attachment_id}"
-)
-def download_my_report_attachment(
-    report_id: UUID,
-    attachment_id: UUID,
-    session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
-):
-    _owned_report(session, report_id, user.id)
-    return _attachment_file(session, report_id, attachment_id)
-
-
 @admin_router.get("/reports")
 def admin_list_reports(
     status_filter: str | None = Query(default=None, alias="status"),
@@ -1223,26 +984,6 @@ def admin_list_predictions(
         .order_by(desc(Prediction.created_at), desc(Prediction.id))
     ).all()
     return {"data": [_prediction_payload(session, row) for row in rows]}
-
-
-def _attachment_file_for_admin(
-    session: Session, report_id: UUID, attachment_id: UUID
-):
-    return _attachment_file(session, report_id, attachment_id)
-
-
-@admin_router.get(
-    "/reports/{report_id}/attachments/{attachment_id}"
-)
-def download_admin_report_attachment(
-    report_id: UUID,
-    attachment_id: UUID,
-    session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("RECEIVER", "ADMIN")),
-):
-    if session.get(Report, report_id) is None:
-        raise HTTPException(status_code=404, detail="Report not found.")
-    return _attachment_file_for_admin(session, report_id, attachment_id)
 
 
 @admin_router.get("/reports/{report_id}")
