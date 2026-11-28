@@ -487,7 +487,6 @@ def create_dataset_sample(
             "split": sample.split,
             "labeling_status": sample.labeling_status,
             "category_code": category.category_code if category else None,
-            "source_type": sample.source_type,
         },
     )
     return {
@@ -706,7 +705,6 @@ def create_dataset_version(
         details={
             "parent_dataset_id": str(parent.id),
             "dataset_status": child.dataset_status,
-            "version_label": child.version_label,
         },
     )
     return {
