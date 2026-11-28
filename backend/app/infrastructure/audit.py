@@ -136,11 +136,15 @@ def read_resource_audit_events(
 ) -> list[dict[str, Any]]:
     """Read a bounded resource history; authorization must be enforced by the caller."""
     path: Path = get_settings().audit_log_path
-    if not path.exists():
-        return []
     safe_limit = max(1, min(int(limit), 500))
     events: list[dict[str, Any]] = []
-    with path.open("r", encoding="utf-8") as stream:
+    try:
+        stream = path.open("r", encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    # Permission and I/O errors deliberately propagate to the API caller so it
+    # can return an explicit audit-read failure instead of an empty fake history.
+    with stream:
         for line in stream:
             try:
                 event = json.loads(line)
