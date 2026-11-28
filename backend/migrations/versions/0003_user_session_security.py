@@ -17,8 +17,14 @@ def upgrade() -> None:
     # where these mapped columns already exist through metadata.create_all().
     op.execute("""
     ALTER TABLE users
-        ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 1,
-        ADD COLUMN IF NOT EXISTS failed_login_attempts integer NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS session_version integer NOT NULL DEFAULT 1;
+    """)
+    op.execute("""
+    ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS failed_login_attempts integer NOT NULL DEFAULT 0;
+    """)
+    op.execute("""
+    ALTER TABLE users
         ADD COLUMN IF NOT EXISTS login_locked_until timestamptz;
     """)
     op.execute("""
