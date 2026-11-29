@@ -62,7 +62,7 @@ describe("AdminReportListPage", () => {
 
     expect(await screen.findByText("Ổ gà lớn trên đường Nguyễn Huệ.")).toBeTruthy();
     expect(screen.getByText(/TK · aaaaaaaa/)).toBeTruthy();
-    expect(screen.getByText("Hư hỏng mặt đường")).toBeTruthy();
+    expect(screen.getAllByText("Hư hỏng mặt đường").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Đường Nguyễn Huệ")).toBeTruthy();
     expect(screen.getByText("Đang xem xét")).toBeTruthy();
     expect(screen.getByText("Thất bại")).toBeTruthy();
