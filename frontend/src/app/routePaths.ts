@@ -8,5 +8,9 @@ export const ROUTE_PATHS = {
   citizenReports: "/citizen/reports",
   citizenReportNew: "/citizen/reports/new",
   citizenReportDetail: (reportId: string) => `/citizen/reports/${encodeURIComponent(reportId)}`,
-  admin: "/admin"
+  admin: "/admin",
+  adminDashboard: "/admin/dashboard",
+  adminReports: "/admin/reports",
+  adminDatasets: "/admin/datasets",
+  adminModels: "/admin/models"
 } as const;

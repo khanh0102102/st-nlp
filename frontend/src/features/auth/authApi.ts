@@ -11,6 +11,14 @@ export const authApi = {
     return apiClient.get<CsrfTokenResponse>(API_PATHS.auth.csrf, { signal });
   },
 
+  loginStaff(email: string, password: string): Promise<AuthenticatedUser> {
+    return apiClient.post<AuthenticatedUser>(
+      API_PATHS.auth.staffLogin,
+      { email, password },
+      { skipCsrf: true }
+    );
+  },
+
   logout(csrfToken: string): Promise<void> {
     return apiClient.request<void>(API_PATHS.auth.logout, {
       method: "POST",

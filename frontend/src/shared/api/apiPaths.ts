@@ -2,6 +2,7 @@ export const API_PATHS = {
   healthReady: "/health/ready",
   auth: {
     googleLogin: "/api/v1/auth/google",
+    staffLogin: "/api/v1/auth/staff/login",
     currentUser: "/api/v1/auth/me",
     csrf: "/api/v1/auth/csrf",
     logout: "/api/v1/auth/logout"
@@ -19,5 +20,9 @@ export const API_PATHS = {
       `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(attachmentId)}`,
     reportAttachments: (reportId: string) =>
       `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments`
+  },
+  admin: {
+    dashboardSummary: "/api/v1/admin/dashboard/summary",
+    dashboardCategories: "/api/v1/admin/dashboard/categories"
   }
 } as const;

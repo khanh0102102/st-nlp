@@ -278,3 +278,25 @@ Implemented regression sources include `backend/tests/test_report_submission.py`
 ### Prompt 10 execution evidence
 
 GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46238597844), commit `e6e4568b5d1f9cdbce2df6b6b018c7285ec84c08`, SUCCESS. Frontend: 11 test files / 72 tests passed. Backend: 141 passed, 1 skipped. Neural: 8 passed. Compose build/start and frontend/API health checks passed. Live physical-device permission testing and real public tile availability remain manual deployment verification.
+
+
+## Prompt 12 — Admin Portal foundation
+
+| ID | Scenario | Expected |
+|---|---|---|
+| TC-ADM-FOUND-001 | Active RECEIVER mở /admin/dashboard | Route mở, dashboard gọi summary/category APIs |
+| TC-ADM-FOUND-002 | Active ADMIN mở Admin Portal | Route và ADMIN-only navigation được phép |
+| TC-ADM-FOUND-003 | CITIZEN truy cập /admin/* | Frontend chuyển tới 403 page; Backend admin APIs trả 403 |
+| TC-ADM-FOUND-004 | RECEIVER truy cập dataset/model APIs | Backend trả 403; ADMIN-only frontend routes bị chặn |
+| TC-ADM-FOUND-005 | Anonymous gọi admin API | Backend trả 401 |
+| TC-ADM-FOUND-006 | Session version bị revoke | Backend trả 401; AuthContext hết phiên |
+| TC-ADM-FOUND-007 | API trả 403 cho session hợp lệ | Giữ phiên; hiển thị quyền truy cập bị từ chối |
+| TC-ADM-FOUND-008 | Dashboard trả mảng dữ liệu rỗng | Empty state, không tạo dữ liệu minh họa |
+| TC-ADM-FOUND-009 | Dashboard API lỗi | Error state và retry |
+| TC-ADM-FOUND-010 | Sidebar ở viewport nhỏ | Mở/đóng qua control accessible |
+| TC-ADM-FOUND-011 | ConfirmationDialog | Alertdialog, initial focus, confirm và Escape cancel |
+| TC-ADM-FOUND-012 | Shared table/pagination/search/filter/notification | Label, semantics và callbacks hoạt động |
+| TC-ADM-FOUND-013 | Staff login hợp lệ | Dùng staff-login API rồi restore /auth/me và CSRF |
+| TC-ADM-FOUND-014 | Staff login sai thông tin | Không tạo phiên; hiển thị lỗi an toàn |
+| TC-ADM-FOUND-015 | Citizen regression | Citizen route/layout và chức năng hiện hữu không thay đổi |
+

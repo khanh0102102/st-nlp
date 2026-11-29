@@ -204,3 +204,15 @@ OTHER là nhãn hợp lệ cho phản ánh hợp lệ ngoài 10 nhóm. Không hi
 Chi tiết màn hình cần phân biệt report raw content, prediction history, review history và final category. Không cho chỉnh sửa trực tiếp raw_content hoặc prediction gốc từ control kiểm duyệt. Lịch sử review được hiển thị theo quyền; ghi chú nội bộ không được lộ trong Citizen Portal.
 
 Dataset UI hiển thị Dataset name + version label; version FROZEN là read-only. Sample có nhãn category hoặc labeling status riêng. Metrics UI cần chỉ rõ split, averaging và category nếu là metric theo lớp.
+
+
+## 12. Admin Portal foundation — Prompt 12
+
+- Admin Portal có shell riêng gồm sidebar, topbar, breadcrumb, account context và vùng nội dung; không tái sử dụng Citizen navigation.
+- RECEIVER và ADMIN được vào dashboard/phản ánh. Datasets và model registry chỉ dành cho ADMIN theo đúng API hiện có.
+- Route /admin chuyển tới /admin/dashboard; mọi route quản trị đều đi qua authentication + role guard, các trang ADMIN-only có guard bổ sung.
+- Menu mobile có control mở/đóng, hỗ trợ keyboard và responsive layout.
+- DataTable, Pagination, FilterControls, SearchInput, ConfirmationDialog và Notification là shared components. LoadingState/ErrorState/EmptyState tái sử dụng từ foundation.
+- Dashboard đọc summary và category metrics trực tiếp từ Backend. Không có số liệu hoặc danh mục giả.
+- Reports, Dataset và Model screens trong Prompt 12 chỉ là route landing cho navigation; chưa phải giao diện review/editor/lifecycle. Training Runs và User Administration không hiển thị vì Backend chưa mount các API tương ứng.
+- Staff login dùng endpoint hiện tại; session, role và CSRF tiếp tục do Backend xác minh. 401 làm AuthContext về anonymous; 403 không xóa phiên hợp lệ.
