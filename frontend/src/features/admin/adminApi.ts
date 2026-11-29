@@ -5,6 +5,7 @@ import type {
   AdminDataResponse,
   AdminDashboardSummary,
   AdminReportAttachment,
+  AdminReportCategory,
   AdminReportDetail,
   AdminReportFilters,
   AdminReportHistoryResponse,
