@@ -64,8 +64,8 @@ describe("AdminReportListPage", () => {
     expect(screen.getByText(/TK · aaaaaaaa/)).toBeTruthy();
     expect(screen.getAllByText("Hư hỏng mặt đường").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Đường Nguyễn Huệ")).toBeTruthy();
-    expect(screen.getByText("Đang xem xét")).toBeTruthy();
-    expect(screen.getByText("Thất bại")).toBeTruthy();
+    expect(screen.getAllByText("Đang xem xét").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Thất bại").length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText("Chưa kiểm duyệt")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Chi tiết →" }).getAttribute("href"))
       .toBe("/admin/reports/11111111-1111-4111-8111-111111111111");
