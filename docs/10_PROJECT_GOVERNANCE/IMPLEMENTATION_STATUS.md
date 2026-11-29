@@ -174,4 +174,6 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Persistence verification: after POST with coordinates, Citizen UI reads GET detail and compares saved coordinates; mismatch or read-back failure is visible and never retries report POST.
 - No backend schema, migration or endpoint change. Backend regression test covers POST → DB → GET detail round-trip and invalid coordinate pairs/ranges.
 - Tile default is standard OpenStreetMap raster for local/demo usage with required attribution. No prefetch/offline/bulk tile download. Production map/geocoding provider, quota, terms and location privacy remain governed by TBD-017.
-- Docker CI evidence for Prompt 10 will be added after the workflow passes; browser/device testing against live public tiles is not implied by unit tests.
+- Docker CI evidence: [GitHub Actions run #46238597844](https://github.com/khanh0102102/st-nlp/actions/runs/46238597844), SUCCESS on code commit `e6e4568b5d1f9cdbce2df6b6b018c7285ec84c08`.
+- Execution results: frontend 11 test files / 72 tests passed; backend 141 passed, 1 skipped; neural 8 passed; Compose config/build, ML trainer CLI, app startup and frontend/API liveness/readiness passed.
+- CI verifies component interactions and API/database coordinate round-trip. It does not prove location permission behavior on every physical device or guarantee the public OSM tile service is reachable from every deployment network.
