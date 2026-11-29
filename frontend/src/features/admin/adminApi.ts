@@ -4,7 +4,6 @@ import type {
   AdminCategoryMetric,
   AdminDataResponse,
   AdminDashboardSummary,
-  AdminReportAttachment,
   AdminReportCategory,
   AdminReportDetail,
   AdminReportFilters,
