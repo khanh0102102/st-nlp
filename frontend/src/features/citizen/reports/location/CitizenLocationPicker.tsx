@@ -52,8 +52,10 @@ export function CitizenLocationPicker({
   const [geolocationMessage, setGeolocationMessage] = useState<string | null>(null);
   const [tileError, setTileError] = useState(false);
 
-  onChangeRef.current = onChange;
-  canSelectRef.current = !disabled && !readOnly;
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    canSelectRef.current = !disabled && !readOnly;
+  }, [onChange, disabled, readOnly]);
 
   useEffect(() => {
     const element = mapElementRef.current;
