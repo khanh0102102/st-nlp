@@ -259,9 +259,11 @@ export function CitizenReportCreatePage() {
     selected: SelectedAttachment[]
   ): Promise<void> {
     let baselineIds = new Set<string>();
+    let baselineAvailable = false;
     try {
       const detail = await citizenReportApi.getReport(reportId);
       baselineIds = new Set(detail.attachments.map((item) => item.id));
+      baselineAvailable = true;
     } catch {
       // Upload still proceeds. A later GET is required before claiming an
       // ambiguous upload succeeded.
@@ -294,17 +296,19 @@ export function CitizenReportCreatePage() {
         }
 
         let reconciled: CitizenReportAttachment | undefined;
-        try {
-          const detail = await citizenReportApi.getReport(reportId);
-          const matches = detail.attachments.filter((attachment) =>
-            !baselineIds.has(attachment.id) &&
-            attachment.filename === normalizeStoredFilename(item.file) &&
-            attachment.mime_type === expectedMimeType(item.file) &&
-            attachment.size_bytes === item.file.size
-          );
-          if (matches.length === 1) reconciled = matches[0];
-        } catch {
-          // A failed read-back cannot prove whether the upload was stored.
+        if (baselineAvailable) {
+          try {
+            const detail = await citizenReportApi.getReport(reportId);
+            const matches = detail.attachments.filter((attachment) =>
+              !baselineIds.has(attachment.id) &&
+              attachment.filename === normalizeStoredFilename(item.file) &&
+              attachment.mime_type === expectedMimeType(item.file) &&
+              attachment.size_bytes === item.file.size
+            );
+            if (matches.length === 1) reconciled = matches[0];
+          } catch {
+            // A failed read-back cannot prove whether the upload was stored.
+          }
         }
 
         if (reconciled) {
