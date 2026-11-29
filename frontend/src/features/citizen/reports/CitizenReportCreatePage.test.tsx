@@ -110,9 +110,22 @@ describe("CitizenReportCreatePage", () => {
       meta: { audit_event_recorded: true }
     }));
     mockedApi.getReport.mockResolvedValue({ data: createdResponse.data, attachments: [] });
-    vi.stubGlobal("crypto", { ...crypto, randomUUID: vi.fn().mockReturnValue("local-file-uuid") });
-    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test-preview");
-    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let generatedId = 0;
+    const testCrypto = Object.create(crypto) as Crypto;
+    Object.defineProperty(testCrypto, "randomUUID", {
+      value: vi.fn(() => `local-file-${++generatedId}`)
+    });
+    vi.stubGlobal("crypto", testCrypto);
+
+    const originalURL = URL;
+    const TestURL = class extends originalURL {};
+    Object.defineProperty(TestURL, "createObjectURL", {
+      value: vi.fn(() => "blob:test-preview")
+    });
+    Object.defineProperty(TestURL, "revokeObjectURL", {
+      value: vi.fn()
+    });
+    vi.stubGlobal("URL", TestURL);
   });
 
   it("does not send a blank report", async () => {
@@ -181,6 +194,10 @@ describe("CitizenReportCreatePage", () => {
     await user.upload(picker, pngFile("sixth.png"));
     expect(await screen.findByText("Mỗi phản ánh chỉ được đính kèm tối đa 5 ảnh.")).toBeTruthy();
     expect(screen.getAllByAltText(/Xem trước evidence-/)).toHaveLength(5);
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Năm ảnh minh chứng.");
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+    await waitFor(() => expect(mockedApi.uploadAttachment).toHaveBeenCalledTimes(5));
+    expect(await screen.findByText(/5\/5 ảnh đã được xác nhận tải lên/)).toBeTruthy();
   });
 
   it("shows the per-file upload failure and does not post the report again", async () => {
