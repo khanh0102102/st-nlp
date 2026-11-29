@@ -96,6 +96,14 @@ APP_ENV=development chỉ cho phép cookie session không Secure trên localhost
 
 Không nhận owner_id từ client để quyết định chủ sở hữu. Backend lấy owner từ principal đã xác thực.
 
+### Report location and coordinate contract
+
+- `POST /api/v1/citizen/reports` tiếp tục nhận các field số `latitude` và `longitude`; client không gửi GeoJSON, `lat/lng` đảo thứ tự hoặc provider-specific coordinate object.
+- CRS là WGS84 / EPSG:4326, đơn vị độ; `latitude` nằm trong [-90, 90], `longitude` nằm trong [-180, 180]. Backend yêu cầu cả hai cùng có hoặc cùng null.
+- PostgreSQL model hiện lưu hai trường trong `reports` bằng `NUMERIC(9, 6)`; frontend chuẩn hóa lựa chọn từ map/geolocation đến 6 chữ số thập phân và không cho nhập tay precision lớn hơn khả năng lưu của DB.
+- `GET /api/v1/citizen/reports/{report_id}` trả lại `data.latitude` và `data.longitude` từ bản ghi đã lưu. Client có thể dùng response này để xác minh giá trị sau khi tạo; không cần endpoint hoặc migration riêng cho location.
+- Địa chỉ là field `address` độc lập; không có reverse-geocoding service trong baseline. Không suy ra hay ghi đè địa chỉ từ tọa độ.
+
 ### Citizen profile contract
 
 - `GET /api/v1/citizen/profile` yêu cầu session ACTIVE có role `CITIZEN`; response gồm `data.id/email/display_name/avatar_url` và `meta`.
