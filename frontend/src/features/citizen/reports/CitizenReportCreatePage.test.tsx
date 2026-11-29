@@ -77,6 +77,7 @@ describe("validateReportInput", () => {
     expect(validateReportInput("  \n ", "", "", "").rawContent).toContain("Vui lòng nhập");
     expect(validateReportInput("x".repeat(20_001), "", "", "").rawContent).toContain("20.000");
     expect(validateReportInput("😀".repeat(20_000), "", "", "").rawContent).toBeUndefined();
+    expect(validateReportInput("Đèn hỏng", "x".repeat(2_001), "", "").address).toContain("2.000");
   });
 
   it("validates paired coordinates and backend ranges", () => {
@@ -91,6 +92,7 @@ describe("validateSelectedFile", () => {
     expect(validateSelectedFile(new File(["x"], "road.png", { type: "image/png" }))).toBeNull();
     expect(validateSelectedFile(new File(["x"], "road.jpg", { type: "image/jpeg" }))).toBeNull();
     expect(validateSelectedFile(new File(["x"], "road.webp", { type: "image/webp" }))).toBeNull();
+    expect(validateSelectedFile(new File([new Uint8Array(10 * 1024 * 1024)], "maximum.png", { type: "image/png" }))).toBeNull();
     expect(validateSelectedFile(new File(["x"], "road.gif", { type: "image/gif" }))).toContain("JPEG");
     expect(validateSelectedFile(new File(["x"], "road.png", { type: "image/jpeg" }))).toContain("JPEG");
     expect(validateSelectedFile(new File([], "empty.png", { type: "image/png" }))).toContain("không được để trống");
