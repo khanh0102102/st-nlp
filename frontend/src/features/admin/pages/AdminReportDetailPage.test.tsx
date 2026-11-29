@@ -35,8 +35,7 @@ const category = {
 const reportDetail = {
   data: {
     id: "report-1",
-    raw_content: "Mặt đường có ổ gà rất lớn.
-Đã xảy ra tai nạn.",
+    raw_content: "Mặt đường có ổ gà rất lớn.\nĐã xảy ra tai nạn.",
     user_id: "sender-user-id",
     address: "Đường A",
     latitude: 15.123456,
