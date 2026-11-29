@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { ROUTE_PATHS } from "../../app/routePaths";
 import { useAuth } from "../../features/auth/AuthContext";
 import { ErrorState } from "../components/ErrorState";
 
@@ -13,6 +14,11 @@ interface PortalLayoutProps {
 const PORTAL_LABELS: Record<PortalKind, string> = {
   citizen: "Không gian người dân",
   admin: "Không gian quản trị"
+};
+
+const PORTAL_HOME_PATHS: Record<PortalKind, string> = {
+  citizen: ROUTE_PATHS.citizen,
+  admin: ROUTE_PATHS.admin
 };
 
 export function PortalLayout({ portal, children }: PortalLayoutProps) {
@@ -36,6 +42,11 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
           <span className="brand-mark" aria-hidden="true">ST</span>
           <span className="brand-name">ST-NLP</span>
         </Link>
+        <nav className="portal-nav" aria-label={`Điều hướng ${PORTAL_LABELS[portal]}`}>
+          <Link className="portal-nav-link" to={PORTAL_HOME_PATHS[portal]} aria-current="page">
+            Tổng quan
+          </Link>
+        </nav>
         <div className="header-actions">
           <span className="portal-label">{PORTAL_LABELS[portal]}</span>
           <span className="user-label">{user?.display_name ?? user?.email ?? "Tài khoản"}</span>

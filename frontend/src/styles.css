@@ -320,6 +320,28 @@ a:focus-visible {
   white-space: nowrap;
 }
 
+.portal-nav {
+  height: 78px;
+  display: flex;
+  align-items: center;
+}
+
+.portal-nav-link {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 2px solid transparent;
+  color: #536e84;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.portal-nav-link[aria-current="page"] {
+  border-bottom-color: #2a6a94;
+  color: #174b70;
+}
+
 .portal-content {
   padding-top: 55px;
   padding-bottom: 72px;
@@ -417,6 +439,15 @@ a:focus-visible {
 
   .portal-label {
     display: none;
+  }
+
+  .portal-nav {
+    height: 70px;
+  }
+
+  .portal-nav-link {
+    padding-inline: 6px;
+    font-size: 11px;
   }
 
   .user-label {

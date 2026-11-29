@@ -88,6 +88,21 @@ services:
     command: ["npm", "run", "check"]
     restart: "no"
 
+  frontend-lockfile:
+    image: node:26-alpine
+    profiles: ["tools"]
+    working_dir: /workspace
+    volumes:
+      - ./frontend:/workspace
+    command:
+      - npm
+      - install
+      - --package-lock-only
+      - --ignore-scripts
+      - --no-audit
+      - --no-fund
+    restart: "no"
+
   frontend-dev:
     profiles: ["development"]
     build:

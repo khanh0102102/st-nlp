@@ -26,7 +26,14 @@ For a different API address, configure `VITE_DEV_PROXY_TARGET`. For an API hoste
 on another origin, configure `VITE_API_BASE_URL` and ensure the Backend CORS allow-list
 includes the exact frontend origin.
 
-## Checks
+## Dependencies and checks
+
+The committed `package-lock.json` pins transitive npm dependencies. When changing
+Frontend dependencies, update the lockfile inside the Node 26 container:
+
+```sh
+docker compose --profile tools run --rm --no-deps frontend-lockfile
+```
 
 Run frontend type-checking, lint and unit tests in the Node 26 container:
 
