@@ -78,7 +78,7 @@ export const router = createBrowserRouter([
     )
   },
   {
-    path: ROUTE_PATHS.citizen + "/*",
+    path: `${ROUTE_PATHS.citizen}/*`,
     element: (
       <RequireAuthentication>
         <RequireRoles allowedRoles={["CITIZEN"]}>
@@ -149,5 +149,9 @@ export const router = createBrowserRouter([
         element: <NotFoundPage />
       }
     ]
+  },
+  {
+    path: "*",
+    element: <NotFoundPage />
   }
 ]);
