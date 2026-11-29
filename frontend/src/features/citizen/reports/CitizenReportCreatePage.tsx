@@ -259,11 +259,9 @@ export function CitizenReportCreatePage() {
     selected: SelectedAttachment[]
   ): Promise<void> {
     let baselineIds = new Set<string>();
-    let baselineAvailable = false;
     try {
       const detail = await citizenReportApi.getReport(reportId);
       baselineIds = new Set(detail.attachments.map((item) => item.id));
-      baselineAvailable = true;
     } catch {
       // Upload still proceeds. A later GET is required before claiming an
       // ambiguous upload succeeded.
@@ -296,19 +294,17 @@ export function CitizenReportCreatePage() {
         }
 
         let reconciled: CitizenReportAttachment | undefined;
-        if (baselineAvailable) {
-          try {
-            const detail = await citizenReportApi.getReport(reportId);
-            const matches = detail.attachments.filter((attachment) =>
-              !baselineIds.has(attachment.id) &&
-              attachment.filename === normalizeStoredFilename(item.file) &&
-              attachment.mime_type === expectedMimeType(item.file) &&
-              attachment.size_bytes === item.file.size
-            );
-            if (matches.length === 1) reconciled = matches[0];
-          } catch {
-            // A failed read-back cannot prove whether the upload was stored.
-          }
+        try {
+          const detail = await citizenReportApi.getReport(reportId);
+          const matches = detail.attachments.filter((attachment) =>
+            !baselineIds.has(attachment.id) &&
+            attachment.filename === normalizeStoredFilename(item.file) &&
+            attachment.mime_type === expectedMimeType(item.file) &&
+            attachment.size_bytes === item.file.size
+          );
+          if (matches.length === 1) reconciled = matches[0];
+        } catch {
+          // A failed read-back cannot prove whether the upload was stored.
         }
 
         if (reconciled) {
@@ -552,7 +548,7 @@ export function CitizenReportCreatePage() {
                 accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                 multiple
                 onChange={handleFileChange}
-                disabled={submissionUncertain || isSubmitting || attachments.length >= MAX_FILES_PER_REPORT}
+                disabled={submissionUncertain || isSubmitting}
               />
               <p className="report-help">JPEG, PNG hoặc WebP; tối đa 5 ảnh, 10 MiB/ảnh. Có thể gửi phản ánh không kèm ảnh.</p>
               {fileError ? <p className="report-field-error" role="alert">{fileError}</p> : null}
