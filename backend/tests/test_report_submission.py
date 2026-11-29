@@ -767,3 +767,79 @@ def test_report_owner_is_always_taken_from_authenticated_principal_not_request_b
     assert saved_report.user_id == owner.id
     assert saved_report.user_id != another_citizen.id
     assert "user_id" not in response.json()["data"]
+
+def test_report_location_is_persisted_and_returned_by_detail_api(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch)
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+
+    try:
+        with TestClient(app) as client:
+            created = client.post(
+                "/api/v1/citizen/reports",
+                json={
+                    "raw_content": "Ổ gà lớn tại đoạn đường này.",
+                    "address": "Đường Trần Hưng Đạo",
+                    "latitude": 15.123456,
+                    "longitude": 108.234567,
+                },
+            )
+            assert created.status_code == 201
+            report_id = created.json()["data"]["id"]
+            detail = client.get(f"/api/v1/citizen/reports/{report_id}")
+    finally:
+        _restore_overrides(previous)
+
+    assert detail.status_code == 200
+    created_data = created.json()["data"]
+    detail_data = detail.json()["data"]
+    assert created_data["latitude"] == 15.123456
+    assert created_data["longitude"] == 108.234567
+    assert detail_data["latitude"] == 15.123456
+    assert detail_data["longitude"] == 108.234567
+    assert detail_data["address"] == "Đường Trần Hưng Đạo"
+
+    saved_report = db_session.get(Report, UUID(report_id))
+    assert saved_report is not None
+    assert str(saved_report.latitude) == "15.123456"
+    assert str(saved_report.longitude) == "108.234567"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"latitude": 15.123456},
+        {"longitude": 108.234567},
+        {"latitude": 91, "longitude": 108.234567},
+        {"latitude": 15.123456, "longitude": 181},
+    ],
+)
+def test_report_rejects_incomplete_or_out_of_range_wgs84_coordinates(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    payload: dict,
+) -> None:
+    _patch_report_runtime(monkeypatch)
+    user = _citizen(db_session)
+    previous = _client_for(db_session, user)
+
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={
+                    "raw_content": "Biển báo hư hỏng.",
+                    **payload,
+                },
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 422
+    assert db_session.scalar(
+        select(Report.id).where(Report.user_id == user.id)
+    ) is None
+
