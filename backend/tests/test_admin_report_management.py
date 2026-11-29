@@ -107,6 +107,33 @@ def _prediction(
     return prediction
 
 
+
+
+def _set_reviewed_category(
+    session: Session,
+    report: Report,
+    prediction: Prediction,
+    reviewer: User,
+    category: IncidentCategory,
+) -> None:
+    review = PredictionReview(
+        report_id=report.id,
+        prediction_id=prediction.id,
+        reviewer_id=reviewer.id,
+        previous_category_id=report.final_category_id,
+        selected_category_id=category.id,
+        action_code="CORRECTED",
+        note="Review test record",
+    )
+    session.add(review)
+    session.flush()
+    session.execute(
+        text("SELECT set_config('stnlp.current_review_id', :review_id, true)"),
+        {"review_id": str(review.id)},
+    )
+    report.final_category_id = category.id
+    session.flush()
+
 def _override(session: Session, principal: User) -> dict:
     previous = app.dependency_overrides.copy()
 
@@ -142,17 +169,18 @@ def test_admin_report_list_supports_server_side_filters_and_pagination(
         created_at=datetime(2026, 11, 10, 8, 30, tzinfo=timezone.utc),
         category=categories[0],
     )
-    _prediction(
+    older_prediction = _prediction(
         db_session, older, status_value="INFERENCE_FAILED",
         created_at=datetime(2026, 11, 10, 8, 31, tzinfo=timezone.utc)
     )
+    _set_reviewed_category(db_session, older, older_prediction, receiver, categories[0])
     newer = _report(
         db_session,
         citizen,
         "Đèn tín hiệu giao thông không hoạt động.",
         status_value="SUBMITTED",
         created_at=datetime(2026, 11, 14, 9, 0, tzinfo=timezone.utc),
-        category=categories[1],
+        category=None,
     )
     _prediction(
         db_session, newer, status_value="PENDING",
@@ -204,6 +232,8 @@ def test_admin_report_list_supports_server_side_filters_and_pagination(
     assert page_two.status_code == 200
     assert page_two.json()["meta"] == {"page": 2, "page_size": 2, "total": 3}
     assert [row["id"] for row in page_two.json()["data"]] == [str(older.id)]
+    assert page_two.json()["data"][0]["review_status"] == "REVIEWED"
+    assert all_rows.json()["data"][1]["review_status"] == "PENDING_REVIEW"
 
 
 def test_admin_report_filters_validate_status_and_date_range(
@@ -244,7 +274,6 @@ def test_admin_report_detail_and_timeline_are_staff_scoped_and_sanitized(
         "Nội dung gốc cần được giữ nguyên.",
         status_value="UNDER_REVIEW",
         created_at=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc),
-        category=category,
     )
     prediction = _prediction(
         db_session,
@@ -252,6 +281,7 @@ def test_admin_report_detail_and_timeline_are_staff_scoped_and_sanitized(
         status_value="INFERENCE_FAILED",
         created_at=datetime(2026, 11, 29, 2, 1, tzinfo=timezone.utc),
     )
+    _set_reviewed_category(db_session, report, prediction, receiver, category)
     monkeypatch.setattr(
         reports_module,
         "read_resource_audit_events",

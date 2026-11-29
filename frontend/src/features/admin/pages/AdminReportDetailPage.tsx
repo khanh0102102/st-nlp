@@ -9,7 +9,6 @@ import { LoadingState } from "../../../shared/components/LoadingState";
 import { Notification } from "../../../shared/components/Notification";
 import { adminApi } from "../adminApi";
 import type {
-  AdminReportAttachment,
   AdminReportCategory,
   AdminReportDetail,
   AdminReportHistoryEntry,
@@ -78,16 +77,6 @@ function nextStatuses(current: string, isAdmin: boolean): string[] {
 
 function categoryLabel(category: AdminReportCategory | null): string {
   return category ? `${category.category_name} (${category.category_code})` : "Chưa có danh mục";
-}
-
-function attachmentStatusLabel(attachment: AdminReportAttachment): string {
-  switch (attachment.status) {
-    case "READY": return "Sẵn sàng tải";
-    case "PENDING": return "Đang xử lý";
-    case "FAILED": return "Không tải lên thành công";
-    case "QUARANTINED": return "Đang cách ly";
-    default: return attachment.status;
-  }
 }
 
 export function AdminReportDetailPage() {

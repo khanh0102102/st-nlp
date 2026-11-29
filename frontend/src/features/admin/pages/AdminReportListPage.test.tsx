@@ -151,10 +151,10 @@ describe("AdminReportListPage", () => {
     renderPage();
     await screen.findByText("Ổ gà lớn trên đường Nguyễn Huệ.");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Tạo từ ngày" }), {
+    fireEvent.change(screen.getByLabelText("Tạo từ ngày"), {
       target: { value: "2026-11-01" }
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Đến ngày" }), {
+    fireEvent.change(screen.getByLabelText("Đến ngày"), {
       target: { value: "2026-11-20" }
     });
     await user.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));

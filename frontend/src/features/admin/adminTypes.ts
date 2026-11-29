@@ -80,8 +80,18 @@ export interface AdminReportPrediction {
   created_at: string;
 }
 
-export interface AdminReportDetailData extends AdminReportListItem {
+export interface AdminReportDetailData {
+  id: string;
   raw_content: string;
+  user_id: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: string;
+  final_category: AdminReportCategory | null;
+  submitted_at: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface AdminReportDetail {
