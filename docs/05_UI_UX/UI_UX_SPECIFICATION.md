@@ -74,6 +74,11 @@ Hành vi:
 - Nút gửi có trạng thái loading và chống double submit.
 - Hiển thị lỗi dưới đúng trường.
 - Vị trí phải cho người dùng xác nhận marker/tọa độ.
+- Leaflet map hiển thị tile provider đã cấu hình; người dân nhấn bản đồ để đặt marker và kéo marker để điều chỉnh.
+- Chỉ gọi browser geolocation sau thao tác nhấn nút rõ ràng; dùng one-shot `getCurrentPosition`, không theo dõi liên tục.
+- Phân biệt lỗi bị từ chối quyền, không xác định được vị trí, timeout và tile provider không tải được. Lỗi tile không được khóa việc nhập tọa độ thủ công.
+- Luôn hiển thị tọa độ WGS84 theo đúng thứ tự latitude rồi longitude; địa chỉ vẫn có thể nhập thủ công khi không có geocoding.
+- Attribution của tile provider luôn hiển thị; map có responsive height trên thiết bị di động.
 - Giới hạn ký tự/file hiển thị trước khi submit.
 
 ### 3.4. Lịch sử phản ánh
