@@ -98,17 +98,25 @@ def test_report_endpoint_without_ml_service_persists_original_text_and_failure(
     user = _citizen(db_session)
     previous = _client_for(db_session, user)
 
+    detail_response = None
     try:
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/citizen/reports",
                 json={"raw_content": submitted_text},
             )
+            if response.status_code == 201:
+                report_id = response.json()["data"]["id"]
+                detail_response = client.get(f"/api/v1/citizen/reports/{report_id}")
     finally:
         _restore_overrides(previous)
 
     assert response.status_code == 201
     body = response.json()
+    assert detail_response is not None
+    assert detail_response.status_code == 200
+    assert detail_response.json()["data"] == body["data"]
+    assert detail_response.json()["attachments"] == []
     assert set(body) == {"data", "meta"}
     assert body["data"]["raw_content"] == submitted_text
     assert set(body["meta"]) == {"prediction", "audit_event_recorded"}
@@ -688,3 +696,74 @@ def test_malformed_ml_payload_is_stored_as_failed_and_get_matches_post(
     assert latest.json()["data"] == created.json()["meta"]["prediction"]
     assert latest.json()["data"]["inference_status"] == "INFERENCE_FAILED"
     assert latest.json()["data"]["error_code"] == "ML_RESPONSE_MALFORMED"
+
+
+def test_report_creation_requires_an_authenticated_citizen(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch)
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/v1/citizen/reports",
+            json={"raw_content": "Đèn tín hiệu không hoạt động."},
+        )
+    assert response.status_code == 401
+
+
+def test_non_citizen_cannot_create_a_report(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch)
+    receiver = User(
+        email=f"report-noncitizen-{uuid4().hex}@example.test",
+        role_codes=["RECEIVER"],
+    )
+    db_session.add(receiver)
+    db_session.flush()
+    previous = _client_for(db_session, receiver)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={"raw_content": "Đèn tín hiệu không hoạt động."},
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 403
+    assert db_session.scalar(
+        select(Report.id).where(Report.user_id == receiver.id)
+    ) is None
+
+
+def test_report_owner_is_always_taken_from_authenticated_principal_not_request_body(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _patch_report_runtime(monkeypatch)
+    owner = _citizen(db_session)
+    another_citizen = _citizen(db_session)
+    previous = _client_for(db_session, owner)
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                "/api/v1/citizen/reports",
+                json={
+                    "raw_content": "Nội dung phản ánh.",
+                    "user_id": str(another_citizen.id),
+                    "owner_id": str(another_citizen.id),
+                    "role_codes": ["ADMIN"],
+                },
+            )
+    finally:
+        _restore_overrides(previous)
+
+    assert response.status_code == 201
+    report_id = UUID(response.json()["data"]["id"])
+    saved_report = db_session.get(Report, report_id)
+    assert saved_report is not None
+    assert saved_report.user_id == owner.id
+    assert saved_report.user_id != another_citizen.id
+    assert "user_id" not in response.json()["data"]

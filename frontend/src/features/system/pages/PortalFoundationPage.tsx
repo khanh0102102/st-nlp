@@ -1,3 +1,6 @@
+import { Link } from "react-router";
+import { ROUTE_PATHS } from "../../../app/routePaths";
+
 interface PortalFoundationPageProps {
   portal: "citizen" | "admin";
 }
@@ -7,7 +10,7 @@ const PORTAL_COPY = {
     eyebrow: "CITIZEN PORTAL",
     title: "Nền tảng cổng người dân đã sẵn sàng",
     message:
-      "Các màn hình hồ sơ, gửi phản ánh và theo dõi phản ánh sẽ được triển khai trong những prompt tiếp theo."
+      "Bạn có thể gửi phản ánh mới kèm hình ảnh và thông tin địa điểm. Các chức năng theo dõi lịch sử và chi tiết sẽ được triển khai ở bước tiếp theo."
   },
   admin: {
     eyebrow: "ADMIN PORTAL",
@@ -25,6 +28,11 @@ export function PortalFoundationPage({ portal }: PortalFoundationPageProps) {
       <p className="eyebrow">{copy.eyebrow}</p>
       <h1 id="portal-foundation-title">{copy.title}</h1>
       <p>{copy.message}</p>
+      {portal === "citizen" ? (
+        <Link className="button button-primary" to={ROUTE_PATHS.citizenReportNew}>
+          Gửi phản ánh mới
+        </Link>
+      ) : null}
     </section>
   );
 }

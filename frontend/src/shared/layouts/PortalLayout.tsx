@@ -25,6 +25,8 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
   const { user, logout } = useAuth();
   const location = useLocation();
   const isCitizenProfile = portal === "citizen" && location.pathname === ROUTE_PATHS.citizenProfile;
+  const isCitizenReportCreate = portal === "citizen" && location.pathname === ROUTE_PATHS.citizenReportNew;
+  const isCitizenHome = portal === "citizen" && !isCitizenProfile && !isCitizenReportCreate;
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   async function handleLogout(): Promise<void> {
@@ -48,18 +50,27 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
           <Link
             className="portal-nav-link"
             to={PORTAL_HOME_PATHS[portal]}
-            aria-current={isCitizenProfile ? undefined : "page"}
+            aria-current={portal === "citizen" ? (isCitizenHome ? "page" : undefined) : "page"}
           >
             Tổng quan
           </Link>
           {portal === "citizen" ? (
-            <Link
-              className="portal-nav-link"
-              to={ROUTE_PATHS.citizenProfile}
-              aria-current={isCitizenProfile ? "page" : undefined}
-            >
-              Hồ sơ
-            </Link>
+            <>
+              <Link
+                className="portal-nav-link"
+                to={ROUTE_PATHS.citizenReportNew}
+                aria-current={isCitizenReportCreate ? "page" : undefined}
+              >
+                Gửi phản ánh
+              </Link>
+              <Link
+                className="portal-nav-link"
+                to={ROUTE_PATHS.citizenProfile}
+                aria-current={isCitizenProfile ? "page" : undefined}
+              >
+                Hồ sơ
+              </Link>
+            </>
           ) : null}
         </nav>
         <div className="header-actions">

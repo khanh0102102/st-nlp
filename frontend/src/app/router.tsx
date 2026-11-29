@@ -7,6 +7,7 @@ import { FoundationHomePage } from "../features/system/pages/FoundationHomePage"
 import { NotFoundPage } from "../features/system/pages/NotFoundPage";
 import { PortalFoundationPage } from "../features/system/pages/PortalFoundationPage";
 import { CitizenProfilePage } from "../features/citizen/profile/CitizenProfilePage";
+import { CitizenReportCreatePage } from "../features/citizen/reports/CitizenReportCreatePage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
 import { PortalLayout } from "../shared/layouts/PortalLayout";
 
@@ -30,6 +31,18 @@ export const router = createBrowserRouter([
         <RequireRoles allowedRoles={["CITIZEN"]}>
           <PortalLayout portal="citizen">
             <CitizenProfilePage />
+          </PortalLayout>
+        </RequireRoles>
+      </RequireAuthentication>
+    )
+  },
+  {
+    path: ROUTE_PATHS.citizenReportNew,
+    element: (
+      <RequireAuthentication>
+        <RequireRoles allowedRoles={["CITIZEN"]}>
+          <PortalLayout portal="citizen">
+            <CitizenReportCreatePage />
           </PortalLayout>
         </RequireRoles>
       </RequireAuthentication>
