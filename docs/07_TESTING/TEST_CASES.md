@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 |
-| Trạng thái | Test inventory with Milestone 1 regression coverage and CI execution evidence |
+| Phiên bản | 1.2 |
+| Trạng thái | Test inventory; includes Frontend Foundation test specifications, execution evidence pending on feature branch |
 | Quy ước | Expected results are test specifications; actual execution evidence is recorded in section 15 |
 
 ## 1. Authentication và Authorization
@@ -200,6 +200,20 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-DASH-001 | Dashboard summary/category distribution | Giá trị truy vấn PostgreSQL; trả đủ 11 danh mục kể cả danh mục 0 report |
 | TC-MAP-001 | Map report filtering | Chỉ trả report có đủ latitude/longitude và áp dụng filter hợp lệ |
 
+
+## 16. Frontend Foundation
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-FE-001 | API client gọi GET và đọc JSON typed response | Gửi cookie credentials, URL theo API base config và parse response đúng |
+| TC-FE-002 | API trả HTTP 4xx/5xx hoặc 401 | Tạo ApiError có status/code/request ID; thông báo session observer khi 401 |
+| TC-FE-003 | Request unsafe thiếu CSRF hoặc quá timeout | Chặn request thiếu token trước network; timeout trả code ổn định |
+| TC-FE-004 | Auth Context bootstrap với session hợp lệ/không hợp lệ | Lấy /auth/me rồi /auth/csrf; session 401 chuyển anonymous; lỗi mạng giữ error state |
+| TC-FE-005 | Citizen logout | Gửi CSRF token hiện tại; khi Backend trả 204 thì xóa session state trong memory |
+| TC-FE-006 | Protected route theo role | Loading được biểu diễn; anonymous chuyển login; role sai chuyển forbidden; đúng role được vào |
+| TC-FE-007 | Shared UI state components | Loading/empty/success/error có semantic role và hỗ trợ keyboard/focus cơ bản |
+
+Các dòng trên là test specification. Chỉ ghi PASS sau khi test được thực thi trong Docker CI.
 
 ## 15. Milestone 1 — Docker CI execution evidence
 

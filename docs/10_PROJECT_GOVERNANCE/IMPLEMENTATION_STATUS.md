@@ -1,12 +1,12 @@
 # IMPLEMENTATION STATUS — ST-NLP
 
-Ngày cập nhật: 2026-11-28
+Ngày cập nhật: 2026-11-29
 
 ## Repository và bằng chứng
 
 - Repository: https://github.com/khanh0102102/st-nlp
 - Base branch: main — chưa được thay đổi trong đợt triển khai này.
-- Working branch: feature/project-foundation.
+- Working branch: feature/frontend-foundation (created from the current main HEAD; not merged).
 - Code snapshot đã được Docker CI xác minh: `e89f9287ac07e83094eda0aa3f7cc65b9ec15963`.
 - Branch compare sau đồng bộ tài liệu: feature/project-foundation ahead 31, behind 0 so với main.
 - Không tự tạo/merge PR; việc đưa feature vào main cần được chủ dự án duyệt.
@@ -50,7 +50,7 @@ Test bị skip trong backend image là module phụ thuộc PyTorch; neural test
 | CNN 1D / BiLSTM | PARTIAL | Model components, CPU artifact load/predict, short-sequence tests; 8 tests pass; training lifecycle trên dataset/database chưa E2E verified |
 | Training orchestration | PARTIAL | NB/SVM end-to-end trên synthetic frozen DB dataset đã test, gồm run/metrics/model/artifact; CNN/LSTM và real/approved dataset training vẫn chưa E2E verified |
 | Inference integration | NOT_STARTED / BLOCKED | Chưa có authenticated inference service hoàn chỉnh và active model; không tạo prediction giả khi thiếu model |
-| Frontend | PARTIAL | React/Vite/Nginx status foundation; Citizen Portal, Admin Portal, interactive map và operational dashboards chưa hoàn thành |
+| Frontend | PARTIAL | Prompt 07 foundation branch adds React Router, typed API client, cookie-session/CSRF Auth Context, role guards, shared layouts/states, Vitest/Testing Library tests and Docker test/dev profiles; Citizen/Admin business screens remain incomplete and this branch CI is pending |
 | Full integration / E2E | NOT_STARTED | Chưa chứng minh trọn luồng citizen report → review → frozen dataset → training → active inference |
 | Production readiness | NOT_READY | OAuth, secrets, persistent storage, monitoring, backups, security review, NFR và deployment còn mở |
 
@@ -78,6 +78,25 @@ Bằng chứng: GitHub Actions [run #26](https://github.com/khanh0102102/st-nlp/
 | M1-14 | Tài liệu theo bằng chứng | DONE | README, RTM, status, plan, decision log, DB/API/test/deployment docs được đồng bộ; Docker CI run #28 trên commit docs c703c4b SUCCESS |
 
 Milestone 1: **DONE trong phạm vi 14 tiêu chí của milestone**, với bằng chứng Docker CI run #26 (code/regression) và run #28 (documentation snapshot). Kết luận này không đồng nghĩa toàn bộ sản phẩm đã hoàn thành: Citizen/Admin Portal, OAuth thật, authenticated inference service và đánh giá chất lượng trên dataset thật tiếp tục thuộc các milestone sau.
+## Prompt 07 — Frontend Foundation (2026-11-29)
+
+**Branch:** `feature/frontend-foundation`  
+**Base:** `main` at `2dc0783a43737349ff947edd9d1fd25c40949908`  
+**Merge state:** not merged  
+**Verification:** awaiting Docker CI for this branch; do not mark DONE before CI completes.
+
+Source scope added:
+- Application routing, public sign-in entry, protected Citizen/Admin route trees and role guards.
+- Central API client with same-origin base URL, credentials, typed HTTP errors, request IDs, timeout, CSRF enforcement for unsafe methods, binary response helper and 401 session notification.
+- Auth Context that restores the Backend cookie session through `/api/v1/auth/me`, obtains the signed CSRF token from `/api/v1/auth/csrf`, and keeps it in memory only.
+- Shared loading, error, empty and success states; responsive base shell and keyboard focus/skip-link styling.
+- Frontend unit tests for API client, Auth Context, route guards and shared state components.
+- Docker-only Vite development and frontend-test profiles, plus a CI step for type-check, lint and unit tests.
+
+No Citizen business forms, profile editing, report history, attachment workflow or Admin business modules were added. No Backend, Database, migration or API contract was changed.
+
+Known reproducibility gap: package versions are directly pinned, but `frontend/package-lock.json` is still absent. A Docker build resolves transitive npm dependencies at build time; this remains a follow-up before reproducible release builds.
+
 ## ML implementation detail
 
 - Preprocessing version hiện tại: vi-nfc-lower-underthesea-v1.

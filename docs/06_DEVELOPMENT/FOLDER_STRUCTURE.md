@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.0 |
-| Trạng thái | Proposed skeleton |
+| Phiên bản | 1.1 |
+| Trạng thái | Frontend foundation implemented; remaining feature folders are planned |
 
 ## 1. Cấu trúc repository cấp cao
 
@@ -28,41 +28,67 @@
     ├── database/
     └── tests/
 
-## 2. Frontend structure đề xuất
+## 2. Frontend structure hiện tại và hướng mở rộng
 
-Cấu trúc chi tiết phụ thuộc framework được chốt. Hướng tổ chức theo feature:
+Frontend đã có nền tảng React/TypeScript/Vite dùng chung. Cấu trúc hiện triển khai:
 
     frontend/
       src/
         app/
-        shared/
-          components/
-          hooks/
-          api/
-          utils/
-          styles/
+          routePaths.ts
+          router.tsx
         features/
           auth/
-          citizen/
-            profile/
-            reports/
-          admin/
-            dashboard/
-            reports/
-            reviews/
-            map/
-            users/
-          ai_management/
-            datasets/
-            samples/
-            training_runs/
-            metrics/
-            models/
-        assets/
-      public/
-      tests/
+            authApi.ts
+            AuthContext.tsx
+            authTypes.ts
+            guards/
+            pages/
+          system/
+            pages/
+        shared/
+          api/
+          components/
+          layouts/
+        test/
+        App.tsx
+        main.tsx
+        env.d.ts
+        styles.css
+      Dockerfile
+      README.md
+      eslint.config.js
+      package.json
+      tsconfig.json
+      vite.config.js
+      vitest.config.ts
 
-Tách portal bằng route/layout/guard rõ ràng. Nếu build thành hai ứng dụng, cấu trúc có thể tách thành citizen-app và admin-app nhưng dùng shared package có kiểm soát.
+Quy ước mở rộng theo feature (chưa triển khai trong foundation):
+
+    frontend/src/features/
+      citizen/
+        profile/
+        reports/
+      admin/
+        dashboard/
+        reports/
+        reviews/
+        map/
+        users/
+      ai_management/
+        datasets/
+        samples/
+        training_runs/
+        metrics/
+        models/
+
+- `app/` chứa router, route constants và composition cấp ứng dụng.
+- `features/auth/` chứa tích hợp session Backend, CSRF, context và route guards.
+- `shared/api/` là API client tập trung, typed errors và API path constants.
+- `shared/components/` và `shared/layouts/` chứa UI primitives/layout dùng chung.
+- Test đặt gần module trong các file `*.test.ts(x)`; Vitest chạy trong Docker.
+- Route Citizen/Admin hiện chỉ là shell/placeholder có guard; không có nghiệp vụ portal trong foundation.
+- Không thêm API schema, backend authorization hoặc business rule vào Frontend thay thế Backend.
 
 ## 3. Backend structure đề xuất
 

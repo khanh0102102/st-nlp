@@ -18,7 +18,7 @@ concurrency:
 jobs:
   docker-compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,6 +31,9 @@ jobs:
 
       - name: Build application and test images
         run: docker compose --profile test build
+
+      - name: Run frontend type-check, lint and unit tests
+        run: docker compose --profile test run --rm --no-deps frontend-test
 
       - name: Run database migration, seed and backend tests
         run: docker compose --profile test run --rm api-test

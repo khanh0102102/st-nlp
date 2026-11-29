@@ -2,9 +2,9 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 |
+| Phiên bản | 1.2 |
 | Trạng thái | Approved for initial implementation by delegated Master Prompt; production choices remain separate |
-| Cập nhật | 2026-11-27 |
+| Cập nhật | 2026-11-29 |
 
 ## 1. Nguyên tắc lựa chọn
 
@@ -29,7 +29,7 @@ Credential thật của Google OAuth hoặc nhà cung cấp ngoài phải cấu 
 | Frontend runtime | Node.js Active LTS line | 26 |
 | Frontend | React | 19.3.1 |
 | Language | TypeScript | 5.9.3 |
-| Frontend build | Vite | 8.4.0 |
+| Frontend build | Vite | 8.4.0 |\n| Frontend routing | React Router | 8.5.3 |\n| Frontend unit tests | Vitest / jsdom | 5.1.2 / 31.0.1 |\n| Frontend component tests | Testing Library React / user-event | 16.3.3 / 14.6.13 |\n| Frontend lint | ESLint / typescript-eslint | 10.16.0 / 8.74.0 |
 | Package manager | npm | đi kèm Node 26; package-lock pending |
 | Backend runtime | Python | 3.14.10 |
 | Backend API | FastAPI | 0.165.0 |
@@ -61,7 +61,7 @@ Credential thật của Google OAuth hoặc nhà cung cấp ngoài phải cấu 
 
 - Modular monolith: one FastAPI Backend API, one React SPA and one PostgreSQL Database.
 - Citizen Portal and Admin Portal are separated by route/layout and server-side authorization. They are not allowed to rely on frontend route hiding as security.
-- Nginx serves the built SPA and reverse-proxies /api and /health to Backend.
+- Nginx serves the built SPA and reverse-proxies /api and /health to Backend.\n- Vite development mode uses a configurable same-origin proxy for /api and /health; `VITE_API_BASE_URL` is centralized and empty by default.
 - SQLAlchemy synchronous engine + psycopg 3 for the initial API foundation. Long-running training will not execute inside request handlers.
 - PostgreSQL native UUID, JSONB and timezone-aware timestamps. WGS84/EPSG:4326 coordinates are stored as latitude/longitude; PostGIS is not introduced in foundation.
 - No Redis or worker service until a concrete async queue/training job requires it. A separate worker container can be added later without changing the 12-table relational baseline.

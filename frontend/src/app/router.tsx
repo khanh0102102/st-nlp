@@ -1,0 +1,53 @@
+import { createBrowserRouter } from "react-router";
+import { ROUTE_PATHS } from "./routePaths";
+import { RequireAuthentication } from "../features/auth/guards/RequireAuthentication";
+import { RequireRoles } from "../features/auth/guards/RequireRoles";
+import { ForbiddenPage } from "../features/system/pages/ForbiddenPage";
+import { FoundationHomePage } from "../features/system/pages/FoundationHomePage";
+import { NotFoundPage } from "../features/system/pages/NotFoundPage";
+import { PortalFoundationPage } from "../features/system/pages/PortalFoundationPage";
+import { SignInPage } from "../features/auth/pages/SignInPage";
+import { PortalLayout } from "../shared/layouts/PortalLayout";
+
+export const router = createBrowserRouter([
+  {
+    path: ROUTE_PATHS.home,
+    element: <FoundationHomePage />
+  },
+  {
+    path: ROUTE_PATHS.login,
+    element: <SignInPage />
+  },
+  {
+    path: ROUTE_PATHS.forbidden,
+    element: <ForbiddenPage />
+  },
+  {
+    path: `${ROUTE_PATHS.citizen}/*`,
+    element: (
+      <RequireAuthentication>
+        <RequireRoles allowedRoles={["CITIZEN"]}>
+          <PortalLayout portal="citizen">
+            <PortalFoundationPage portal="citizen" />
+          </PortalLayout>
+        </RequireRoles>
+      </RequireAuthentication>
+    )
+  },
+  {
+    path: `${ROUTE_PATHS.admin}/*`,
+    element: (
+      <RequireAuthentication>
+        <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
+          <PortalLayout portal="admin">
+            <PortalFoundationPage portal="admin" />
+          </PortalLayout>
+        </RequireRoles>
+      </RequireAuthentication>
+    )
+  },
+  {
+    path: "*",
+    element: <NotFoundPage />
+  }
+]);
