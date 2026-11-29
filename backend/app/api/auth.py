@@ -508,7 +508,7 @@ async def google_login(request: Request):
         nonce_map[state_value] = nonce
         # Keep only a small number of concurrent login attempts per browser.
         request.session[GOOGLE_NONCE_SESSION_KEY] = dict(list(nonce_map.items())[-5:])
-    except HTTPException as exc:
+    except HTTPException:
         audit_recorded = _audit_auth_event(
             request,
             actor_id=None,
@@ -518,9 +518,12 @@ async def google_login(request: Request):
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
         )
-        exc.headers = exc.headers or {}
-        exc.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
-        raise
+        response = RedirectResponse(
+            url="/login?auth_error=google_unavailable",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
     except Exception as exc:
         logger.error(
             "Google OAuth redirect failed exception_type=%s request_id=%s",
@@ -536,11 +539,12 @@ async def google_login(request: Request):
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_REDIRECT_FAILED"},
         )
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Google sign-in could not be started.",
-            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
-        ) from None
+        response = RedirectResponse(
+            url="/login?auth_error=google_unavailable",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
 
     audit_recorded = _audit_auth_event(
         request,
@@ -575,11 +579,12 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "INVALID_STATE"},
         )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Google sign-in could not be completed.",
-            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
+        response = RedirectResponse(
+            url="/login?auth_error=google_signin_failed",
+            status_code=status.HTTP_303_SEE_OTHER,
         )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
 
     try:
         google = _google_client()
@@ -603,9 +608,17 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OAUTH_UNAVAILABLE"},
         )
-        exc.headers = exc.headers or {}
-        exc.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
-        raise
+        error_code = (
+            "google_unavailable"
+            if exc.status_code in {502, 503, 504}
+            else "google_signin_failed"
+        )
+        response = RedirectResponse(
+            url=f"/login?auth_error={error_code}",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
     except Exception as exc:
         request.session.clear()
         logger.error(
@@ -622,11 +635,12 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OIDC_VALIDATION_FAILED"},
         )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Google sign-in could not be completed.",
-            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
-        ) from None
+        response = RedirectResponse(
+            url="/login?auth_error=google_signin_failed",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
 
     user = session.scalar(
         select(User).where(
@@ -692,11 +706,13 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "ACCOUNT_INACTIVE"},
         )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This account is not active.",
-            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
+        request.session.clear()
+        response = RedirectResponse(
+            url="/login?auth_error=account_inactive",
+            status_code=status.HTTP_303_SEE_OTHER,
         )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
 
     user.last_login_at = datetime.now(UTC)
     user.failed_login_attempts = 0

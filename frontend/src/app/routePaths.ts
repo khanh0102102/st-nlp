@@ -4,5 +4,6 @@ export const ROUTE_PATHS = {
   forbidden: "/forbidden",
   notFound: "/not-found",
   citizen: "/citizen",
+  citizenProfile: "/citizen/profile",
   admin: "/admin"
 } as const;

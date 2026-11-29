@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ROUTE_PATHS } from "../../app/routePaths";
 import { useAuth } from "../../features/auth/AuthContext";
 import { ErrorState } from "../components/ErrorState";
@@ -23,6 +23,8 @@ const PORTAL_HOME_PATHS: Record<PortalKind, string> = {
 
 export function PortalLayout({ portal, children }: PortalLayoutProps) {
   const { user, logout } = useAuth();
+  const location = useLocation();
+  const isCitizenProfile = portal === "citizen" && location.pathname === ROUTE_PATHS.citizenProfile;
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   async function handleLogout(): Promise<void> {
@@ -43,9 +45,22 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
           <span className="brand-name">ST-NLP</span>
         </Link>
         <nav className="portal-nav" aria-label={`Điều hướng ${PORTAL_LABELS[portal]}`}>
-          <Link className="portal-nav-link" to={PORTAL_HOME_PATHS[portal]} aria-current="page">
+          <Link
+            className="portal-nav-link"
+            to={PORTAL_HOME_PATHS[portal]}
+            aria-current={isCitizenProfile ? undefined : "page"}
+          >
             Tổng quan
           </Link>
+          {portal === "citizen" ? (
+            <Link
+              className="portal-nav-link"
+              to={ROUTE_PATHS.citizenProfile}
+              aria-current={isCitizenProfile ? "page" : undefined}
+            >
+              Hồ sơ
+            </Link>
+          ) : null}
         </nav>
         <div className="header-actions">
           <span className="portal-label">{PORTAL_LABELS[portal]}</span>

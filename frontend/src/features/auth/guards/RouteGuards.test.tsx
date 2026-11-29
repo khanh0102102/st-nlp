@@ -22,6 +22,7 @@ function authValue(
     refreshSession: vi.fn().mockResolvedValue(undefined),
     logout: vi.fn().mockResolvedValue(undefined),
     beginGoogleLogin: vi.fn(),
+    updateDisplayName: vi.fn(),
     ...overrides
   };
 }
