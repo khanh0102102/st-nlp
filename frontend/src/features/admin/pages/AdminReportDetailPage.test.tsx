@@ -165,7 +165,7 @@ describe("AdminReportDetailPage", () => {
     expect(screen.getByText("Lịch sử xử lý")).toBeTruthy();
     expect(screen.queryByText("internal-model-id")).toBeNull();
     expect(screen.queryByText("sender@example.test")).toBeNull();
-    expect(screen.getByLabelText("Nội dung gốc chỉ đọc").tagName).toBe("PRE");
+    expect(screen.getByText(/Mặt đường có ổ gà rất lớn/).tagName).toBe("PRE");
   });
 
   it("loads the attachment from the private staff endpoint and opens a lightbox", async () => {

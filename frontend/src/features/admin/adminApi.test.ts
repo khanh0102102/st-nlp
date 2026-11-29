@@ -17,7 +17,7 @@ describe("adminApi report management", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("sends search, status, category, date and prediction filters to the Backend", async () => {
-    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 0 } });
+    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 0 } } as never);
     const filters = {
       q: "RPT-001",
       status: "UNDER_REVIEW",
@@ -54,11 +54,11 @@ describe("adminApi report management", () => {
   });
 
   it("sends CSRF proof for review creation and workflow status changes", async () => {
-    mockedClient.post.mockResolvedValue({ data: { id: "review-1", action_code: "CORRECTED" } });
+    mockedClient.post.mockResolvedValue({ data: { id: "review-1", action_code: "CORRECTED" } } as never);
     mockedClient.patch.mockResolvedValue({
       data: { id: "report-1", from_status: "UNDER_REVIEW", status: "IN_PROGRESS" },
       meta: { audit_event_recorded: true }
-    });
+    } as never);
 
     await adminApi.createReview(
       "report-1",

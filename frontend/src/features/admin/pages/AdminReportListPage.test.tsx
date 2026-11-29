@@ -61,7 +61,7 @@ describe("AdminReportListPage", () => {
     renderPage();
 
     expect(await screen.findByText("Ổ gà lớn trên đường Nguyễn Huệ.")).toBeTruthy();
-    expect(screen.getByText("aaaaaaaa")).toBeTruthy();
+    expect(screen.getByText(/TK · aaaaaaaa/)).toBeTruthy();
     expect(screen.getByText("Hư hỏng mặt đường")).toBeTruthy();
     expect(screen.getByText("Đường Nguyễn Huệ")).toBeTruthy();
     expect(screen.getByText("Đang xem xét")).toBeTruthy();
@@ -143,6 +143,35 @@ describe("AdminReportListPage", () => {
       );
     });
   });
+
+
+
+  it("sends UTC calendar date range to the server-side list API", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText("Ổ gà lớn trên đường Nguyễn Huệ.");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Tạo từ ngày" }), {
+      target: { value: "2026-11-01" }
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Đến ngày" }), {
+      target: { value: "2026-11-20" }
+    });
+    await user.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
+
+    await waitFor(() => {
+      expect(mockedApi.listReports).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          created_from: "2026-11-01",
+          created_to: "2026-11-20"
+        }),
+        1,
+        20,
+        expect.any(AbortSignal)
+      );
+    });
+  });
+
 
   it("shows an honest empty state and does not fabricate records", async () => {
     mockedApi.listReports.mockResolvedValue({
