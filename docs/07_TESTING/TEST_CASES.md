@@ -171,6 +171,23 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-AUD-005 | Người không có quyền đọc audit | Backend từ chối; không lộ thông tin audit |
 
 
+## 13A. Citizen Report History & Detail
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-CIT-HIST-001 | Citizen mở lịch sử phản ánh | Chỉ trả report thuộc principal hiện tại; danh sách phân trang và metadata page/page_size/total nhất quán |
+| TC-CIT-HIST-002 | Report đã có review được hiển thị trong danh sách | Trả final_category từ human review; report chưa review có final_category null, không thay bằng AI prediction |
+| TC-CIT-HIST-003 | Citizen mở chi tiết report của mình | Hiển thị raw_content, status, location, timestamps và metadata attachment READY; không trả storage key/path |
+| TC-CIT-HIST-004 | Đọc prediction mới nhất | Hiển thị nhãn AI khi inference thành công hoặc trạng thái PENDING/INSUFFICIENT_INFORMATION/INVALID_INPUT/INFERENCE_FAILED; không tự gán category khi thất bại |
+| TC-CIT-HIST-005 | Hiển thị confidence | Mô tả đúng confidence_type; RAW_DECISION_SCORE và MODEL_PROBABILITY_UNCALIBRATED không được gắn nhãn xác suất đã hiệu chỉnh |
+| TC-CIT-HIST-006 | Hiển thị report timeline | Chỉ hiển thị report.submitted/status.changed/reviewed và các trường công khai; không lộ note, actor ID, prediction/model/preprocessing ID hay storage metadata |
+| TC-CIT-HIST-007 | Audit sink không đọc được | API trả 503 và UI báo timeline tạm thời không khả dụng; không dựng lịch sử giả |
+| TC-CIT-HIST-008 | Citizen A đọc report/prediction/history của Citizen B | Trả 404 cho resource-scoped reads; không lộ nội dung hay xác nhận report tồn tại |
+| TC-CIT-HIST-009 | Tài khoản không có role CITIZEN gọi citizen read API | Trả 403 cho list/detail/prediction/history |
+| TC-CIT-HIST-010 | Owner tải ảnh minh chứng | Binary được trả từ private attachment API, checksum và private/no-store policy được giữ nguyên |
+| TC-CIT-HIST-011 | Người khác tải ảnh minh chứng | Trả 404; không đọc, thay đổi hoặc xóa metadata/file của owner |
+| TC-CIT-HIST-012 | Frontend list/detail | Loading, empty, error/retry, pagination, AI/final-label separation và private attachment download hoạt động đúng theo API contract |
+
 ## 14. Report, attachment, review and dashboard API
 
 | ID | Kịch bản | Kết quả mong đợi |

@@ -96,6 +96,26 @@ APP_ENV=development chỉ cho phép cookie session không Secure trên localhost
 
 Không nhận owner_id từ client để quyết định chủ sở hữu. Backend lấy owner từ principal đã xác thực.
 
+### Citizen report history and detail contract
+
+Các endpoint đọc phản ánh yêu cầu session ACTIVE với role `CITIZEN`. Backend lấy owner từ principal đã xác thực và áp dụng điều kiện `reports.user_id = principal.id` cho mọi truy vấn tài nguyên. Người không có role CITIZEN nhận 403; report không tồn tại hoặc không thuộc owner hiện tại trả 404 để tránh IDOR/resource enumeration.
+
+| Method | Endpoint | Access | Response |
+|---|---|---|---|
+| GET | `/api/v1/citizen/reports?page=1&page_size=20` | CITIZEN | `data[]` gồm report summary và `final_category` đã được cán bộ xác nhận (hoặc null); `meta.page/page_size/total` |
+| GET | `/api/v1/citizen/reports/{report_id}` | CITIZEN + owner | `data` gồm nội dung nguyên bản, địa chỉ, WGS84 coordinates, workflow status, final category và timestamps; `attachments[]` chỉ gồm metadata READY |
+| GET | `/api/v1/citizen/reports/{report_id}/prediction` | CITIZEN + owner | `data` là prediction mới nhất, bao gồm inference status, nhãn AI (nếu thành công), confidence value/type và model/preprocessing version |
+| GET | `/api/v1/citizen/reports/{report_id}/history` | CITIZEN + owner | `data[]` là timeline công khai đã lọc từ audit sink |
+
+Danh sách dùng `page >= 1`, `1 <= page_size <= 100`, mặc định 20; sort ổn định theo `created_at DESC, id DESC`. `final_category` biểu diễn nhãn cuối cùng đã được review, không được thay bằng nhãn AI. Khi chưa có review, field này là null.
+
+Prediction và review là hai khái niệm khác nhau. UI phải hiển thị riêng nhãn AI đề xuất và nhãn cuối cùng đã được cán bộ xác nhận. `INFERENCE_FAILED`, `INSUFFICIENT_INFORMATION`, `INVALID_INPUT` và `PENDING` là trạng thái, không phải category. Chỉ hiển thị confidence cùng đúng semantics của `confidence_type`; `RAW_DECISION_SCORE` và `MODEL_PROBABILITY_UNCALIBRATED` không được gọi là xác suất đã hiệu chỉnh.
+
+Citizen timeline chỉ công bố ba action: `report.submitted`, `report.status.changed`, `report.reviewed`, với các field `action`, `timestamp`, `status`, `inference_status`, `review_action`, `category_code`. Không trả reviewer note, actor ID, prediction/model/preprocessing internal ID, error code hoặc storage metadata. API đọc tối đa 100 event gần nhất; nếu audit sink không thể đọc, trả 503 thay vì tạo timeline giả.
+
+Attachment metadata trong detail không chứa storage key, filesystem path hay public URL. Ảnh được tải riêng qua binary endpoint `GET /api/v1/citizen/reports/{report_id}/attachments/{attachment_id}`, với role CITIZEN, ownership, checksum verification, private/no-store headers và audit như mục 6.
+
+
 ### Report location and coordinate contract
 
 - `POST /api/v1/citizen/reports` tiếp tục nhận các field số `latitude` và `longitude`; client không gửi GeoJSON, `lat/lng` đảo thứ tự hoặc provider-specific coordinate object.

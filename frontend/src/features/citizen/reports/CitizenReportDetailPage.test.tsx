@@ -1,0 +1,168 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { citizenReportApi } from "./reportApi";
+import { CitizenReportDetailPage } from "./CitizenReportDetailPage";
+
+vi.mock("./reportApi", () => ({
+  citizenReportApi: {
+    getReport: vi.fn(),
+    getPrediction: vi.fn(),
+    getHistory: vi.fn(),
+    downloadAttachment: vi.fn()
+  }
+}));
+
+vi.mock("./location/CitizenLocationPicker", () => ({
+  CitizenLocationPicker: ({ value }: { value: { latitude: number; longitude: number } }) => (
+    <div data-testid="saved-location">
+      {value.latitude},{value.longitude}
+    </div>
+  )
+}));
+
+const mockedApi = vi.mocked(citizenReportApi);
+
+const reportDetail = {
+  data: {
+    id: "report-1",
+    raw_content: "Đèn tín hiệu giao thông bị hỏng.\nVị trí gần trường học.",
+    address: "Đường A",
+    latitude: 15.123456,
+    longitude: 108.234567,
+    status: "UNDER_REVIEW",
+    final_category: {
+      id: "final-category",
+      category_code: "TRAFFIC_LIGHTS",
+      category_name: "Đèn tín hiệu giao thông",
+      sort_order: 1
+    },
+    submitted_at: "2026-11-29T02:00:00Z",
+    created_at: "2026-11-29T02:00:00Z",
+    updated_at: "2026-11-29T03:00:00Z"
+  },
+  attachments: [{
+    id: "attachment-1",
+    filename: "evidence.png",
+    mime_type: "image/png",
+    size_bytes: 2048,
+    created_at: "2026-11-29T02:05:00Z"
+  }]
+};
+
+const prediction = {
+  id: "prediction-1",
+  predicted_category_id: "ai-category",
+  predicted_category: {
+    id: "ai-category",
+    category_code: "ROAD_DAMAGE",
+    category_name: "Hư hỏng mặt đường",
+    sort_order: 2
+  },
+  model_version_id: "internal-model-id",
+  model_version: "model-v1",
+  preprocessing_run_id: "internal-preprocessing-id",
+  preprocessing_version: "pre-v1",
+  confidence_value: 0.73,
+  confidence_type: "MODEL_PROBABILITY_UNCALIBRATED",
+  inference_status: "SUCCEEDED",
+  needs_review: true,
+  error_code: null,
+  processing_time_ms: 24,
+  created_at: "2026-11-29T02:01:00Z"
+};
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/citizen/reports/report-1"]}>
+      <Routes>
+        <Route path="/citizen/reports/:reportId" element={<CitizenReportDetailPage />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("CitizenReportDetailPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.defineProperty(URL, "createObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn(() => "blob:citizen-attachment")
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      writable: true,
+      value: vi.fn()
+    });
+    mockedApi.getReport.mockResolvedValue(reportDetail as never);
+    mockedApi.getPrediction.mockResolvedValue({ data: prediction } as never);
+    mockedApi.getHistory.mockResolvedValue({
+      data: [
+        {
+          action: "report.submitted",
+          timestamp: "2026-11-29T02:00:00Z",
+          status: "SUBMITTED",
+          inference_status: "SUCCEEDED",
+          review_action: null,
+          category_code: null
+        },
+        {
+          action: "report.reviewed",
+          timestamp: "2026-11-29T03:00:00Z",
+          status: null,
+          inference_status: null,
+          review_action: "CORRECTED",
+          category_code: "TRAFFIC_LIGHTS"
+        }
+      ]
+    } as never);
+  });
+
+  it("keeps AI suggestion separate from the final reviewed category and renders safe detail fields", async () => {
+    renderPage();
+
+    expect(await screen.findByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeTruthy();
+    expect(screen.getAllByText(/TRAFFIC_LIGHTS/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Hư hỏng mặt đường")).toBeTruthy();
+    expect(screen.getByText(/Xác suất mô hình chưa hiệu chỉnh/)).toBeTruthy();
+    expect(screen.getByTestId("saved-location").textContent).toBe("15.123456,108.234567");
+    expect(screen.getByText("Cán bộ đã xem xét phân loại")).toBeTruthy();
+    expect(screen.queryByText("internal-model-id")).toBeNull();
+    expect(screen.queryByText("internal-preprocessing-id")).toBeNull();
+  });
+
+  it("downloads the private attachment through the owner-scoped API action", async () => {
+    mockedApi.downloadAttachment.mockResolvedValue(new Blob(["image"]));
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    renderPage();
+    await screen.findByText("evidence.png");
+    fireEvent.click(screen.getByRole("button", { name: "Tải ảnh" }));
+
+    await waitFor(() => {
+      expect(mockedApi.downloadAttachment).toHaveBeenCalledWith("report-1", "attachment-1");
+    });
+  });
+
+  it("preserves the report detail when prediction or timeline reads are temporarily unavailable", async () => {
+    mockedApi.getPrediction.mockRejectedValue(new Error("prediction offline"));
+    mockedApi.getHistory.mockRejectedValue(new Error("audit offline"));
+
+    renderPage();
+
+    expect(await screen.findByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeTruthy();
+    expect(screen.getByText(/Chưa tải được kết quả AI/)).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Lịch sử cập nhật hiện chưa khả dụng");
+  });
+
+  it("does not show fabricated details when the owner-scoped detail API fails", async () => {
+    mockedApi.getReport.mockRejectedValue(new Error("not found"));
+
+    renderPage();
+
+    expect(await screen.findByText("Không thể mở phản ánh")).toBeTruthy();
+    expect(screen.queryByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Quay lại lịch sử phản ánh" }).getAttribute("href")).toBe("/citizen/reports");
+  });
+});

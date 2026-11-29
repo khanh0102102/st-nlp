@@ -35,6 +35,32 @@ export interface CitizenReportPrediction {
   created_at: string;
 }
 
+export interface CitizenReportListResponse {
+  data: CitizenReport[];
+  meta: {
+    page: number;
+    page_size: number;
+    total: number;
+  };
+}
+
+export interface CitizenReportHistoryEntry {
+  action: string;
+  timestamp: string | null;
+  status: string | null;
+  inference_status: string | null;
+  review_action: string | null;
+  category_code: string | null;
+}
+
+export interface CitizenReportHistoryResponse {
+  data: CitizenReportHistoryEntry[];
+}
+
+export interface CitizenReportPredictionResponse {
+  data: CitizenReportPrediction;
+}
+
 export interface CreateCitizenReportRequest {
   raw_content: string;
   address: string | null;

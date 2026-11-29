@@ -26,7 +26,11 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
   const location = useLocation();
   const isCitizenProfile = portal === "citizen" && location.pathname === ROUTE_PATHS.citizenProfile;
   const isCitizenReportCreate = portal === "citizen" && location.pathname === ROUTE_PATHS.citizenReportNew;
-  const isCitizenHome = portal === "citizen" && !isCitizenProfile && !isCitizenReportCreate;
+  const isCitizenReportHistory = portal === "citizen" && (
+    location.pathname === ROUTE_PATHS.citizenReports ||
+    (location.pathname.startsWith(ROUTE_PATHS.citizenReports + "/") && !isCitizenReportCreate)
+  );
+  const isCitizenHome = portal === "citizen" && !isCitizenProfile && !isCitizenReportCreate && !isCitizenReportHistory;
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
   async function handleLogout(): Promise<void> {
@@ -56,6 +60,13 @@ export function PortalLayout({ portal, children }: PortalLayoutProps) {
           </Link>
           {portal === "citizen" ? (
             <>
+              <Link
+                className="portal-nav-link"
+                to={ROUTE_PATHS.citizenReports}
+                aria-current={isCitizenReportHistory ? "page" : undefined}
+              >
+                Lịch sử phản ánh
+              </Link>
               <Link
                 className="portal-nav-link"
                 to={ROUTE_PATHS.citizenReportNew}

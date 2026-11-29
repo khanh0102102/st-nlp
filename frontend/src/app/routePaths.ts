@@ -5,6 +5,8 @@ export const ROUTE_PATHS = {
   notFound: "/not-found",
   citizen: "/citizen",
   citizenProfile: "/citizen/profile",
+  citizenReports: "/citizen/reports",
   citizenReportNew: "/citizen/reports/new",
+  citizenReportDetail: (reportId: string) => `/citizen/reports/${encodeURIComponent(reportId)}`,
   admin: "/admin"
 } as const;
