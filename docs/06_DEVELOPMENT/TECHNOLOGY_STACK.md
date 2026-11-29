@@ -20,7 +20,7 @@ Mọi runtime, dependency, Database, migration, seed, lint, test, training và s
     cd st-nlp
     docker compose up --build -d
 
-Credential thật của Google OAuth hoặc nhà cung cấp ngoài phải cấu hình qua secret/environment; không commit vào Git. Compose validation, image builds, service startup và frontend/API health checks đã được xác minh trong [CI run #46231579149](https://github.com/khanh0102102/st-nlp/actions/runs/46231579149) trên nhánh feature; điều này chưa phải nghiệm thu production hoặc clean machine bên ngoài CI.
+Credential thật của Google OAuth hoặc nhà cung cấp ngoài phải cấu hình qua secret/environment; không commit vào Git. Compose validation, image builds, service startup và frontend/API health checks đã được xác minh trong [CI run #46232603585](https://github.com/khanh0102102/st-nlp/actions/runs/46232603585) trên nhánh feature; điều này chưa phải nghiệm thu production hoặc clean machine bên ngoài CI.
 
 ## 2. Stack local đã chốt cho implementation
 
@@ -114,4 +114,4 @@ Version metadata was checked on 2026-11-27 using official project release pages 
 - underthesea: https://pypi.org/project/underthesea/
 - scikit-learn: https://pypi.org/project/scikit-learn/
 
-Version selection is not equivalent to compatibility testing. Docker build, Frontend checks, Backend/Neural tests and health checks passed in CI run #46231579149. The missing committed npm lockfile and Python transitive lock remain reproducibility gaps.
+Version selection is not equivalent to compatibility testing. Docker build, Frontend checks, Backend/Neural tests and health checks passed in CI run #46232603585 (including 25 Frontend tests, 132 Backend passed/1 skipped and 8 neural tests). The missing committed npm lockfile and Python transitive lock remain reproducibility gaps.

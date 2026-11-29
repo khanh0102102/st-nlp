@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 |
-| Trạng thái | Test inventory with Frontend Foundation execution evidence from Docker CI run #46231579149 |
+| Phiên bản | 1.3 |
+| Trạng thái | Test inventory with Frontend Foundation execution evidence from Docker CI run #46232603585 |
 | Quy ước | Expected results are test specifications; actual execution evidence is recorded in section 15 |
 
 ## 1. Authentication và Authorization
@@ -213,8 +213,9 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-FE-006 | Protected route theo role | Loading được biểu diễn; anonymous chuyển login; role sai chuyển forbidden; đúng role được vào |
 | TC-FE-007 | Shared UI state components | Loading/empty/success/error có semantic role và hỗ trợ keyboard/focus cơ bản |
 | TC-FE-008 | Citizen/Admin portal shared shell navigation | Navigation có accessible name, link đúng portal root và `aria-current=page`; không có menu nghiệp vụ ngoài phạm vi |
+| TC-FE-009 | CSRF proof hết hạn trong khi cookie session còn hiệu lực | Chỉ khi Backend trả detail `CSRF validation failed.`, lấy token mới qua `/auth/csrf` và retry request unsafe đúng một lần; lỗi 403 khác không retry |
 
-Các test Frontend Foundation trên đã được thực thi trong Docker CI run [#46231579149](https://github.com/khanh0102102/st-nlp/actions/runs/46231579149): 5 test files, 22 tests passed. Đây là verification của nền tảng dùng chung, không phải E2E nghiệm thu Citizen Portal.
+Các test Frontend Foundation trên đã được thực thi trong Docker CI run [#46232603585](https://github.com/khanh0102102/st-nlp/actions/runs/46232603585): 5 test files, 25 tests passed. Đây là verification của nền tảng dùng chung, không phải E2E nghiệm thu Citizen Portal.
 
 ## 15. Milestone 1 — Docker CI execution evidence
 

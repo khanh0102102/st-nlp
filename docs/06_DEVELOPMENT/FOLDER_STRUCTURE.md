@@ -83,7 +83,7 @@ Quy ước mở rộng theo feature (chưa triển khai trong foundation):
         models/
 
 - `app/` chứa router, route constants và composition cấp ứng dụng.
-- `features/auth/` chứa tích hợp session Backend, CSRF, context và route guards.
+- `features/auth/` chứa tích hợp session Backend, CSRF, context và route guards. CSRF token được giữ trong memory, tự làm mới theo response CSRF expiry của Backend và chỉ retry request an toàn một lần.
 - `shared/api/` là API client tập trung, typed errors và API path constants.
 - `shared/components/` và `shared/layouts/` chứa UI primitives/layout dùng chung.
 - Test đặt gần module trong các file `*.test.ts(x)`; Vitest chạy trong Docker.

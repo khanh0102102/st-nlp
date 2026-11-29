@@ -2,7 +2,8 @@
 
 Frontend stack: React 19, TypeScript strict mode, Vite and React Router. Authentication
 is delegated to the existing FastAPI cookie-session endpoints. The SPA does not create
-or persist its own access token.
+or persist its own access token. A CSRF expiry response is handled by refreshing the
+Backend token through the existing session and retrying that unsafe request once.
 
 ## Docker-only development
 
