@@ -21,7 +21,7 @@ function validateProfileInput(displayName: string, avatarUrl: string): string | 
   if (displayName.length > 150) {
     return "Tên hiển thị không được vượt quá 150 ký tự.";
   }
-  if (/[\u0000-\u001f\u007f]/.test(displayName)) {
+  if (hasUnsupportedControlCharacters(displayName)) {
     return "Tên hiển thị chứa ký tự không được hỗ trợ.";
   }
   if (avatarUrl.length > 2048) {
