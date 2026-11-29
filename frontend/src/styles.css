@@ -848,3 +848,138 @@ a:focus-visible {
 .report-attachment-status-unknown {
   color: #9a4b32 !important;
 }
+
+
+/* Citizen location picker — Leaflet map and verified WGS84 position */
+.citizen-location-picker {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+.citizen-location-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.citizen-location-toolbar .report-help {
+  flex: 1 1 220px;
+}
+.citizen-location-map {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: 340px;
+  overflow: hidden;
+  border: 1px solid #cbd8e3;
+  border-radius: 12px;
+  background: #edf2f5;
+}
+.citizen-location-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  color: #294861;
+  font-family: inherit;
+}
+.citizen-location-map .leaflet-control-attribution {
+  font-size: 10px;
+}
+.citizen-location-map .leaflet-control-attribution a {
+  color: #315e7d;
+}
+.citizen-location-map .leaflet-control-zoom a {
+  color: #294861;
+}
+.citizen-location-div-icon {
+  border: 0;
+  background: transparent;
+}
+.citizen-location-marker__pin {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50% 50% 50% 0;
+  background: #a63830;
+  box-shadow: 0 2px 7px rgba(18, 48, 67, 0.35);
+  transform: rotate(-45deg);
+}
+.citizen-location-marker__pin::after {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+.citizen-location-map-error,
+.citizen-location-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.citizen-location-map-error {
+  border: 1px solid #dfc6a2;
+  background: #fffaf1;
+  color: #765a29;
+}
+.citizen-location-status {
+  border: 1px solid #cbdde8;
+  background: #f4f9fc;
+  color: #31556f;
+}
+.citizen-location-description {
+  overflow-wrap: anywhere;
+}
+.report-location-result {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid #dce5ed;
+  border-radius: 11px;
+  background: #fbfcfd;
+}
+.report-location-result h2 {
+  margin: 0;
+  color: #24445d;
+  font-size: 15px;
+}
+.report-location-verification {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.65;
+  font-weight: 700;
+}
+.report-location-verification-verified {
+  color: #286347;
+}
+.report-location-verification-mismatch {
+  color: #a1372c;
+}
+.report-location-verification-unavailable {
+  color: #805d20;
+}
+.report-location-verification-not_provided {
+  color: #64798b;
+}
+@media (max-width: 600px) {
+  .citizen-location-map {
+    height: 290px;
+  }
+  .citizen-location-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .report-location-result {
+    padding: 14px;
+  }
+}
