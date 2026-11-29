@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CitizenLocationPicker } from "./CitizenLocationPicker";
@@ -94,7 +95,7 @@ function setGeolocation(value: Geolocation | undefined): void {
   });
 }
 
-function renderPicker(props?: Partial<React.ComponentProps<typeof CitizenLocationPicker>>) {
+function renderPicker(props?: Partial<ComponentProps<typeof CitizenLocationPicker>>) {
   const onChange = props?.onChange ?? vi.fn();
   const rendered = render(
     <CitizenLocationPicker
