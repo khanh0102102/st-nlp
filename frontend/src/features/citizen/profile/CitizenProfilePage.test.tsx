@@ -60,7 +60,7 @@ function renderPage() {
 
 describe("CitizenProfilePage", () => {
   it("rejects control characters in the display name", () => {
-    expect(validateProfileInput("Citizen\\u0001Name", "")).toBe(
+    expect(validateProfileInput("Citizen" + String.fromCharCode(1) + "Name", "")).toBe(
       "Tên hiển thị chứa ký tự không được hỗ trợ."
     );
   });
