@@ -197,6 +197,8 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-CIT-HIST-020 | Citizen gọi PATCH report detail để sửa raw_content | Method không được hỗ trợ; GET detail và DB vẫn giữ nguyên nội dung gốc |
 | TC-CIT-HIST-021 | Citizen gọi Admin report API | Trả 403; không lộ dữ liệu quản trị |
 | TC-CIT-HIST-022 | Citizen dùng cookie session đã bị thu hồi/đổi session_version để tải attachment | Attachment API trả 401; không phục vụ file private |
+| TC-CIT-HIST-023 | Report có nhiều ảnh READY | Mỗi attachment có preview riêng; tải qua endpoint private đúng report_id/attachment_id |
+| TC-CIT-HIST-024 | Prediction đã persist với INFERENCE_FAILED | UI hiển thị trạng thái failed, không tự tạo category hoặc confidence |
 
 
 

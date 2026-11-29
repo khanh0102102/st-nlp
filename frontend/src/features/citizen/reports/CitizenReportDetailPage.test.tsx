@@ -212,6 +212,61 @@ describe("CitizenReportDetailPage", () => {
     expect(screen.queryByTestId("saved-location")).toBeNull();
   });
 
+  it("renders multiple private attachment previews independently", async () => {
+    mockedApi.getReport.mockResolvedValue({
+      data: reportDetail.data,
+      attachments: [
+        ...reportDetail.attachments,
+        {
+          id: "attachment-2",
+          filename: "evidence-second.webp",
+          mime_type: "image/webp",
+          size_bytes: 4096,
+          created_at: "2026-11-29T02:06:00Z"
+        }
+      ]
+    } as never);
+    mockedApi.downloadAttachment
+      .mockResolvedValueOnce(new Blob(["first image"], { type: "image/png" }))
+      .mockResolvedValueOnce(new Blob(["second image"], { type: "image/webp" }));
+
+    renderPage();
+
+    expect(await screen.findByRole("img", { name: "evidence.png" })).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "evidence-second.webp" })).toBeTruthy();
+    expect(mockedApi.downloadAttachment).toHaveBeenCalledTimes(2);
+    expect(mockedApi.downloadAttachment).toHaveBeenNthCalledWith(
+      1, "report-1", "attachment-1", expect.any(AbortSignal)
+    );
+    expect(mockedApi.downloadAttachment).toHaveBeenNthCalledWith(
+      2, "report-1", "attachment-2", expect.any(AbortSignal)
+    );
+  });
+
+  it("shows a persisted INFERENCE_FAILED prediction without inventing a category or confidence", async () => {
+    mockedApi.getPrediction.mockResolvedValue({
+      data: {
+        ...prediction,
+        predicted_category: null,
+        predicted_category_id: null,
+        confidence_value: null,
+        confidence_type: null,
+        inference_status: "INFERENCE_FAILED",
+        needs_review: true,
+        model_version: null
+      }
+    } as never);
+
+    renderPage();
+
+    const failedStatus = await screen.findByText("AI chưa thể hoàn tất phân loại");
+    expect(failedStatus).toBeTruthy();
+    const predictionSection = screen.getByRole("heading", { name: "Kết quả phân loại AI" }).closest("section");
+    expect(predictionSection).not.toBeNull();
+    expect(within(predictionSection as HTMLElement).queryByText("Danh mục AI đề xuất:")).toBeNull();
+    expect(within(predictionSection as HTMLElement).queryByText("Điểm phân loại")).toBeNull();
+  });
+
   it("does not claim a prediction exists when backend returns 404", async () => {
     mockedApi.getPrediction.mockRejectedValue(new ApiError("Prediction not found.", { status: 404 }));
     renderPage();
