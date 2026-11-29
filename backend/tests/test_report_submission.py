@@ -500,13 +500,19 @@ def test_ml_success_is_persisted_and_post_get_history_are_consistent(
     assert report_event["details"]["inference_status"] == "SUCCEEDED"
     assert report_event["details"]["prediction_id"] == str(prediction.id)
     assert history.status_code == 200
-    assert history.json()["data"][0]["inference_status"] == "SUCCEEDED"
-    assert history.json()["data"][0]["prediction_id"] == str(prediction.id)
-    assert history.json()["data"][0]["model_version_id"] == str(model.id)
-    assert (
-        history.json()["data"][0]["preprocessing_run_id"]
-        == str(preprocessing.id)
-    )
+    public_event = history.json()["data"][0]
+    assert public_event["action"] == "report.submitted"
+    assert public_event["status"] == "SUBMITTED"
+    assert public_event["inference_status"] == "SUCCEEDED"
+    assert public_event["review_action"] is None
+    assert public_event["category_code"] is None
+    assert set(public_event) == {
+        "action", "timestamp", "status", "inference_status",
+        "review_action", "category_code",
+    }
+    assert "prediction_id" not in public_event
+    assert "model_version_id" not in public_event
+    assert "preprocessing_run_id" not in public_event
 
     assert len(
         db_session.scalars(

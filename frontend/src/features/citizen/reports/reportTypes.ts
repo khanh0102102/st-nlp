@@ -13,6 +13,7 @@ export interface CitizenReport {
   longitude: number | null;
   status: string;
   final_category: CitizenReportCategory | null;
+  latest_prediction_status?: string | null;
   submitted_at: string;
   created_at: string;
   updated_at: string;
@@ -33,6 +34,32 @@ export interface CitizenReportPrediction {
   error_code: string | null;
   processing_time_ms: number | null;
   created_at: string;
+}
+
+export interface CitizenReportListResponse {
+  data: CitizenReport[];
+  meta: {
+    page: number;
+    page_size: number;
+    total: number;
+  };
+}
+
+export interface CitizenReportHistoryEntry {
+  action: string;
+  timestamp: string | null;
+  status: string | null;
+  inference_status: string | null;
+  review_action: string | null;
+  category_code: string | null;
+}
+
+export interface CitizenReportHistoryResponse {
+  data: CitizenReportHistoryEntry[];
+}
+
+export interface CitizenReportPredictionResponse {
+  data: CitizenReportPrediction;
 }
 
 export interface CreateCitizenReportRequest {

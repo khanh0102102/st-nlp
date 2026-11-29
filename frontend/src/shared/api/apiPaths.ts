@@ -11,6 +11,12 @@ export const API_PATHS = {
     reports: "/api/v1/citizen/reports",
     reportDetail: (reportId: string) =>
       `/api/v1/citizen/reports/${encodeURIComponent(reportId)}`,
+    reportPrediction: (reportId: string) =>
+      `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/prediction`,
+    reportHistory: (reportId: string) =>
+      `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/history`,
+    reportAttachment: (reportId: string, attachmentId: string) =>
+      `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(attachmentId)}`,
     reportAttachments: (reportId: string) =>
       `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments`
   }

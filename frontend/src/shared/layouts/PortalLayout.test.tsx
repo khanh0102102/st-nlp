@@ -65,6 +65,21 @@ describe("PortalLayout", () => {
     expect(screen.getByRole("link", { name: "Tổng quan" }).getAttribute("aria-current")).toBeNull();
   });
 
+  it("shows report history navigation as current on a citizen report detail route", () => {
+    render(
+      <MemoryRouter initialEntries={["/citizen/reports/report-1"]}>
+        <PortalLayout portal="citizen">
+          <p>Citizen report detail</p>
+        </PortalLayout>
+      </MemoryRouter>
+    );
+
+    const historyLink = screen.getByRole("link", { name: "Lịch sử phản ánh" });
+    expect(historyLink.getAttribute("href")).toBe("/citizen/reports");
+    expect(historyLink.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Tổng quan" }).getAttribute("aria-current")).toBeNull();
+  });
+
   it("reuses the shared navigation in the Admin shell without adding Admin modules", () => {
     render(
       <MemoryRouter>

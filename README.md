@@ -46,7 +46,7 @@ Huấn luyện yêu cầu dataset đã đóng băng, đủ TRAIN/VALIDATION/TEST
 - Backend có nền tảng auth, reports, review, dashboard, dataset và model-registry APIs; các luồng nghiệp vụ vẫn đang được hoàn thiện.
 - NLP/ML core đã có Vietnamese preprocessing, metrics, TF-IDF + Naive Bayes/Linear SVM, CNN 1D và BiLSTM components.
 - Chưa có inference service được xác thực để nạp active model và xử lý prediction end-to-end. Khi chưa có model, hệ thống không tự tạo nhãn AI giả.
-- Frontend hiện là trang foundation/status; Citizen Portal, Admin Portal, bản đồ và dashboard vận hành hoàn chỉnh chưa được triển khai.
+- Citizen Portal đã có nền tảng, đăng nhập/hồ sơ, gửi phản ánh, chọn vị trí, lịch sử và chi tiết phản ánh; luồng OAuth thật và nghiệm thu end-to-end trên môi trường triển khai vẫn còn mở. Admin Portal, dashboard và bản đồ quản trị chưa được triển khai hoàn chỉnh.
 
 ## Cấu trúc repository
 

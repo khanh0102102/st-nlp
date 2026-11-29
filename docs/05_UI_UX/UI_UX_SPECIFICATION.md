@@ -82,19 +82,24 @@ Hành vi:
 - Giới hạn ký tự/file hiển thị trước khi submit.
 
 ### 3.4. Lịch sử phản ánh
-- Danh sách có mã, thời gian, tóm tắt, trạng thái và category nếu được phép.
-- Có phân trang.
-- Có empty state khi chưa gửi phản ánh.
-- Người dùng chỉ thấy dữ liệu của mình.
+- Danh sách có mã, thời gian gửi, tóm tắt nội dung, địa chỉ/tọa độ, trạng thái workflow, trạng thái prediction mới nhất và nhãn cuối cùng nếu đã được cán bộ xác nhận.
+- Có phân trang server-side; cho phép chọn page size trong giới hạn API, refresh bằng cách gọi lại đúng trang đang xem.
+- Citizen list API hiện chưa hỗ trợ search/status filter; không hiển thị control giả hoặc tự lọc một trang dữ liệu.
+- Có empty state khi chưa gửi phản ánh, loading skeleton/state và error/retry khi tải dữ liệu thất bại.
+- Mở từng item để xem chi tiết; điều hướng lịch sử vẫn được đánh dấu active ở route chi tiết.
+- Người dùng chỉ thấy dữ liệu của mình; không hiển thị dữ liệu do frontend tự dựng.
 
 ### 3.5. Chi tiết phản ánh
-- Nội dung đã gửi.
-- Ảnh minh chứng.
-- Vị trí.
-- Kết quả AI: nhãn đề xuất và confidence được giải thích rõ.
-- Nhãn đã kiểm duyệt nếu được hiển thị.
-- Trạng thái và timeline.
-- Không hiển thị ghi chú nội bộ/audit nhạy cảm của cán bộ.
+- Nội dung đã gửi được hiển thị nguyên văn, không render HTML từ người dùng và không có control chỉnh sửa raw_content.
+- Ảnh minh chứng hiển thị metadata READY, thumbnail preview, thao tác xem ảnh lớn/lightbox và tải file; mọi binary đều lấy qua authenticated private attachment API. URL blob chỉ dùng trong memory; không tạo public URL/storage path.
+- Khi tải/giải mã ảnh lỗi, hiển thị lỗi phù hợp và retry tải preview; metadata/file gốc không bị thay đổi.
+- Vị trí dùng tọa độ đã lưu từ Backend và bản đồ read-only; nếu không có tọa độ phải nói rõ.
+- Kết quả AI: trạng thái inference, nhãn đề xuất nếu có, model version và thời điểm prediction khi backend cung cấp, confidence kèm giải thích theo đúng confidence type.
+- Khi prediction API trả 404, thể hiện chưa có prediction row đã lưu; không tạo kết quả thay thế.
+- Nhãn cuối cùng do cán bộ xác nhận phải là khu vực riêng, không ghi đè hoặc đánh đồng với nhãn AI.
+- Trạng thái workflow và timeline chỉ hiển thị event công khai từ audit sink; có retry khi history/detail read lỗi.
+- Khi prediction hoặc timeline tạm lỗi, vẫn giữ nội dung report đã tải thành công và chỉ báo lỗi tại khu vực tương ứng.
+- Không hiển thị reviewer note, actor ID, mã nội bộ prediction/model/preprocessing, error code hoặc audit metadata nhạy cảm.
 
 ## 4. Admin Portal — màn hình
 

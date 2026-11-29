@@ -7,7 +7,8 @@ vi.mock("../../../shared/api/apiClient", () => ({
   apiClient: {
     post: vi.fn(),
     postForm: vi.fn(),
-    get: vi.fn()
+    get: vi.fn(),
+    requestBlob: vi.fn()
   }
 }));
 
@@ -41,6 +42,41 @@ describe("citizenReportApi", () => {
     expect(form).toBeInstanceOf(FormData);
     expect(form.get("file")).toBe(file);
     expect(options).toEqual({ csrfToken: "csrf" });
+  });
+
+  it("loads paginated citizen report history with the existing page contract", async () => {
+    const controller = new AbortController();
+    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 11 } });
+    await citizenReportApi.listReports(2, 10, controller.signal);
+    expect(mockedClient.get).toHaveBeenCalledWith(
+      "/api/v1/citizen/reports?page=2&page_size=10",
+      { signal: controller.signal }
+    );
+  });
+
+  it("loads the latest AI prediction and public report timeline", async () => {
+    mockedClient.get.mockResolvedValue({ data: {} });
+    await citizenReportApi.getPrediction("report / 1");
+    expect(mockedClient.get).toHaveBeenLastCalledWith(
+      "/api/v1/citizen/reports/report%20%2F%201/prediction",
+      { signal: undefined }
+    );
+
+    await citizenReportApi.getHistory("report / 1");
+    expect(mockedClient.get).toHaveBeenLastCalledWith(
+      "/api/v1/citizen/reports/report%20%2F%201/history",
+      { signal: undefined }
+    );
+  });
+
+  it("downloads attachment bytes only through the owner-scoped API path", async () => {
+    const blob = new Blob(["private image"]);
+    mockedClient.requestBlob.mockResolvedValue(blob);
+    await expect(citizenReportApi.downloadAttachment("report / 1", "attachment 2")).resolves.toBe(blob);
+    expect(mockedClient.requestBlob).toHaveBeenCalledWith(
+      "/api/v1/citizen/reports/report%20%2F%201/attachments/attachment%202",
+      { signal: undefined }
+    );
   });
 
   it("reads report metadata for upload reconciliation", async () => {

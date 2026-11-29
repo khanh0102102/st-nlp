@@ -37,7 +37,7 @@ Test bị skip trong backend image là module phụ thuộc PyTorch; neural test
 | Database | DONE cho Milestone 1 scope | Đúng 12 business tables; migration 0001+0002; seed 11 categories; PostgreSQL guards cho raw_content/review và single ACTIVE model; upgrade/downgrade/re-upgrade CI PASS |
 | Category catalog | DONE | Đúng 11 category code và order; seed verified trong CI |
 | Backend core/auth | PARTIAL | Session/CSRF/role checks, staff login và Google OIDC flow có code; Google OAuth thật chưa xác minh |
-| Citizen APIs | PARTIAL | Profile/report/attachment foundations hiện có; full citizen workflow chưa nghiệm thu |
+| Citizen APIs | PARTIAL | Prompt 11 history/detail and owner-scoped attachment reads verified by Docker CI runs #299/#300; full auth-provider and end-to-end citizen→review→training lifecycle acceptance remains open |
 | Admin APIs | PARTIAL | Report review/history và model registry có authorization/integrity tests; dashboard/map/dataset portal và full workflow chưa nghiệm thu |
 | Dataset management | PARTIAL | Dataset/sample CRUD, validation và freeze protections có nền tảng; chưa có dataset thật được cung cấp và duyệt |
 | Model registry | DONE cho local lifecycle baseline | DB single-ACTIVE index, advisory-lock concurrency, approve/activate/rollback tests; chưa có model được đánh giá trên dữ liệu thật |
@@ -47,7 +47,7 @@ Test bị skip trong backend image là module phụ thuộc PyTorch; neural test
 | CNN 1D / BiLSTM | PARTIAL | Model components, CPU artifact load/predict, short-sequence tests; 8 tests pass; training lifecycle trên dataset/database chưa E2E verified |
 | Training orchestration | PARTIAL | NB/SVM end-to-end trên synthetic frozen DB dataset đã test, gồm run/metrics/model/artifact; CNN/LSTM và real/approved dataset training vẫn chưa E2E verified |
 | Inference integration | NOT_STARTED / BLOCKED | Chưa có authenticated inference service hoàn chỉnh và active model; không tạo prediction giả khi thiếu model |
-| Frontend | PARTIAL (Prompt 07 foundation verified) | React Router, typed API client, cookie-session/CSRF Auth Context, role guards, shared layouts/navigation/states, Vitest/Testing Library and Docker dev/test/tools profiles; CI #46232603585 SUCCESS (25 Frontend tests). Citizen/Admin business screens remain incomplete. npm lockfile generated/uploaded as CI artifact, not yet committed. |
+| Frontend | PARTIAL (Prompts 07–11 implementation) | Foundation, citizen auth/profile, report submission/location, history list/detail, page-size/refresh, latest AI status, private image preview/lightbox/download, separate AI/final category and public timeline are implemented. Prompt 11 final Docker CI runs #299/#300: 13 test files / 92 tests PASS. Admin Portal remains incomplete. |
 | Full integration / E2E | NOT_STARTED | Chưa chứng minh trọn luồng citizen report → review → frozen dataset → training → active inference |
 | Production readiness | NOT_READY | OAuth, secrets, persistent storage, monitoring, backups, security review, NFR và deployment còn mở |
 
@@ -146,6 +146,49 @@ Known reproducibility gap: `frontend/package-lock.json` is generated in Node 26 
 
 Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã được sửa ở các commit sau. Không dùng các commit trung gian đó làm release baseline.
 
+## PROMPT 11 — Citizen Report History & Detail (implementation record)
+
+- Branch: `feature/citizen-report-history-detail`, created from main commit `6ffa3f1ad963597741818f0071bf08aff3fa7419`.
+- Backend reuses the existing list/detail/latest-prediction/public-history endpoints. Citizen list/detail/prediction/history reads explicitly require role `CITIZEN`; report-scoped reads remain owner-filtered and return 404 for another citizen's report.
+- Citizen list pagination now returns the human-reviewed `final_category` via one page-scoped category query and stable created_at/id ordering.
+- Public timeline now returns only action, timestamp, public status/inference status, review action and category code for approved report events. It does not expose reviewer notes, actor IDs, prediction/model/preprocessing IDs, error codes or storage metadata. Audit read failures remain 503.
+- Frontend adds citizen report history pagination and report detail with raw content, read-only saved location, READY attachment metadata/private download, latest AI state/score semantics, separate human final category and public timeline.
+- New regression tests cover list pagination/final category, ownership/role access, timeline filtering, frontend API paths, history/detail states, separate AI/final labels and private attachment download.
+- No database schema, migration, new table, category code, ML inference behavior or prediction/review write path was changed.
+- Verification state: IMPLEMENTED + TESTED. Docker CI run [#46240696015](https://github.com/khanh0102102/st-nlp/actions/runs/46240696015), SUCCESS on code commit `9e2355131cb2b0954da343ca8d79f4c94c664d95`; frontend 13 test files / 84 tests passed, backend 148 passed / 1 skipped, neural 8 passed; migration upgrade/downgrade/re-upgrade, trainer CLI, Docker stack startup and frontend/API liveness/readiness all passed. PR #15 workflow run from pull_request event is separately tracked. No manual production/user acceptance has been recorded.
+
+## PROMPT 11 — Docker CI evidence
+
+- Pull request: [#15](https://github.com/khanh0102102/st-nlp/pull/15) — open, not merged.
+- Code commit verified: `9e2355131cb2b0954da343ca8d79f4c94c664d95`.
+- GitHub Actions [run #285](https://github.com/khanh0102102/st-nlp/actions/runs/46240696015), event `push`, conclusion SUCCESS.
+- Frontend Docker test image: 13 test files / 84 tests passed; type-check and lint passed.
+- Backend Docker/PostgreSQL suite: 148 passed, 1 skipped.
+- CPU neural test image: 8 passed.
+- Alembic fresh migration, downgrade and re-upgrade; seed checks; ML trainer CLI smoke; Compose application startup; frontend/API health, liveness and readiness checks: PASS.
+- This is automated CI acceptance for Prompt 11 code. It is not production deployment or live manual user acceptance. Main has not been changed.
+
+## PROMPT 11 — Extended acceptance coverage (current branch)
+
+- Report history now selects backend `page_size` (10/20/50), refreshes by re-requesting the current server page, and displays actual address/WGS84 summary plus the most recent persisted `latest_prediction_status`.
+- The Citizen list API remains limited to `page` and `page_size`; search/status filters are not exposed because the endpoint does not implement them.
+- Detail now shows model version and prediction timestamp when supplied, distinguishes a missing persisted prediction (404) from a temporary service error, and offers retry for detail/prediction/timeline.
+- Attachment preview, enlarged lightbox and download use the protected binary endpoint through the authenticated API client. Blob URLs exist only in page memory and are revoked on unmount. Load/decode failure is surfaced with retry where the fetch can be retried.
+- Additional integration tests cover attachment ID belonging to another report ID (even for the same owner), unknown attachment (404), no session (401), wrong role (403), Citizen denial on Admin API, no prediction row (404), and read-only `raw_content`.
+- This extension has not yet been run through Docker CI at this documentation snapshot. No database schema, migration or storage-policy change was made.
+
+## PROMPT 11 — Final extended acceptance evidence
+
+- Pull request: [#15](https://github.com/khanh0102102/st-nlp/pull/15), still open and not merged.
+- Final verified code/test commit: `eba8330659ea180ab76bc384823bd3031f6a0b01`.
+- GitHub Actions [run #300](https://github.com/khanh0102102/st-nlp/actions/runs/46243264482), event `pull_request`, SUCCESS; [run #299](https://github.com/khanh0102102/st-nlp/actions/runs/46243260672), event `push`, SUCCESS.
+- Frontend Docker image: TypeScript strict, ESLint and **13 test files / 92 tests passed**. Added UI regressions verify multiple private image previews and persisted `INFERENCE_FAILED` state without invented category/confidence.
+- Backend PostgreSQL/API suite: **157 passed, 1 skipped**. Covers list latest prediction status/page pagination, public timeline, role/owner isolation, private attachment report-ID/attachment-ID pairing, unknown attachment 404, unauthenticated 401, wrong-role 403, stale/revoked session 401, Admin API denial, no-persisted-prediction 404 and raw_content read-only behavior.
+- CPU neural test image: **8 passed**.
+- Alembic fresh upgrade, downgrade and re-upgrade; 11-category seed verification; ML trainer CLI smoke; Docker Compose application startup; frontend/API health, liveness and readiness: PASS.
+- Prompt 11 did not create a schema migration/table or alter the 12-business-table/11-category baseline, raw_content immutability, prediction append-only or prediction-review append-only contracts.
+- CI verifies Docker automated checks on the final code/test commit. Manual testing with real citizen accounts and live production deployment has not been performed. Search/status filtering remains unavailable because the Citizen list API only implements `page` and `page_size`; no fake frontend filters are presented.
+- Verification state: IMPLEMENTED + TESTED by Docker CI; pending owner review/merge and manual product acceptance. Main branch remains unchanged.
 ## Next implementation work
 
 1. Mở rộng DB integration tests cho CNN/LSTM training lifecycle và kiểm tra rollback/cleanup khi training thất bại; NB/SVM synthetic-data path đã có test end-to-end.

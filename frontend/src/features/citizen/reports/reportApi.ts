@@ -4,7 +4,10 @@ import type {
   CreateCitizenReportRequest,
   CreateCitizenReportResponse,
   CitizenReportDetailResponse,
-  UploadReportAttachmentResponse
+  UploadReportAttachmentResponse,
+  CitizenReportListResponse,
+  CitizenReportHistoryResponse,
+  CitizenReportPredictionResponse
 } from "./reportTypes";
 
 export const citizenReportApi = {
@@ -33,12 +36,55 @@ export const citizenReportApi = {
     );
   },
 
+  listReports(
+    page = 1,
+    pageSize = 20,
+    signal?: AbortSignal
+  ): Promise<CitizenReportListResponse> {
+    const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    return apiClient.get<CitizenReportListResponse>(
+      API_PATHS.citizen.reports + "?" + query.toString(),
+      { signal }
+    );
+  },
+
   getReport(
     reportId: string,
     signal?: AbortSignal
   ): Promise<CitizenReportDetailResponse> {
     return apiClient.get<CitizenReportDetailResponse>(
       API_PATHS.citizen.reportDetail(reportId),
+      { signal }
+    );
+  },
+
+  getPrediction(
+    reportId: string,
+    signal?: AbortSignal
+  ): Promise<CitizenReportPredictionResponse> {
+    return apiClient.get<CitizenReportPredictionResponse>(
+      API_PATHS.citizen.reportPrediction(reportId),
+      { signal }
+    );
+  },
+
+  getHistory(
+    reportId: string,
+    signal?: AbortSignal
+  ): Promise<CitizenReportHistoryResponse> {
+    return apiClient.get<CitizenReportHistoryResponse>(
+      API_PATHS.citizen.reportHistory(reportId),
+      { signal }
+    );
+  },
+
+  downloadAttachment(
+    reportId: string,
+    attachmentId: string,
+    signal?: AbortSignal
+  ): Promise<Blob> {
+    return apiClient.requestBlob(
+      API_PATHS.citizen.reportAttachment(reportId, attachmentId),
       { signal }
     );
   }

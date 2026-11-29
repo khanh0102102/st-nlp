@@ -826,16 +826,58 @@ def list_my_reports(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=MAX_PAGE_SIZE),
     session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("CITIZEN")),
 ):
+    # Always scope the query by the authenticated principal. Do not accept an
+    # owner identifier from query parameters or the frontend.
     base = select(Report).where(Report.user_id == user.id)
     total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = session.scalars(
-        base.order_by(desc(Report.created_at))
-        .offset((page - 1) * page_size).limit(page_size)
+    # Fetch the latest persisted inference status in the same bounded page
+    # query. A scalar subquery uses the report/created_at prediction index and
+    # does not expose prediction internals or load the full prediction history.
+    latest_prediction_status = (
+        select(Prediction.inference_status)
+        .where(Prediction.report_id == Report.id)
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        select(Report, latest_prediction_status.label("latest_prediction_status"))
+        .where(Report.user_id == user.id)
+        .order_by(desc(Report.created_at), desc(Report.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
+    page_reports = [report for report, _ in rows]
+
+    # Load human-reviewed final categories in one bounded query for this page.
+    category_ids = {
+        report.final_category_id
+        for report in page_reports
+        if report.final_category_id
+    }
+    categories = (
+        {
+            category.id: category
+            for category in session.scalars(
+                select(IncidentCategory).where(IncidentCategory.id.in_(category_ids))
+            ).all()
+        }
+        if category_ids else {}
+    )
+
+    data = []
+    for report, prediction_status in rows:
+        payload = _report_payload(
+            report,
+            categories.get(report.final_category_id),
+        )
+        payload["latest_prediction_status"] = prediction_status
+        data.append(payload)
+
     return {
-        "data": [_report_payload(row) for row in rows],
+        "data": data,
         "meta": {"page": page, "page_size": page_size, "total": total},
     }
 
@@ -844,7 +886,7 @@ def list_my_reports(
 def get_my_report(
     report_id: UUID,
     session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("CITIZEN")),
 ):
     report = _owned_report(session, report_id, user.id)
     category = (
@@ -874,7 +916,7 @@ def get_my_report(
 def get_my_prediction(
     report_id: UUID,
     session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("CITIZEN")),
 ):
     _owned_report(session, report_id, user.id)
     prediction = session.scalar(
@@ -890,9 +932,8 @@ def get_my_prediction(
 @citizen_router.get("/citizen/reports/{report_id}/history")
 def get_my_report_history(
     report_id: UUID,
-    request: Request,
     session: Session = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("CITIZEN")),
 ):
     _owned_report(session, report_id, user.id)
     try:
@@ -903,21 +944,38 @@ def get_my_report_history(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Audit history is temporarily unavailable.",
         ) from None
+
+    # This is a citizen-facing timeline, not a raw audit-log export. Keep only
+    # approved event types and public status/category summaries; never return
+    # reviewer notes, actor identifiers, prediction IDs or storage metadata.
     public_actions = {
         "report.submitted", "report.status.changed", "report.reviewed",
     }
-    return {"data": [
-        {
-            "action": event["action"],
-            "timestamp": event["timestamp"],
-            "status": event.get("details", {}).get("to_status"),
-            "inference_status": event.get("details", {}).get("inference_status"),
-            "prediction_id": event.get("details", {}).get("prediction_id"),
-            "model_version_id": event.get("details", {}).get("model_version_id"),
-            "preprocessing_run_id": event.get("details", {}).get("preprocessing_run_id"),
-        }
-        for event in events if event.get("action") in public_actions
-    ]}
+    data = []
+    for event in events:
+        action = event.get("action")
+        if action not in public_actions:
+            continue
+        details = event.get("details")
+        details = details if isinstance(details, dict) else {}
+        data.append({
+            "action": action,
+            "timestamp": event.get("timestamp"),
+            "status": details.get("to_status") or details.get("status"),
+            "inference_status": (
+                details.get("inference_status")
+                if action == "report.submitted" else None
+            ),
+            "review_action": (
+                details.get("action_code")
+                if action == "report.reviewed" else None
+            ),
+            "category_code": (
+                details.get("selected_category_code")
+                if action == "report.reviewed" else None
+            ),
+        })
+    return {"data": data}
 
 
 @admin_router.get("/reports")
