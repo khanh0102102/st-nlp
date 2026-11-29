@@ -12,6 +12,12 @@ import type {
   CitizenReportPrediction,
   CreateCitizenReportRequest
 } from "./reportTypes";
+import { CitizenLocationPicker } from "./location/CitizenLocationPicker";
+import {
+  hasSupportedCoordinatePrecision,
+  isValidWgs84Coordinates,
+  type Wgs84Coordinates
+} from "./location/coordinates";
 
 const MAX_CONTENT_CODE_POINTS = 20_000;
 const MAX_ADDRESS_CODE_POINTS = 2_000;
@@ -40,6 +46,7 @@ interface SubmissionResult {
   report: CitizenReport;
   prediction: CitizenReportPrediction;
   auditEventRecorded: boolean;
+  locationVerification: "not_provided" | "verified" | "mismatch" | "unavailable";
 }
 
 interface FieldErrors {
@@ -79,16 +86,45 @@ export function validateReportInput(
     if (
       !Number.isFinite(lat) ||
       !Number.isFinite(lon) ||
-      lat < -90 ||
-      lat > 90 ||
-      lon < -180 ||
-      lon > 180
+      !isValidWgs84Coordinates(lat, lon)
     ) {
-      errors.coordinates = "Tọa độ không hợp lệ. Vĩ độ từ -90 đến 90, kinh độ từ -180 đến 180.";
+      errors.coordinates = "Tọa độ WGS84 không hợp lệ. Vĩ độ từ -90 đến 90, kinh độ từ -180 đến 180.";
+    } else if (
+      !hasSupportedCoordinatePrecision(lat) ||
+      !hasSupportedCoordinatePrecision(lon)
+    ) {
+      errors.coordinates = "Backend lưu tọa độ tối đa 6 chữ số thập phân. Vui lòng giảm độ chính xác trước khi gửi.";
     }
   }
 
   return errors;
+}
+
+function parseWgs84Coordinates(
+  latitude: string,
+  longitude: string
+): Wgs84Coordinates | null {
+  if (!latitude.trim() || !longitude.trim()) return null;
+  const lat = Number(latitude);
+  const lon = Number(longitude);
+  return isValidWgs84Coordinates(lat, lon)
+    ? { latitude: lat, longitude: lon }
+    : null;
+}
+
+function locationVerificationLabel(
+  status: SubmissionResult["locationVerification"]
+): string {
+  switch (status) {
+    case "verified":
+      return "Vị trí đã được xác minh bằng API chi tiết phản ánh.";
+    case "mismatch":
+      return "Cảnh báo: tọa độ API chi tiết trả về khác tọa độ đã gửi. Hãy kiểm tra lại vị trí đã lưu.";
+    case "unavailable":
+      return "Chưa xác minh lại được tọa độ từ API chi tiết. Thông tin bên dưới là response tạo phản ánh.";
+    case "not_provided":
+      return "Phản ánh này không gửi tọa độ.";
+  }
 }
 
 function expectedMimeType(file: File): string | null {
@@ -367,14 +403,36 @@ export function CitizenReportCreatePage() {
         return;
       }
 
-      setResult({
-        report: created.data,
-        prediction: created.meta.prediction,
-        auditEventRecorded: created.meta.audit_event_recorded
-      });
-      if (!created.meta.audit_event_recorded) {
-        setResultNotice("Phản ánh và kết quả AI đã được lưu, nhưng hệ thống chưa xác nhận ghi nhận audit event.");
+      let reportForDisplay = created.data;
+      let locationVerification: SubmissionResult["locationVerification"] = "not_provided";
+      if (payload.latitude !== null && payload.longitude !== null) {
+        locationVerification = "unavailable";
+        try {
+          const persisted = await citizenReportApi.getReport(created.data.id);
+          reportForDisplay = persisted.data;
+          locationVerification =
+            persisted.data.latitude === payload.latitude &&
+            persisted.data.longitude === payload.longitude
+              ? "verified"
+              : "mismatch";
+        } catch {
+          // Report creation is already committed. A read-back failure must not
+          // turn a successful POST into a retryable submission error.
+        }
       }
+
+      setResult({
+        report: reportForDisplay,
+        prediction: created.meta.prediction,
+        auditEventRecorded: created.meta.audit_event_recorded,
+        locationVerification
+      });
+
+      const notices: string[] = [];
+      if (!created.meta.audit_event_recorded) {
+        notices.push("Phản ánh và kết quả AI đã được lưu, nhưng hệ thống chưa xác nhận ghi nhận audit event.");
+      }
+      if (notices.length > 0) setResultNotice(notices.join(" "));
 
       const selected = attachmentsRef.current;
       if (selected.length > 0) {
@@ -414,6 +472,33 @@ export function CitizenReportCreatePage() {
           {result.auditEventRecorded === false ? (
             <ErrorState title="Cảnh báo audit" message="Phản ánh đã được lưu nhưng audit sink chưa xác nhận ghi nhận sự kiện." />
           ) : null}
+
+          <div className="report-location-result">
+            <h2>Vị trí phản ánh đã lưu</h2>
+            <p
+              className={`report-location-verification report-location-verification-${result.locationVerification}`}
+              role="status"
+            >
+              {locationVerificationLabel(result.locationVerification)}
+            </p>
+            {result.report.latitude !== null && result.report.longitude !== null ? (
+              <>
+                <p className="report-help">
+                  WGS84 · Vĩ độ: {result.report.latitude} · Kinh độ: {result.report.longitude}
+                </p>
+                <CitizenLocationPicker
+                  value={{
+                    latitude: result.report.latitude,
+                    longitude: result.report.longitude
+                  }}
+                  onChange={() => undefined}
+                  readOnly
+                />
+              </>
+            ) : (
+              <p className="report-help">Phản ánh chưa lưu tọa độ vị trí.</p>
+            )}
+          </div>
 
           <div className="report-result-card">
             <h2>Kết quả phân loại AI</h2>
@@ -505,6 +590,22 @@ export function CitizenReportCreatePage() {
               {fieldErrors.address ? <p className="report-field-error">{fieldErrors.address}</p> : null}
             </div>
 
+            <div className="report-field">
+              <label>Vị trí xảy ra sự việc</label>
+              <CitizenLocationPicker
+                value={parseWgs84Coordinates(latitude, longitude)}
+                onChange={(coordinates) => {
+                  setLatitude(String(coordinates.latitude));
+                  setLongitude(String(coordinates.longitude));
+                  setFieldErrors((current) => ({ ...current, coordinates: undefined }));
+                }}
+                disabled={submissionUncertain || isSubmitting}
+              />
+              <p className="report-help">
+                Có thể nhấn trên bản đồ, kéo marker hoặc dùng vị trí thiết bị. Nếu tile bản đồ lỗi, bạn vẫn có thể nhập tọa độ thủ công.
+              </p>
+            </div>
+
             <div className="report-location-grid">
               <div className="report-field">
                 <label htmlFor="report-latitude">Vĩ độ (latitude)</label>
@@ -539,7 +640,9 @@ export function CitizenReportCreatePage() {
                 />
               </div>
             </div>
-            <p className="report-help">Có thể để trống cả hai tọa độ. Nếu nhập, cần có đủ vĩ độ và kinh độ. Chưa tích hợp nhà cung cấp bản đồ/geocoding trong baseline.</p>
+            <p className="report-help">
+              Có thể để trống cả hai tọa độ. Nếu nhập, cần có đủ vĩ độ và kinh độ theo WGS84; backend lưu tối đa 6 chữ số thập phân. Địa chỉ có thể nhập thủ công.
+            </p>
             {fieldErrors.coordinates ? <p className="report-field-error">{fieldErrors.coordinates}</p> : null}
 
             <div className="report-field">

@@ -227,3 +227,23 @@ Các test Frontend Foundation trên đã được thực thi trong Docker CI run
 Run #26 also verified Compose config/build, PostgreSQL migration upgrade/downgrade/re-upgrade, exact 11-category seed and 12 business-table count, model rollback, trainer CLI smoke, app startup and frontend/API health. CI cleanup operates only on ephemeral GitHub runner volumes and does not affect developer local Docker volumes.
 
 Implemented regression sources include `backend/tests/test_report_submission.py`, `backend/tests/test_report_review_integrity.py`, `backend/tests/test_model_registry_concurrency.py` and `backend/tests/test_postgres_schema_integrity.py`. Test IDs are inventory mappings; PASS claims above refer to actual GitHub Actions output.
+
+## 17. Citizen Location Picker
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-LOC-001 | Người dân nhấn vào bản đồ | Marker được đặt và form nhận latitude/longitude theo đúng thứ tự WGS84 |
+| TC-LOC-002 | Người dân kéo marker | Tọa độ form được cập nhật theo vị trí mới của marker |
+| TC-LOC-003 | Nhấn nút dùng vị trí hiện tại | Chỉ gọi getCurrentPosition sau thao tác; không gọi watchPosition |
+| TC-LOC-004 | Geolocation thành công | Tọa độ nằm trong WGS84 và chuẩn hóa 6 chữ số thập phân |
+| TC-LOC-005 | Người dùng từ chối quyền geolocation | Hiển thị hướng dẫn; vẫn cho chọn marker/nhập tay |
+| TC-LOC-006 | Geolocation timeout hoặc không hỗ trợ | Hiển thị lỗi tương ứng; không chặn form |
+| TC-LOC-007 | Tile provider mất kết nối | Báo lỗi tile; tọa độ có thể nhập/chọn thủ công, không tạo vị trí giả |
+| TC-LOC-008 | Nhập tọa độ sai miền hoặc thiếu một nửa | Frontend chặn; Backend trả 422 nếu request không hợp lệ |
+| TC-LOC-009 | Gửi tọa độ hợp lệ | POST và GET detail trả lại cùng latitude/longitude theo WGS84 và precision NUMERIC(9,6) |
+| TC-LOC-010 | Xem vị trí sau khi tạo phản ánh | Marker read-only hiển thị vị trí API detail đã lưu; mismatch/read-back failure được báo rõ |
+
+
+### Prompt 10 execution evidence
+
+GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46238597844), commit `e6e4568b5d1f9cdbce2df6b6b018c7285ec84c08`, SUCCESS. Frontend: 11 test files / 72 tests passed. Backend: 141 passed, 1 skipped. Neural: 8 passed. Compose build/start and frontend/API health checks passed. Live physical-device permission testing and real public tile availability remain manual deployment verification.

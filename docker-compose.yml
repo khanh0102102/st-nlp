@@ -112,6 +112,9 @@ services:
     environment:
       VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
       VITE_DEV_PROXY_TARGET: ${VITE_DEV_PROXY_TARGET:-http://api:8000}
+      VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+      VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
+      VITE_MAP_MAX_ZOOM: ${VITE_MAP_MAX_ZOOM:-19}
     ports:
       - "${FRONTEND_DEV_PORT:-5173}:5173"
     volumes:
@@ -143,6 +146,10 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
+        VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
+        VITE_MAP_MAX_ZOOM: ${VITE_MAP_MAX_ZOOM:-19}
     ports:
       - "${WEB_PORT:-8080}:80"
     depends_on:

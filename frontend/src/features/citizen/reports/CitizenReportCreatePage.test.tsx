@@ -17,6 +17,34 @@ vi.mock("./reportApi", () => ({
   }
 }));
 
+vi.mock("./location/CitizenLocationPicker", () => ({
+  CitizenLocationPicker: ({
+    value,
+    onChange,
+    readOnly
+  }: {
+    value: { latitude: number; longitude: number } | null;
+    onChange: (coordinates: { latitude: number; longitude: number }) => void;
+    readOnly?: boolean;
+  }) => (
+    <div data-testid={readOnly ? "saved-location-map" : "location-picker"}>
+      {value ? (
+        <output data-testid={readOnly ? "saved-location-coordinates" : "selected-location-coordinates"}>
+          {value.latitude},{value.longitude}
+        </output>
+      ) : null}
+      {!readOnly ? (
+        <button
+          type="button"
+          onClick={() => onChange({ latitude: 15.123456, longitude: 108.234567 })}
+        >
+          Mock chọn vị trí trên bản đồ
+        </button>
+      ) : null}
+    </div>
+  )
+}));
+
 const mockedUseAuth = vi.mocked(useAuth);
 const mockedApi = vi.mocked(citizenReportApi);
 
@@ -273,6 +301,121 @@ describe("CitizenReportCreatePage", () => {
     expect(mockedApi.createReport).toHaveBeenCalledTimes(1);
     resolveCreate?.(createdResponse);
     expect(await screen.findByText("Phản ánh đã được tiếp nhận")).toBeTruthy();
+  });
+
+
+  it("selects coordinates from the map and submits latitude/longitude in WGS84 order", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Nắp cống bị hỏng.");
+    await user.click(screen.getByRole("button", { name: "Mock chọn vị trí trên bản đồ" }));
+
+    expect((screen.getByLabelText("Vĩ độ (latitude)") as HTMLInputElement).value).toBe("15.123456");
+    expect((screen.getByLabelText("Kinh độ (longitude)") as HTMLInputElement).value).toBe("108.234567");
+
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+    await waitFor(() => expect(mockedApi.createReport).toHaveBeenCalledWith({
+      raw_content: "Nắp cống bị hỏng.",
+      address: null,
+      latitude: 15.123456,
+      longitude: 108.234567
+    }, "csrf-test-token"));
+  });
+
+  it("rejects manually entered coordinates more precise than the backend can persist", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Đường có ổ gà.");
+    fireEvent.change(screen.getByLabelText("Vĩ độ (latitude)"), {
+      target: { value: "15.1234567" }
+    });
+    fireEvent.change(screen.getByLabelText("Kinh độ (longitude)"), {
+      target: { value: "108.234567" }
+    });
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+
+    expect(await screen.findByText(/Backend lưu tọa độ tối đa 6 chữ số thập phân/)).toBeTruthy();
+    expect(mockedApi.createReport).not.toHaveBeenCalled();
+  });
+
+  it("reads back and displays the exact persisted report location from the detail API", async () => {
+    const user = userEvent.setup();
+    const reportWithLocation = {
+      ...createdResponse.data,
+      latitude: 15.123456,
+      longitude: 108.234567
+    };
+    mockedApi.createReport.mockResolvedValue({
+      ...createdResponse,
+      data: reportWithLocation
+    });
+    mockedApi.getReport.mockResolvedValue({
+      data: reportWithLocation,
+      attachments: []
+    });
+
+    renderPage();
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Đèn tín hiệu bị hỏng.");
+    await user.click(screen.getByRole("button", { name: "Mock chọn vị trí trên bản đồ" }));
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+
+    expect(await screen.findByText("Vị trí đã được xác minh bằng API chi tiết phản ánh.")).toBeTruthy();
+    expect(mockedApi.getReport).toHaveBeenCalledWith("report-1");
+    expect(screen.getByTestId("saved-location-coordinates").textContent).toBe("15.123456,108.234567");
+    expect(mockedApi.createReport).toHaveBeenCalledWith(
+      expect.objectContaining({ latitude: 15.123456, longitude: 108.234567 }),
+      "csrf-test-token"
+    );
+  });
+
+  it("warns when the persisted location differs from the submitted WGS84 coordinates", async () => {
+    const user = userEvent.setup();
+    const submittedReport = {
+      ...createdResponse.data,
+      latitude: 15.123456,
+      longitude: 108.234567
+    };
+    mockedApi.createReport.mockResolvedValue({
+      ...createdResponse,
+      data: submittedReport
+    });
+    mockedApi.getReport.mockResolvedValue({
+      data: { ...submittedReport, longitude: 108.234568 },
+      attachments: []
+    });
+
+    renderPage();
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Đường ngập nước.");
+    await user.click(screen.getByRole("button", { name: "Mock chọn vị trí trên bản đồ" }));
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+
+    expect(await screen.findByText(/tọa độ API chi tiết trả về khác/)).toBeTruthy();
+    expect(screen.getByTestId("saved-location-coordinates").textContent).toBe("15.123456,108.234568");
+  });
+
+  it("keeps a successfully created report when location read-back is unavailable", async () => {
+    const user = userEvent.setup();
+    const reportWithLocation = {
+      ...createdResponse.data,
+      latitude: 15.123456,
+      longitude: 108.234567
+    };
+    mockedApi.createReport.mockResolvedValue({
+      ...createdResponse,
+      data: reportWithLocation
+    });
+    mockedApi.getReport.mockRejectedValue(new ApiError("Read-back unavailable", { status: 503 }));
+
+    renderPage();
+    await user.type(screen.getByLabelText(/Nội dung phản ánh/), "Biển báo bị nghiêng.");
+    await user.click(screen.getByRole("button", { name: "Mock chọn vị trí trên bản đồ" }));
+    await user.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
+
+    expect(await screen.findByText(/Chưa xác minh lại được tọa độ/)).toBeTruthy();
+    expect(await screen.findByText("Phản ánh đã được tiếp nhận")).toBeTruthy();
+    expect(screen.getByTestId("saved-location-coordinates").textContent).toBe("15.123456,108.234567");
+    expect(mockedApi.createReport).toHaveBeenCalledTimes(1);
   });
 
   it("revokes object URLs when an image is removed", async () => {
