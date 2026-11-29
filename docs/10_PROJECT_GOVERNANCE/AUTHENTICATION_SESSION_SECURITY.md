@@ -1,6 +1,6 @@
 # Authentication & Session Security Baseline
 
-**Trạng thái:** Implemented in branch `feature/auth-session-security`; pending CI and review.
+**Trạng thái:** Implemented in branch feature/citizen-auth-profile; pending CI and review. Live Google OIDC remains UNVERIFIED until real provider credentials and a browser flow are tested.
 
 ## Authentication authority
 
@@ -21,7 +21,9 @@ Authlib 1.9.10 is configured with Google's discovery metadata, `openid email pro
 - nonce equals the value held in the signed OAuth session for that state;
 - ID token `iat` and `exp` are valid.
 
-Invalid, missing or mismatched state/nonce and invalid claims reject the callback and create a failure audit event. Real Google login remains **UNVERIFIED** until valid client credentials, redirect URI and a live browser/provider flow are configured and tested. Mocked CI tests are not evidence of a live Google sign-in.
+Invalid, missing or mismatched state/nonce and invalid claims reject the callback and create a failure audit event. The browser callback returns a 303 redirect to the SPA login route with a fixed allow-listed auth_error code; raw provider error descriptions and authentication artifacts are never copied into the redirect URL. Provider initialization failure uses the same safe route. Successful callback returns a 303 redirect to /citizen and sets the HttpOnly session cookie.
+
+Real Google login remains **UNVERIFIED** until valid client credentials, redirect URI and a live browser/provider flow are configured and tested. Mocked CI tests are not evidence of a live Google sign-in.
 
 ## Session lifecycle policy
 

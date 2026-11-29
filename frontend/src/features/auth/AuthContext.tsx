@@ -27,6 +27,7 @@ type AuthAction =
   | { type: "loading" }
   | { type: "authenticated"; user: AuthenticatedUser; csrfToken: string }
   | { type: "csrfRefreshed"; csrfToken: string }
+  | { type: "profileDisplayNameUpdated"; displayName: string | null }
   | { type: "anonymous" }
   | { type: "error"; message: string };
 
@@ -34,6 +35,7 @@ export interface AuthContextValue extends AuthState {
   refreshSession: () => Promise<void>;
   logout: () => Promise<void>;
   beginGoogleLogin: () => void;
+  updateDisplayName: (displayName: string | null) => void;
 }
 
 const initialState: AuthState = {
@@ -63,6 +65,10 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
     case "csrfRefreshed":
       return state.status === "authenticated"
         ? { ...state, csrfToken: action.csrfToken }
+        : state;
+    case "profileDisplayNameUpdated":
+      return state.user
+        ? { ...state, user: { ...state.user, display_name: action.displayName } }
         : state;
     case "anonymous":
       return {
@@ -142,6 +148,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     authApi.beginGoogleLogin();
   }, []);
 
+  const updateDisplayName = useCallback((displayName: string | null): void => {
+    dispatch({ type: "profileDisplayNameUpdated", displayName });
+  }, []);
+
   useEffect(() => {
     const unsubscribeUnauthorized = subscribeToUnauthorized(() => {
       requestGeneration.current += 1;
@@ -171,9 +181,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       ...state,
       refreshSession,
       logout,
-      beginGoogleLogin
+      beginGoogleLogin,
+      updateDisplayName
     }),
-    [state, refreshSession, logout, beginGoogleLogin]
+    [state, refreshSession, logout, beginGoogleLogin, updateDisplayName]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

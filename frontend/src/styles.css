@@ -495,3 +495,120 @@ a:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* Citizen profile */
+.profile-page {
+  max-width: 760px;
+}
+
+.profile-heading {
+  margin-bottom: 24px;
+}
+
+.profile-heading h1 {
+  margin: 0 0 10px;
+  color: #153650;
+  font-size: clamp(28px, 4vw, 38px);
+  letter-spacing: -0.04em;
+}
+
+.profile-heading p:not(.eyebrow) {
+  margin: 0;
+  color: #65788b;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.profile-card {
+  padding: 28px;
+  border: 1px solid #dce5ed;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+
+.profile-field {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-field label {
+  color: #294861;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.profile-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid #cbd8e3;
+  border-radius: 9px;
+  background: #fff;
+  color: #203b52;
+  font-size: 14px;
+}
+
+.profile-input:focus {
+  border-color: #3579a8;
+  outline: 3px solid rgba(53, 121, 168, 0.14);
+}
+
+.profile-input[readonly] {
+  background: #f3f6f8;
+  color: #687e90;
+  cursor: not-allowed;
+}
+
+.profile-help {
+  margin: 0;
+  color: #738596;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.profile-note {
+  margin-top: 22px;
+  padding: 12px 14px;
+  border: 1px solid #dce5ed;
+  border-radius: 9px;
+  color: #5e7487;
+  background: #f7f9fb;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.profile-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+
+.profile-save-error {
+  margin-top: 16px;
+}
+
+.sign-in-error {
+  margin-top: 18px;
+}
+
+.sign-in-error .state-panel {
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+
+@media (max-width: 600px) {
+  .profile-card {
+    padding: 20px;
+  }
+
+  .profile-actions .button {
+    width: 100%;
+  }
+}

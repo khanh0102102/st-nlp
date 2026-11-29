@@ -76,6 +76,8 @@ Cần chọn thống nhất 400/422 cho validation; không dùng hai kiểu tùy
 
 Backend là nguồn xác thực và phân quyền. Google account mới chỉ được cấp CITIZEN; không liên kết tài khoản theo email và không tự cấp ADMIN/RECEIVER. Staff account chỉ được provisioning qua quy trình nội bộ.
 
+Các endpoint Google được dùng theo browser-navigation flow: /auth/google chuyển hướng tới Google; khi cấu hình/provider không khả dụng, Backend trả 303 về /login?auth_error=google_unavailable. Callback thành công trả 303 về /citizen và thiết lập session cookie. Callback thất bại trả 303 về /login với một mã auth_error cố định thuộc allow-list (google_signin_failed, google_unavailable, account_inactive). Không đưa thông tin lỗi thô, authorization code, token, state hoặc nonce của provider vào URL hay nội dung UI.
+
 Cookie session có tuổi thọ 8 giờ và gắn session_version; CSRF token gắn với cùng version. Login rotate version; logout và thay đổi role/account invalidate version. Chính sách hiện tại là một session hiệu lực trên mỗi tài khoản, không tạo bảng session/permission. Rate-limit chi tiết, cookie flags, state/nonce, issuer/audience và phạm vi kiểm thử được mô tả tại [AUTHENTICATION_SESSION_SECURITY](../10_PROJECT_GOVERNANCE/AUTHENTICATION_SESSION_SECURITY.md).
 
 APP_ENV=development chỉ cho phép cookie session không Secure trên localhost. Môi trường dùng chung phải bật HTTPS/Secure cookie và cấu hình CORS allow-list phù hợp.

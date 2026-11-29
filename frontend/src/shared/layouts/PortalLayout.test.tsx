@@ -22,7 +22,8 @@ const authValue: AuthContextValue = {
   error: null,
   refreshSession: vi.fn().mockResolvedValue(undefined),
   logout: vi.fn().mockResolvedValue(undefined),
-  beginGoogleLogin: vi.fn()
+  beginGoogleLogin: vi.fn(),
+  updateDisplayName: vi.fn()
 };
 
 describe("PortalLayout", () => {
@@ -48,6 +49,20 @@ describe("PortalLayout", () => {
     expect(homeLink.getAttribute("href")).toBe("/citizen");
     expect(homeLink.getAttribute("aria-current")).toBe("page");
     expect(screen.getByText("Shared portal content")).toBeTruthy();
+  });
+
+  it("shows the active profile link in the Citizen shell", () => {
+    render(
+      <MemoryRouter initialEntries={["/citizen/profile"]}>
+        <PortalLayout portal="citizen">
+          <p>Citizen profile content</p>
+        </PortalLayout>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("link", { name: "Hồ sơ" }).getAttribute("href")).toBe("/citizen/profile");
+    expect(screen.getByRole("link", { name: "Hồ sơ" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Tổng quan" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("reuses the shared navigation in the Admin shell without adding Admin modules", () => {

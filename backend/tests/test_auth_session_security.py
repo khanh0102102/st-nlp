@@ -605,7 +605,8 @@ def test_google_oidc_rejects_invalid_state(
         callback_state="attacker-controlled-state",
     )
 
-    assert callback.status_code == 401
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/login?auth_error=google_signin_failed"
     assert events[-1]["action"] == "auth.google.login"
     assert events[-1]["details"]["reason_code"] == "INVALID_STATE"
 
@@ -633,9 +634,37 @@ def test_google_oidc_rejects_invalid_nonce_identity_and_token_claims(
         claim_overrides=claim_overrides,
     )
 
-    assert callback.status_code == 401
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/login?auth_error=google_signin_failed"
     assert db_session.scalar(
         select(User).where(User.auth_provider == "GOOGLE")
     ) is None
     assert events[-1]["action"] == "auth.google.login"
+    assert events[-1]["outcome"] == "FAILED"
+
+
+
+def test_google_login_redirects_to_a_safe_frontend_error_when_provider_is_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _auth_settings(monkeypatch)
+    events: list[dict] = []
+
+    def fail_to_create_provider():
+        raise RuntimeError("private provider configuration detail")
+
+    monkeypatch.setattr(auth_module, "_google_client", fail_to_create_provider)
+    monkeypatch.setattr(
+        auth_module,
+        "append_audit_event",
+        lambda **event: events.append(event),
+    )
+
+    with TestClient(app, base_url="https://testserver") as client:
+        response = client.get("/api/v1/auth/google", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login?auth_error=google_unavailable"
+    assert "private provider configuration detail" not in response.headers["location"]
+    assert events[-1]["action"] == "auth.google.login.started"
     assert events[-1]["outcome"] == "FAILED"

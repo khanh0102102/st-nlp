@@ -41,17 +41,20 @@ function AuthProbe() {
     csrfToken,
     logout,
     refreshSession,
-    beginGoogleLogin
+    beginGoogleLogin,
+    updateDisplayName
   } = useAuth();
 
   return (
     <div>
       <p data-testid="auth-status">{status}</p>
       <p data-testid="auth-user">{user?.id ?? "none"}</p>
+      <p data-testid="auth-display-name">{user?.display_name ?? "none"}</p>
       <p data-testid="csrf-token">{csrfToken ?? "none"}</p>
       <button type="button" onClick={() => void refreshSession()}>Refresh</button>
       <button type="button" onClick={() => void logout()}>Logout</button>
       <button type="button" onClick={beginGoogleLogin}>Google login</button>
+      <button type="button" onClick={() => updateDisplayName("Updated citizen")}>Update profile name</button>
     </div>
   );
 }
@@ -153,6 +156,23 @@ describe("AuthProvider", () => {
       expect(screen.getByTestId("auth-status").textContent).toBe("anonymous");
     });
     expect(mockedAuthApi.logout).toHaveBeenCalledWith("csrf-for-logout");
+  });
+
+  it("synchronizes a successfully updated profile name into the shared session view", async () => {
+    mockedAuthApi.getCurrentUser.mockResolvedValue(testUser);
+    mockedAuthApi.getCsrfToken.mockResolvedValue({ csrf_token: "csrf-memory-token" });
+    const user = userEvent.setup();
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    );
+
+    await screen.findByText("authenticated");
+    await user.click(screen.getByRole("button", { name: "Update profile name" }));
+
+    expect(screen.getByTestId("auth-display-name").textContent).toBe("Updated citizen");
   });
 
   it("keeps provider failure distinct from an anonymous session", async () => {
