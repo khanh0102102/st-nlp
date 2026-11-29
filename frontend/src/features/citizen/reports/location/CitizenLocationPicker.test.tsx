@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CitizenLocationPicker } from "./CitizenLocationPicker";
 
 const leafletState = vi.hoisted(() => ({
-  mapHandlers: {} as Record<string, (event: any) => void>,
-  markerHandlers: {} as Record<string, (event?: any) => void>,
-  tileHandlers: {} as Record<string, (event: any) => void>,
+  mapHandlers: {} as Record<string, (event: unknown) => void>,
+  markerHandlers: {} as Record<string, (event?: unknown) => void>,
+  tileHandlers: {} as Record<string, (event: unknown) => void>,
   markerPosition: { lat: 10, lng: 106 },
   mapOptions: {} as Record<string, unknown>,
   tileOptions: {} as Record<string, unknown>,
@@ -18,7 +18,7 @@ const leafletState = vi.hoisted(() => ({
 
 vi.mock("leaflet", () => {
   const mapObject = {
-    on: vi.fn((name: string, handler: (event: any) => void) => {
+    on: vi.fn((name: string, handler: (event: unknown) => void) => {
       leafletState.mapHandlers[name] = handler;
       return mapObject;
     }),
@@ -39,7 +39,7 @@ vi.mock("leaflet", () => {
 
   const tileObject = {
     addTo: vi.fn(() => tileObject),
-    on: vi.fn((name: string, handler: (event: any) => void) => {
+    on: vi.fn((name: string, handler: (event: unknown) => void) => {
       leafletState.tileHandlers[name] = handler;
       return tileObject;
     }),
@@ -48,7 +48,7 @@ vi.mock("leaflet", () => {
 
   const markerObject = {
     addTo: vi.fn(() => markerObject),
-    on: vi.fn((name: string, handler: (event?: any) => void) => {
+    on: vi.fn((name: string, handler: (event?: unknown) => void) => {
       leafletState.markerHandlers[name] = handler;
       return markerObject;
     }),
