@@ -444,7 +444,8 @@ export function CitizenReportCreatePage() {
                     <img src={item.previewUrl} alt={`Xem trước ${item.file.name}`} />
                     <div>
                       <strong>{item.file.name}</strong>
-                      <span>{formatFileSize(item.file.size)} · {statusLabel(item.status)}</span>
+                      <span>{formatFileSize(item.file.size)}</span>
+                      <span className={`report-attachment-status report-attachment-status-${item.status}`}>{statusLabel(item.status)}</span>
                       {item.message ? <small>{item.message}</small> : null}
                     </div>
                   </li>
