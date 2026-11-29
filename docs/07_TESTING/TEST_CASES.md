@@ -243,3 +243,7 @@ Implemented regression sources include `backend/tests/test_report_submission.py`
 | TC-LOC-009 | Gửi tọa độ hợp lệ | POST và GET detail trả lại cùng latitude/longitude theo WGS84 và precision NUMERIC(9,6) |
 | TC-LOC-010 | Xem vị trí sau khi tạo phản ánh | Marker read-only hiển thị vị trí API detail đã lưu; mismatch/read-back failure được báo rõ |
 
+
+### Prompt 10 execution evidence
+
+GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46238597844), commit `e6e4568b5d1f9cdbce2df6b6b018c7285ec84c08`, SUCCESS. Frontend: 11 test files / 72 tests passed. Backend: 141 passed, 1 skipped. Neural: 8 passed. Compose build/start and frontend/API health checks passed. Live physical-device permission testing and real public tile availability remain manual deployment verification.
