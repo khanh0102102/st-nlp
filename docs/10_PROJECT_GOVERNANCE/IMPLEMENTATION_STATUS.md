@@ -164,3 +164,14 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - BLOCKED khi thiếu dữ liệu, credentials hoặc quyết định cần chủ dự án.
 - CI xanh cho foundation không đồng nghĩa toàn dự án hoàn tất.
 - Không tự merge feature/project-foundation vào main.
+
+## PROMPT 10 — Citizen Location Picker (implementation record)
+
+- Branch: `feature/citizen-location-picker` (branched from main merge commit `e2add9180f0960e4e388dbe8e862c307855358a5`).
+- Frontend: Leaflet 1.9.4 integrated through a React lifecycle component; configurable tile URL/attribution/max zoom; click-to-place and draggable marker; read-only map for the persisted location.
+- Device location: one-shot `getCurrentPosition` only after a user click; explicit permission denied, unavailable, timeout and unsupported messages. No continuous tracking.
+- Coordinate contract: WGS84 / EPSG:4326; field order `latitude`, `longitude`; frontend uses six decimal places to match PostgreSQL `NUMERIC(9,6)`; address remains manually editable and is not reverse-geocoded.
+- Persistence verification: after POST with coordinates, Citizen UI reads GET detail and compares saved coordinates; mismatch or read-back failure is visible and never retries report POST.
+- No backend schema, migration or endpoint change. Backend regression test covers POST → DB → GET detail round-trip and invalid coordinate pairs/ranges.
+- Tile default is standard OpenStreetMap raster for local/demo usage with required attribution. No prefetch/offline/bulk tile download. Production map/geocoding provider, quota, terms and location privacy remain governed by TBD-017.
+- Docker CI evidence for Prompt 10 will be added after the workflow passes; browser/device testing against live public tiles is not implied by unit tests.
