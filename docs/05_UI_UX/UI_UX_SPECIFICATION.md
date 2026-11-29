@@ -216,3 +216,25 @@ Dataset UI hiển thị Dataset name + version label; version FROZEN là read-on
 - Dashboard đọc summary và category metrics trực tiếp từ Backend. Không có số liệu hoặc danh mục giả.
 - Reports, Dataset và Model screens trong Prompt 12 chỉ là route landing cho navigation; chưa phải giao diện review/editor/lifecycle. Training Runs và User Administration không hiển thị vì Backend chưa mount các API tương ứng.
 - Staff login dùng endpoint hiện tại; session, role và CSRF tiếp tục do Backend xác minh. 401 làm AuthContext về anonymous; 403 không xóa phiên hợp lệ.
+
+
+## 13. Admin Report Management — Prompt 13
+
+### 13.1. Report register
+- Route \`/admin/reports\` dùng API report thật; cột gồm report ID, summary, sender account ID được phép xem, final category, created time, address/WGS84, workflow state, latest AI prediction status và persisted human review status.
+- Search hỗ trợ report UUID (kể cả một phần) và raw content thông qua SQL query; không dùng client-side filtering.
+- Bộ lọc server-side gồm workflow status, final category, created date range (UTC calendar days) và latest persisted prediction status.
+- Giữ filter khi đổi trang; page size 10/20/50; tổng số lấy từ response meta; có refresh, loading/error/retry và empty state.
+
+### 13.2. Report detail
+- Route \`/admin/reports/:reportId\` hiển thị nội dung nguyên bản read-only, sender UUID, thời điểm, address/coordinates, AI prediction history, persisted review history và sanitized processing timeline.
+- AI suggestion, confidence semantics, human review và final category phải được trình bày tách biệt. Không hiển thị internal model/preprocessing/prediction IDs như thông tin người dùng.
+- Người gửi được nhận diện bằng \`user_id\` vì staff detail/list API hiện tại không cấp email/phone/display name. UI không suy đoán hoặc tự tải hồ sơ người dùng qua API khác.
+- Attachment metadata và private binary download tách biệt. Chỉ READY mới được gọi staff download API; preview/lightbox/download dùng in-memory Blob URL và revoke khi unmount.
+- Review form chỉ xuất hiện khi tồn tại prediction đã persist; gửi selected category, prediction ID và optional staff note. Status actions chỉ gợi ý transitions hợp lệ theo role; Backend kiểm tra lại mọi transition/permission.
+- Không có thao tác chỉnh sửa \`raw_content\`; detail hiển thị read-only.
+
+### 13.3. Authorization / errors
+- Admin route vẫn nằm dưới RECEIVER/ADMIN guards.
+- Backend vẫn quyết định permission trên mọi API; 401 kết thúc session theo AuthContext, 403 báo access denied, 404 không tiết lộ ID/resource không có.
+- Không sử dụng private local storage path hay public URL cho ảnh.
