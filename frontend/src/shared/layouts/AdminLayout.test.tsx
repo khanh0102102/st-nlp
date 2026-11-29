@@ -57,7 +57,8 @@ describe("AdminLayout", () => {
     expect(screen.getByRole("navigation", { name: "Các chức năng quản trị" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Tổng quan/ }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByText("Dashboard view")).toBeTruthy();
-    expect(screen.getByText("Tổng quan")).toBeTruthy();
+    const breadcrumb = screen.getByLabelText("Breadcrumb");
+    expect(breadcrumb.querySelector('[aria-current="page"]')?.textContent).toBe("Tổng quan");
     expect(screen.getByText("Cán bộ tiếp nhận")).toBeTruthy();
   });
 

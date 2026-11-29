@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ConfirmationDialog } from "./ConfirmationDialog";
@@ -7,6 +8,23 @@ import { FilterControls } from "./FilterControls";
 import { Notification } from "./Notification";
 import { Pagination } from "./Pagination";
 import { SearchInput } from "./SearchInput";
+
+function ControlledSearchProbe({ onChange }: { onChange: (value: string) => void }) {
+  const [value, setValue] = useState("");
+
+  return (
+    <FilterControls label="Report filters">
+      <SearchInput
+        label="Tìm phản ánh"
+        value={value}
+        onChange={(nextValue) => {
+          setValue(nextValue);
+          onChange(nextValue);
+        }}
+      />
+    </FilterControls>
+  );
+}
 
 describe("Admin shared foundation components", () => {
   it("renders typed table data and an explicit empty state", () => {
@@ -53,11 +71,7 @@ describe("Admin shared foundation components", () => {
   it("provides labelled filter and search controls", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(
-      <FilterControls label="Report filters">
-        <SearchInput label="Tìm phản ánh" value="" onChange={onChange} />
-      </FilterControls>
-    );
+    render(<ControlledSearchProbe onChange={onChange} />);
 
     await user.type(screen.getByRole("searchbox", { name: "Tìm phản ánh" }), "RPT");
     expect(onChange).toHaveBeenLastCalledWith("RPT");
