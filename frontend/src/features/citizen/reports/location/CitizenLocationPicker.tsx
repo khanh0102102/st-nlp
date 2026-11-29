@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import L, { type LeafletMap, type LeafletMouseEvent, type Marker as LeafletMarker } from "leaflet";
+import L, { type Map as LeafletMap, type LeafletMouseEvent, type Marker as LeafletMarker } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { LOCATION_MAP_CONFIG } from "./locationMapConfig";
 import {
