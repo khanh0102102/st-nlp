@@ -220,3 +220,16 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Docker CI evidence: [GitHub Actions run #46238597844](https://github.com/khanh0102102/st-nlp/actions/runs/46238597844), SUCCESS on code commit `e6e4568b5d1f9cdbce2df6b6b018c7285ec84c08`.
 - Execution results: frontend 11 test files / 72 tests passed; backend 141 passed, 1 skipped; neural 8 passed; Compose config/build, ML trainer CLI, app startup and frontend/API liveness/readiness passed.
 - CI verifies component interactions and API/database coordinate round-trip. It does not prove location permission behavior on every physical device or guarantee the public OSM tile service is reachable from every deployment network.
+
+
+## PROMPT 12 — Admin Portal Foundation (2026-11-29)
+
+- Branch: feature/admin-portal-foundation, from merged Prompt 11 main SHA d78ff13af18da7216ab1783df226fdd342501647.
+- Authentication audit: actual persisted roles are CITIZEN, RECEIVER, ADMIN; staff sign-in uses Backend /api/v1/auth/staff/login; authenticated identity and role codes come from /api/v1/auth/me.
+- Authorization matrix: dashboard/categories/report APIs RECEIVER+ADMIN; datasets ADMIN-only; model registry ADMIN-only; staff attachment download permission is mapped to RECEIVER+ADMIN. Training-run and user-admin routes are not registered in the current Backend.
+- Frontend: dedicated AdminLayout, role-aware sidebar, topbar/breadcrumb, responsive drawer, nested route guards and ADMIN-only dataset/model route gates. Citizen route/layout not changed.
+- Shared primitives: DataTable, Pagination, FilterControls, SearchInput, ConfirmationDialog and Notification; existing LoadingState/ErrorState/EmptyState reused.
+- Dashboard consumes actual summary/category APIs; no sample business records or fallback counts. Reports, Dataset and Model pages are route landing placeholders pending later workflow UI.
+- Backend authorization remains authoritative. Integration tests cover 401 anonymous, 403 Citizen, RECEIVER/ADMIN route matrix for report/dashboard, ADMIN-only dataset/model APIs and revoked-session 401.
+- No role/permission additions, business table, migration, schema, category or report status changes.
+- Verification remains pending Docker CI; do not mark acceptance complete before checks finish.

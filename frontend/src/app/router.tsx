@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { ROUTE_PATHS } from "./routePaths";
 import { RequireAuthentication } from "../features/auth/guards/RequireAuthentication";
 import { RequireRoles } from "../features/auth/guards/RequireRoles";
@@ -10,7 +10,10 @@ import { CitizenProfilePage } from "../features/citizen/profile/CitizenProfilePa
 import { CitizenReportCreatePage } from "../features/citizen/reports/CitizenReportCreatePage";
 import { CitizenReportHistoryPage } from "../features/citizen/reports/CitizenReportHistoryPage";
 import { CitizenReportDetailPage } from "../features/citizen/reports/CitizenReportDetailPage";
+import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
+import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
+import { AdminLayout } from "../shared/layouts/AdminLayout";
 import { PortalLayout } from "../shared/layouts/PortalLayout";
 
 export const router = createBrowserRouter([
@@ -75,7 +78,7 @@ export const router = createBrowserRouter([
     )
   },
   {
-    path: `${ROUTE_PATHS.citizen}/*`,
+    path: ROUTE_PATHS.citizen + "/*",
     element: (
       <RequireAuthentication>
         <RequireRoles allowedRoles={["CITIZEN"]}>
@@ -87,19 +90,64 @@ export const router = createBrowserRouter([
     )
   },
   {
-    path: `${ROUTE_PATHS.admin}/*`,
+    path: ROUTE_PATHS.admin,
     element: (
       <RequireAuthentication>
         <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
-          <PortalLayout portal="admin">
-            <PortalFoundationPage portal="admin" />
-          </PortalLayout>
+          <AdminLayout />
         </RequireRoles>
       </RequireAuthentication>
-    )
-  },
-  {
-    path: "*",
-    element: <NotFoundPage />
+    ),
+    children: [
+      {
+        index: true,
+        element: <Navigate to={ROUTE_PATHS.adminDashboard} replace />
+      },
+      {
+        path: "dashboard",
+        element: <AdminDashboardPage />
+      },
+      {
+        path: "reports/*",
+        element: (
+          <AdminSectionPage
+            eyebrow="ADMIN PORTAL / REPORTS"
+            title="Quản lý phản ánh"
+            description="Khu vực làm việc dành cho cán bộ tiếp nhận và quản trị viên."
+            apiDescription="Backend hiện cung cấp API báo cáo, dự đoán, lịch sử review, chuyển trạng thái và bản đồ cho role RECEIVER hoặc ADMIN."
+          />
+        )
+      },
+      {
+        path: "datasets/*",
+        element: (
+          <RequireRoles allowedRoles={["ADMIN"]}>
+            <AdminSectionPage
+              eyebrow="ADMIN PORTAL / DATA MANAGEMENT"
+              title="Quản lý bộ dữ liệu"
+              description="Quản lý dataset và các mẫu dữ liệu theo phiên bản."
+              apiDescription="API quản lý dataset và samples hiện chỉ cho phép role ADMIN."
+            />
+          </RequireRoles>
+        )
+      },
+      {
+        path: "models/*",
+        element: (
+          <RequireRoles allowedRoles={["ADMIN"]}>
+            <AdminSectionPage
+              eyebrow="ADMIN PORTAL / MODEL REGISTRY"
+              title="Quản lý mô hình AI"
+              description="Theo dõi model registry và vòng đời phiên bản mô hình."
+              apiDescription="API model registry hiện chỉ cho phép role ADMIN; giao diện này chưa thực hiện thao tác thay đổi trạng thái mô hình."
+            />
+          </RequireRoles>
+        )
+      },
+      {
+        path: "*",
+        element: <NotFoundPage />
+      }
+    ]
   }
 ]);
