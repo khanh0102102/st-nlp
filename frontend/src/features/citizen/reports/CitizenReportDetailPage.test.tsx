@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../shared/api/apiError";
 import { citizenReportApi } from "./reportApi";
 import { CitizenReportDetailPage } from "./CitizenReportDetailPage";
 
@@ -88,7 +89,7 @@ describe("CitizenReportDetailPage", () => {
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
       writable: true,
-      value: vi.fn(() => "blob:citizen-attachment")
+      value: vi.fn(() => "blob:citizen-preview")
     });
     Object.defineProperty(URL, "revokeObjectURL", {
       configurable: true,
@@ -117,14 +118,19 @@ describe("CitizenReportDetailPage", () => {
         }
       ]
     } as never);
+    mockedApi.downloadAttachment.mockResolvedValue(
+      new Blob(["verified image bytes"], { type: "image/png" })
+    );
   });
 
-  it("keeps AI suggestion separate from the final reviewed category and renders safe detail fields", async () => {
+  it("keeps AI suggestion separate from final review and shows model metadata without internal IDs", async () => {
     renderPage();
 
     expect(await screen.findByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeTruthy();
     expect(screen.getAllByText(/TRAFFIC_LIGHTS/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Hư hỏng mặt đường")).toBeTruthy();
+    expect(screen.getByText(/Phiên bản mô hình: model-v1/)).toBeTruthy();
+    expect(screen.getByText(/Thời điểm dự đoán:/)).toBeTruthy();
     expect(screen.getByText(/Xác suất mô hình chưa hiệu chỉnh/)).toBeTruthy();
     expect(screen.getByTestId("saved-location").textContent).toBe("15.123456,108.234567");
     expect(screen.getByText("Cán bộ đã xem xét phân loại")).toBeTruthy();
@@ -132,17 +138,85 @@ describe("CitizenReportDetailPage", () => {
     expect(screen.queryByText("internal-preprocessing-id")).toBeNull();
   });
 
-  it("downloads the private attachment through the owner-scoped API action", async () => {
-    mockedApi.downloadAttachment.mockResolvedValue(new Blob(["image"]));
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
-
+  it("previews a private attachment and opens an enlarged view", async () => {
     renderPage();
-    await screen.findByText("evidence.png");
+
+    const preview = await screen.findByRole("img", { name: "evidence.png" });
+    expect(preview.getAttribute("src")).toBe("blob:citizen-preview");
+    expect(mockedApi.downloadAttachment).toHaveBeenCalledWith(
+      "report-1",
+      "attachment-1",
+      expect.any(AbortSignal)
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Xem ảnh kích thước lớn: evidence.png" }));
+    expect(screen.getByRole("dialog", { name: "Ảnh minh chứng evidence.png" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("downloads the private image blob without constructing a public storage URL", async () => {
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    renderPage();
+
+    await screen.findByRole("img", { name: "evidence.png" });
     fireEvent.click(screen.getByRole("button", { name: "Tải ảnh" }));
 
-    await waitFor(() => {
-      expect(mockedApi.downloadAttachment).toHaveBeenCalledWith("report-1", "attachment-1");
-    });
+    expect(anchorClick).toHaveBeenCalled();
+    expect(mockedApi.downloadAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers retry when the private attachment endpoint fails", async () => {
+    mockedApi.downloadAttachment.mockRejectedValueOnce(new Error("attachment unavailable"));
+    renderPage();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    mockedApi.downloadAttachment.mockResolvedValue(
+      new Blob(["verified image bytes"], { type: "image/png" })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Thử tải lại ảnh" }));
+
+    expect(await screen.findByRole("img", { name: "evidence.png" })).toBeTruthy();
+  });
+
+  it("handles reports without attachments or coordinates and displays a real pending prediction", async () => {
+    mockedApi.getReport.mockResolvedValue({
+      data: {
+        ...reportDetail.data,
+        address: null,
+        latitude: null,
+        longitude: null,
+        final_category: null
+      },
+      attachments: []
+    } as never);
+    mockedApi.getPrediction.mockResolvedValue({
+      data: {
+        ...prediction,
+        predicted_category: null,
+        confidence_value: null,
+        confidence_type: null,
+        model_version: null,
+        inference_status: "PENDING",
+        needs_review: true
+      }
+    } as never);
+
+    renderPage();
+
+    expect(await screen.findByText("Không có ảnh minh chứng đã tải lên thành công.")).toBeTruthy();
+    expect(screen.getByText("Người gửi không cung cấp tọa độ cho phản ánh này.")).toBeTruthy();
+    expect(screen.getByText("AI đang xử lý")).toBeTruthy();
+    expect(screen.getByText(/Chưa có danh mục cuối cùng được cán bộ xác nhận/)).toBeTruthy();
+    expect(screen.queryByTestId("saved-location")).toBeNull();
+  });
+
+  it("does not claim a prediction exists when backend returns 404", async () => {
+    mockedApi.getPrediction.mockRejectedValue(new ApiError("Prediction not found.", { status: 404 }));
+    renderPage();
+
+    expect(await screen.findByText(/Chưa có bản ghi dự đoán AI được lưu/)).toBeTruthy();
+    expect(screen.queryByText("AI đã phân loại thành công")).toBeNull();
   });
 
   it("preserves the report detail when prediction or timeline reads are temporarily unavailable", async () => {
@@ -152,11 +226,11 @@ describe("CitizenReportDetailPage", () => {
     renderPage();
 
     expect(await screen.findByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeTruthy();
-    expect(screen.getByText(/Chưa tải được kết quả AI/)).toBeTruthy();
+    expect(screen.getByText(/Không thể tải kết quả AI lúc này/)).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("Lịch sử cập nhật hiện chưa khả dụng");
   });
 
-  it("does not show fabricated details when the owner-scoped detail API fails", async () => {
+  it("does not show fabricated details when the owner-scoped detail API fails and offers retry", async () => {
     mockedApi.getReport.mockRejectedValue(new Error("not found"));
 
     renderPage();
@@ -164,5 +238,6 @@ describe("CitizenReportDetailPage", () => {
     expect(await screen.findByText("Không thể mở phản ánh")).toBeTruthy();
     expect(screen.queryByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeNull();
     expect(screen.getByRole("link", { name: "Quay lại lịch sử phản ánh" }).getAttribute("href")).toBe("/citizen/reports");
+    expect(screen.getByRole("button", { name: "Thử lại" })).toBeTruthy();
   });
 });

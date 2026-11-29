@@ -832,14 +832,31 @@ def list_my_reports(
     # owner identifier from query parameters or the frontend.
     base = select(Report).where(Report.user_id == user.id)
     total = session.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = session.scalars(
-        base.order_by(desc(Report.created_at), desc(Report.id))
-        .offset((page - 1) * page_size).limit(page_size)
+    # Fetch the latest persisted inference status in the same bounded page
+    # query. A scalar subquery uses the report/created_at prediction index and
+    # does not expose prediction internals or load the full prediction history.
+    latest_prediction_status = (
+        select(Prediction.inference_status)
+        .where(Prediction.report_id == Report.id)
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
+        .limit(1)
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        select(Report, latest_prediction_status.label("latest_prediction_status"))
+        .where(Report.user_id == user.id)
+        .order_by(desc(Report.created_at), desc(Report.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
+    page_reports = [report for report, _ in rows]
 
-    # Load final categories in one bounded query for this page. This avoids an
-    # N+1 lookup and keeps the human-reviewed label distinct from AI prediction.
-    category_ids = {row.final_category_id for row in rows if row.final_category_id}
+    # Load human-reviewed final categories in one bounded query for this page.
+    category_ids = {
+        report.final_category_id
+        for report in page_reports
+        if report.final_category_id
+    }
     categories = (
         {
             category.id: category
@@ -849,11 +866,18 @@ def list_my_reports(
         }
         if category_ids else {}
     )
+
+    data = []
+    for report, prediction_status in rows:
+        payload = _report_payload(
+            report,
+            categories.get(report.final_category_id),
+        )
+        payload["latest_prediction_status"] = prediction_status
+        data.append(payload)
+
     return {
-        "data": [
-            _report_payload(row, categories.get(row.final_category_id))
-            for row in rows
-        ],
+        "data": data,
         "meta": {"page": page, "page_size": page_size, "total": total},
     }
 

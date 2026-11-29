@@ -1321,3 +1321,204 @@ a:focus-visible {
     width: 100%;
   }
 }
+
+
+/* Prompt 11 completeness: server-side history controls and private image gallery */
+.citizen-content-actions {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.citizen-history-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.citizen-history-toolbar .citizen-history-meta {
+  margin: 0;
+}
+.citizen-page-size-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: #60778a;
+  font-size: 12px;
+  font-weight: 700;
+}
+.citizen-page-size-control select {
+  min-height: 36px;
+  padding: 6px 28px 6px 10px;
+  border: 1px solid #cbd8e3;
+  border-radius: 8px;
+  background: #fff;
+  color: #294861;
+  font: inherit;
+}
+.citizen-report-location {
+  margin: -5px 0 0;
+  color: #6b8092;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.citizen-detail-inline-error {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+.citizen-detail-inline-error p {
+  margin: 0;
+}
+.citizen-attachment-item {
+  align-items: stretch;
+  display: grid;
+  grid-template-columns: minmax(130px, 190px) minmax(0, 1fr);
+  gap: 15px;
+}
+.citizen-attachment-preview {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: center;
+  min-height: 130px;
+  border-radius: 9px;
+  background: #f2f6f9;
+}
+.citizen-attachment-thumbnail-button {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 130px;
+  padding: 8px;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #315e7d;
+  cursor: zoom-in;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+}
+.citizen-attachment-thumbnail-button:focus-visible {
+  outline: 3px solid #6b9bbb;
+  outline-offset: -3px;
+}
+.citizen-attachment-thumbnail {
+  display: block;
+  max-width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+}
+.citizen-attachment-thumbnail-placeholder,
+.citizen-attachment-preview-error {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding: 12px;
+  color: #718598;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.citizen-attachment-preview-error {
+  color: #8a4b3b;
+}
+.citizen-attachment-preview-error .button {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 11px;
+}
+.citizen-attachment-details {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: start;
+  gap: 6px;
+}
+.citizen-attachment-details strong {
+  color: #294861;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.citizen-attachment-details span,
+.citizen-attachment-details time {
+  color: #718598;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.citizen-attachment-details .button {
+  margin-top: 4px;
+}
+.citizen-image-lightbox {
+  position: fixed;
+  z-index: 2000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(8, 19, 29, 0.86);
+}
+.citizen-image-lightbox-content {
+  display: grid;
+  width: min(100%, 1100px);
+  max-height: 100%;
+  gap: 12px;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: #10283a;
+}
+.citizen-image-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #fff;
+  font-size: 12px;
+}
+.citizen-image-lightbox-content > img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 130px);
+  margin: 0 auto;
+  object-fit: contain;
+}
+@media (max-width: 600px) {
+  .citizen-history-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .citizen-attachment-item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .citizen-attachment-preview {
+    min-height: 115px;
+  }
+  .citizen-attachment-thumbnail {
+    max-height: 190px;
+  }
+  .citizen-attachment-details .button {
+    width: 100%;
+  }
+  .citizen-image-lightbox {
+    padding: 8px;
+  }
+  .citizen-image-lightbox-content {
+    padding: 10px;
+  }
+}
+
+.citizen-report-prediction-status {
+  margin: -7px 0 0;
+  color: #60778a;
+  font-size: 11px;
+  line-height: 1.55;
+}

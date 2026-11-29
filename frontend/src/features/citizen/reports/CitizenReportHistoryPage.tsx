@@ -7,7 +7,7 @@ import { LoadingState } from "../../../shared/components/LoadingState";
 import { citizenReportApi } from "./reportApi";
 import type { CitizenReport, CitizenReportListResponse } from "./reportTypes";
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 const STATUS_LABELS: Record<string, string> = {
   SUBMITTED: "Đã tiếp nhận",
@@ -28,40 +28,65 @@ function formatDate(value: string): string {
 }
 
 function reportSummary(report: CitizenReport): string {
-  const normalized = report.raw_content.replace(/\s+/g, " ").trim();
+  const normalized = report.raw_content.replace(/\\s+/g, " ").trim();
   return normalized.length > 180 ? normalized.slice(0, 177) + "…" : normalized;
+}
+
+function reportLocation(report: CitizenReport): string {
+  if (report.address) return report.address;
+  if (report.latitude !== null && report.longitude !== null) {
+    return `WGS84 · ${report.latitude}, ${report.longitude}`;
+  }
+  return "Chưa cung cấp vị trí";
+}
+
+function predictionStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case "PENDING": return "AI đang xử lý";
+    case "SUCCEEDED": return "AI đã phân loại thành công";
+    case "INSUFFICIENT_INFORMATION": return "AI chưa đủ thông tin";
+    case "INVALID_INPUT": return "Nội dung không hợp lệ với bộ phân loại";
+    case "INFERENCE_FAILED": return "AI chưa thể hoàn tất phân loại";
+    default: return status ? "Trạng thái AI: " + status : "Chưa có bản ghi prediction";
+  }
 }
 
 export function CitizenReportHistoryPage() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [reloadVersion, setReloadVersion] = useState(0);
   const [response, setResponse] = useState<CitizenReportListResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadReports = useCallback(async (signal?: AbortSignal) => {
+  const loadReports = useCallback(async (signal: AbortSignal) => {
     setIsLoading(true);
     setLoadError(null);
     try {
-      const result = await citizenReportApi.listReports(page, PAGE_SIZE, signal);
-      if (!signal?.aborted) setResponse(result);
+      const result = await citizenReportApi.listReports(page, pageSize, signal);
+      if (!signal.aborted) setResponse(result);
     } catch {
-      if (!signal?.aborted) {
+      if (!signal.aborted) {
         setLoadError("Không thể tải lịch sử phản ánh. Vui lòng kiểm tra kết nối và thử lại.");
       }
     } finally {
-      if (!signal?.aborted) setIsLoading(false);
+      if (!signal.aborted) setIsLoading(false);
     }
-  }, [page]);
+  }, [page, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadReports(controller.signal);
     return () => controller.abort();
-  }, [loadReports]);
+  }, [loadReports, reloadVersion]);
 
   const reports = response?.data ?? [];
   const total = response?.meta.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function refresh(): void {
+    setReloadVersion((current) => current + 1);
+  }
 
   return (
     <section className="citizen-history-page" aria-labelledby="citizen-history-title">
@@ -70,6 +95,14 @@ export function CitizenReportHistoryPage() {
         <h1 id="citizen-history-title">Lịch sử phản ánh</h1>
         <p>Theo dõi những phản ánh bạn đã gửi, trạng thái xử lý và kết quả phân loại được công bố.</p>
         <div className="citizen-content-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={isLoading}
+            onClick={refresh}
+          >
+            Làm mới
+          </button>
           <Link className="button button-primary" to={ROUTE_PATHS.citizenReportNew}>
             Gửi phản ánh mới
           </Link>
@@ -81,7 +114,7 @@ export function CitizenReportHistoryPage() {
         <ErrorState
           title="Không thể tải lịch sử"
           message={loadError}
-          onRetry={() => void loadReports()}
+          onRetry={refresh}
         />
       ) : null}
 
@@ -99,9 +132,27 @@ export function CitizenReportHistoryPage() {
 
       {!isLoading && !loadError && total > 0 ? (
         <>
-          <div className="citizen-history-meta" aria-live="polite">
-            Có {total.toLocaleString("vi-VN")} phản ánh
+          <div className="citizen-history-toolbar">
+            <div className="citizen-history-meta" aria-live="polite">
+              Có {total.toLocaleString("vi-VN")} phản ánh
+            </div>
+            <label className="citizen-page-size-control">
+              Số phản ánh mỗi trang
+              <select
+                aria-label="Số phản ánh mỗi trang"
+                value={pageSize}
+                onChange={(event) => {
+                  setPage(1);
+                  setPageSize(Number(event.target.value));
+                }}
+              >
+                {PAGE_SIZE_OPTIONS.map((option) => (
+                  <option key={option} value={option}>{option}</option>
+                ))}
+              </select>
+            </label>
           </div>
+
           <ul className="citizen-report-list">
             {reports.map((report) => (
               <li className="citizen-report-list-item" key={report.id}>
@@ -114,6 +165,10 @@ export function CitizenReportHistoryPage() {
                     <time dateTime={report.submitted_at}>{formatDate(report.submitted_at)}</time>
                   </div>
                   <p className="citizen-report-summary">{reportSummary(report)}</p>
+                  <p className="citizen-report-location">{reportLocation(report)}</p>
+                  <p className="citizen-report-prediction-status">
+                    AI: {predictionStatusLabel(report.latest_prediction_status)}
+                  </p>
                   <div className="citizen-report-list-bottomline">
                     <span className={"citizen-report-status citizen-report-status-" + report.status.toLowerCase()}>
                       {STATUS_LABELS[report.status] ?? report.status}

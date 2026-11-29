@@ -187,6 +187,16 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-CIT-HIST-010 | Owner tải ảnh minh chứng | Binary được trả từ private attachment API, checksum và private/no-store policy được giữ nguyên |
 | TC-CIT-HIST-011 | Người khác tải ảnh minh chứng | Trả 404; không đọc, thay đổi hoặc xóa metadata/file của owner |
 | TC-CIT-HIST-012 | Frontend list/detail | Loading, empty, error/retry, pagination, AI/final-label separation và private attachment download hoạt động đúng theo API contract |
+| TC-CIT-HIST-013 | Citizen đổi page size/refresh lịch sử | Frontend gửi page/page_size mới lên API, refresh tải lại đúng trang; không tự pagination/search/filter phía client |
+| TC-CIT-HIST-014 | Citizen xem trạng thái AI trong report list | `latest_prediction_status` phản ánh prediction row mới nhất; null khi không có row; không suy luận category |
+| TC-CIT-HIST-015 | Citizen xem ảnh | Preview/lightbox/download đều lấy Blob qua private attachment endpoint; không có public storage URL |
+| TC-CIT-HIST-016 | Attachment preview endpoint lỗi hoặc ảnh không giải mã được | Hiển thị lỗi; retry fetch được; metadata và file gốc không bị thay đổi |
+| TC-CIT-HIST-017 | Citizen dùng attachment ID của report khác với report_id hiện tại | Trả 404 kể cả khi cả hai report thuộc cùng citizen; không đọc file và không ghi audit download |
+| TC-CIT-HIST-018 | Attachment endpoint không có session / sai role | Không session trả 401; role không phải CITIZEN trả 403 |
+| TC-CIT-HIST-019 | Report chưa có prediction row | Prediction API trả 404; UI hiển thị chưa có prediction được lưu, không tạo dữ liệu giả |
+| TC-CIT-HIST-020 | Citizen gọi PATCH report detail để sửa raw_content | Method không được hỗ trợ; GET detail và DB vẫn giữ nguyên nội dung gốc |
+| TC-CIT-HIST-021 | Citizen gọi Admin report API | Trả 403; không lộ dữ liệu quản trị |
+
 
 ## 14. Report, attachment, review and dashboard API
 

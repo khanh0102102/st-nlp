@@ -13,6 +13,7 @@ export interface CitizenReport {
   longitude: number | null;
   status: string;
   final_category: CitizenReportCategory | null;
+  latest_prediction_status?: string | null;
   submitted_at: string;
   created_at: string;
   updated_at: string;

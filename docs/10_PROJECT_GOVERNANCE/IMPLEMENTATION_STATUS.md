@@ -168,6 +168,15 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Alembic fresh migration, downgrade and re-upgrade; seed checks; ML trainer CLI smoke; Compose application startup; frontend/API health, liveness and readiness checks: PASS.
 - This is automated CI acceptance for Prompt 11 code. It is not production deployment or live manual user acceptance. Main has not been changed.
 
+## PROMPT 11 — Extended acceptance coverage (current branch)
+
+- Report history now selects backend `page_size` (10/20/50), refreshes by re-requesting the current server page, and displays actual address/WGS84 summary plus the most recent persisted `latest_prediction_status`.
+- The Citizen list API remains limited to `page` and `page_size`; search/status filters are not exposed because the endpoint does not implement them.
+- Detail now shows model version and prediction timestamp when supplied, distinguishes a missing persisted prediction (404) from a temporary service error, and offers retry for detail/prediction/timeline.
+- Attachment preview, enlarged lightbox and download use the protected binary endpoint through the authenticated API client. Blob URLs exist only in page memory and are revoked on unmount. Load/decode failure is surfaced with retry where the fetch can be retried.
+- Additional integration tests cover attachment ID belonging to another report ID (even for the same owner), unknown attachment (404), no session (401), wrong role (403), Citizen denial on Admin API, no prediction row (404), and read-only `raw_content`.
+- This extension has not yet been run through Docker CI at this documentation snapshot. No database schema, migration or storage-policy change was made.
+
 ## Next implementation work
 
 1. Mở rộng DB integration tests cho CNN/LSTM training lifecycle và kiểm tra rollback/cleanup khi training thất bại; NB/SVM synthetic-data path đã có test end-to-end.

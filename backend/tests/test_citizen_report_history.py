@@ -156,7 +156,9 @@ def test_citizen_report_list_is_paginated_and_includes_only_reviewed_final_categ
     reviewed = rows[str(reviewed_report.id)]
     pending = next(item for item in body["data"] if item["id"] != str(reviewed_report.id))
     assert reviewed["final_category"]["category_code"] == category.category_code
+    assert reviewed["latest_prediction_status"] == "INFERENCE_FAILED"
     assert pending["final_category"] is None
+    assert pending["latest_prediction_status"] == "INFERENCE_FAILED"
 
     assert second_page.status_code == 200
     assert second_page.json()["meta"] == {"page": 2, "page_size": 1, "total": 2}
@@ -291,3 +293,87 @@ def test_citizen_timeline_exposes_only_public_status_and_review_summaries(
         assert "reviewer_id" not in event
         assert "note" not in event
         assert "model_version_id" not in event
+
+
+def test_citizen_list_rejects_page_size_above_backend_limit(
+    db_session: Session,
+) -> None:
+    citizen = _user(db_session, "CITIZEN")
+    previous = _override(db_session, citizen)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/citizen/reports?page=1&page_size=101")
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 422
+
+
+def test_citizen_report_detail_does_not_offer_raw_content_mutation(
+    db_session: Session,
+) -> None:
+    citizen = _user(db_session, "CITIZEN")
+    report = _report(db_session, citizen, "Nội dung gốc bất biến tiếng Việt.")
+    original_content = report.raw_content
+    previous = _override(db_session, citizen)
+    try:
+        with TestClient(app) as client:
+            attempted_change = client.patch(
+                f"/api/v1/citizen/reports/{report.id}",
+                json={"raw_content": "Nội dung đã bị sửa trái phép."},
+            )
+            detail = client.get(f"/api/v1/citizen/reports/{report.id}")
+    finally:
+        _restore(previous)
+
+    assert attempted_change.status_code == 405
+    assert detail.status_code == 200
+    assert detail.json()["data"]["raw_content"] == original_content
+    db_session.refresh(report)
+    assert report.raw_content == original_content
+
+
+def test_citizen_gets_404_when_no_prediction_record_has_been_persisted(
+    db_session: Session,
+) -> None:
+    citizen = _user(db_session, "CITIZEN")
+    report = Report(
+        user_id=citizen.id,
+        raw_content="Phản ánh chưa có bản ghi prediction.",
+        status="SUBMITTED",
+    )
+    db_session.add(report)
+    db_session.flush()
+    previous = _override(db_session, citizen)
+    try:
+        with TestClient(app) as client:
+            response = client.get(f"/api/v1/citizen/reports/{report.id}/prediction")
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Prediction not found."
+
+    previous = _override(db_session, citizen)
+    try:
+        with TestClient(app) as client:
+            listing = client.get("/api/v1/citizen/reports")
+    finally:
+        _restore(previous)
+    assert listing.status_code == 200
+    summary = next(item for item in listing.json()["data"] if item["id"] == str(report.id))
+    assert summary["latest_prediction_status"] is None
+
+
+def test_citizen_cannot_call_admin_report_api(
+    db_session: Session,
+) -> None:
+    citizen = _user(db_session, "CITIZEN")
+    previous = _override(db_session, citizen)
+    try:
+        with TestClient(app) as client:
+            response = client.get("/api/v1/admin/reports")
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 403

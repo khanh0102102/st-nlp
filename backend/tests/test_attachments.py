@@ -641,3 +641,99 @@ def test_invalid_storage_key_cannot_escape_private_root(tmp_path) -> None:
     with pytest.raises(HTTPException) as exc:
         attachments_module._storage_target(root, "../../outside")
     assert exc.value.status_code == 404
+
+
+def test_citizen_cannot_use_attachment_id_from_another_report_even_when_both_reports_are_owned(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    storage, audit = _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    requested_report = _report(db_session, user)
+    attachment_report = _report(db_session, user)
+    row, content = _attachment(db_session, attachment_report)
+    storage.mkdir(parents=True, exist_ok=True)
+    target = storage / row.storage_key
+    target.write_bytes(content)
+    previous = _override_dependencies(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{requested_report.id}/attachments/{row.id}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 404
+    assert target.read_bytes() == PNG_BYTES
+    assert audit == []
+
+
+def test_citizen_attachment_download_returns_404_for_unknown_attachment(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    report = _report(db_session, user)
+    previous = _override_dependencies(db_session, user)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{uuid4()}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 404
+
+
+def test_citizen_attachment_download_requires_active_citizen_session(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    report = _report(db_session, user)
+    previous = app.dependency_overrides.copy()
+    # Do not override get_current_user: the request has no authenticated session cookie.
+    app.dependency_overrides[get_db] = lambda: db_session
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{uuid4()}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 401
+
+
+def test_non_citizen_role_cannot_download_citizen_attachment(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _runtime(monkeypatch, tmp_path)
+    owner = _citizen(db_session)
+    receiver = User(
+        email=f"attachment-non-citizen-{uuid4().hex}@example.test",
+        display_name="Receiver",
+        role_codes=["RECEIVER"],
+    )
+    db_session.add(receiver)
+    db_session.flush()
+    report = _report(db_session, owner)
+    previous = _override_dependencies(db_session, receiver)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{uuid4()}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 403
