@@ -698,7 +698,6 @@ def test_malformed_ml_payload_is_stored_as_failed_and_get_matches_post(
     assert latest.json()["data"]["error_code"] == "ML_RESPONSE_MALFORMED"
 
 
-
 def test_report_creation_requires_an_authenticated_citizen(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
