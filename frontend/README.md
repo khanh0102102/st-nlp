@@ -28,7 +28,11 @@ includes the exact frontend origin.
 
 ## Dependencies and checks
 
-The committed `package-lock.json` pins transitive npm dependencies. When changing
+For deterministic installs, generate and commit `frontend/package-lock.json` from
+the Node 26 container. The current feature branch does not yet track that generated
+file; CI generates it in the runner and uploads it as the `frontend-package-lock`
+artifact. Until the lockfile is committed, Docker builds fall back to `npm install`
+on a fresh clone and use `npm ci` when the lockfile is present. When changing
 Frontend dependencies, update the lockfile inside the Node 26 container:
 
 ```sh

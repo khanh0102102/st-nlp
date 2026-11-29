@@ -7,25 +7,22 @@ Ngày cập nhật: 2026-11-29
 - Repository: https://github.com/khanh0102102/st-nlp
 - Base branch: main — chưa được thay đổi trong đợt triển khai này.
 - Working branch: feature/frontend-foundation (created from the current main HEAD; not merged).
-- Code snapshot đã được Docker CI xác minh: `e89f9287ac07e83094eda0aa3f7cc65b9ec15963`.
-- Branch compare sau đồng bộ tài liệu: feature/project-foundation ahead 31, behind 0 so với main.
+- Code snapshot cho Frontend Foundation đã được Docker CI xác minh: `940e7e4d9f268805175e573ab13bfb682c3817e8` (CI run #46231579149, SUCCESS).
+- Working branch `feature/frontend-foundation` được tạo từ main HEAD `2dc0783a43737349ff947edd9d1fd25c40949908`; `main` không thay đổi.
 - Không tự tạo/merge PR; việc đưa feature vào main cần được chủ dự án duyệt.
 
 ### CI evidence
 
-GitHub Actions run #26 (46146303002), conclusion success, trên commit `e89f9287ac07e83094eda0aa3f7cc65b9ec15963`.
+GitHub Actions run [#46231579149](https://github.com/khanh0102102/st-nlp/actions/runs/46231579149), conclusion SUCCESS, trên commit `940e7e4d9f268805175e573ab13bfb682c3817e8`.
 
 | Hạng mục | Kết quả | Ghi chú |
 |---|---|---|
-| Compose validation | PASS | Run #26: docker compose config --quiet |
-| Docker builds | PASS | App, backend test, CPU ML test và training images |
-| Fresh PostgreSQL migration | PASS | `0001 -> 0002` trên PostgreSQL Docker |
-| Upgrade/downgrade | PASS | `0002 -> 0001 -> 0002` |
-| Seed danh mục | PASS | Xác minh chính xác 11 category sau migration |
-| Backend pytest | PASS | **61 passed, 1 skipped** trong API runtime image |
+| Compose validation | PASS | Run #46231579149: `docker compose config --quiet` |
+| Docker builds | PASS | Web, frontend-test, API, backend-test, CPU ML test và trainer images |
+| Frontend | PASS | TypeScript strict + ESLint; **5 test files, 22 tests passed** |
+| Fresh PostgreSQL migration | PASS | Alembic migration upgrade/seed/downgrade/re-upgrade |
+| Backend pytest | PASS | **132 passed, 1 skipped** trong API test image |
 | Neural component tests | PASS | **8 passed** trong CPU ML test image |
-| Report/review DB integrity | PASS | TestClient + PostgreSQL; raw content, role guard, transaction pair và append-only review |
-| Model Registry | PASS | Unique ACTIVE index, concurrent activation và rollback lifecycle tests |
 | ML trainer CLI smoke | PASS | `python -m app.ml.cli --help` qua Compose profile |
 | Application startup | PASS | API và web khởi động trong Docker Compose |
 | Health checks | PASS | frontend `/health`, API `/health/live` và `/health/ready` |
@@ -50,7 +47,7 @@ Test bị skip trong backend image là module phụ thuộc PyTorch; neural test
 | CNN 1D / BiLSTM | PARTIAL | Model components, CPU artifact load/predict, short-sequence tests; 8 tests pass; training lifecycle trên dataset/database chưa E2E verified |
 | Training orchestration | PARTIAL | NB/SVM end-to-end trên synthetic frozen DB dataset đã test, gồm run/metrics/model/artifact; CNN/LSTM và real/approved dataset training vẫn chưa E2E verified |
 | Inference integration | NOT_STARTED / BLOCKED | Chưa có authenticated inference service hoàn chỉnh và active model; không tạo prediction giả khi thiếu model |
-| Frontend | PARTIAL | Prompt 07 foundation branch adds React Router, typed API client, cookie-session/CSRF Auth Context, role guards, shared layouts/states, Vitest/Testing Library tests and Docker test/dev profiles; Citizen/Admin business screens remain incomplete and this branch CI is pending |
+| Frontend | PARTIAL (Prompt 07 foundation verified) | React Router, typed API client, cookie-session/CSRF Auth Context, role guards, shared layouts/navigation/states, Vitest/Testing Library and Docker dev/test/tools profiles; CI #46231579149 SUCCESS (22 Frontend tests). Citizen/Admin business screens remain incomplete. npm lockfile generated/uploaded as CI artifact, not yet committed. |
 | Full integration / E2E | NOT_STARTED | Chưa chứng minh trọn luồng citizen report → review → frozen dataset → training → active inference |
 | Production readiness | NOT_READY | OAuth, secrets, persistent storage, monitoring, backups, security review, NFR và deployment còn mở |
 
@@ -82,20 +79,21 @@ Milestone 1: **DONE trong phạm vi 14 tiêu chí của milestone**, với bằn
 
 **Branch:** `feature/frontend-foundation`  
 **Base:** `main` at `2dc0783a43737349ff947edd9d1fd25c40949908`  
-**Merge state:** not merged  
-**Verification:** awaiting Docker CI for this branch; do not mark DONE before CI completes.
+**Code commit verified:** `940e7e4d9f268805175e573ab13bfb682c3817e8`  
+**CI:** [run #46231579149 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46231579149)  
+**Merge state:** not merged
 
 Source scope added:
 - Application routing, public sign-in entry, protected Citizen/Admin route trees and role guards.
 - Central API client with same-origin base URL, credentials, typed HTTP errors, request IDs, timeout, CSRF enforcement for unsafe methods, binary response helper and 401 session notification.
 - Auth Context that restores the Backend cookie session through `/api/v1/auth/me`, obtains the signed CSRF token from `/api/v1/auth/csrf`, and keeps it in memory only.
 - Shared loading, error, empty and success states; responsive base shell and keyboard focus/skip-link styling.
-- Frontend unit tests for API client, Auth Context, route guards and shared state components.
-- Docker-only Vite development and frontend-test profiles, plus a CI step for type-check, lint and unit tests.
+- Frontend unit tests for API client, Auth Context, route guards, shared state components and portal navigation (5 files, 22 tests passed in Docker CI).
+- Docker-only Vite development, frontend-test and tools profiles; Vite same-origin API proxy; CI runs type-check, lint, unit tests and uploads a generated npm lockfile artifact.
 
 No Citizen business forms, profile editing, report history, attachment workflow or Admin business modules were added. No Backend, Database, migration or API contract was changed.
 
-Known reproducibility gap: package versions are directly pinned, but `frontend/package-lock.json` is still absent. A Docker build resolves transitive npm dependencies at build time; this remains a follow-up before reproducible release builds.
+Known reproducibility gap: `frontend/package-lock.json` is generated in Node 26 Docker/CI and uploaded as artifact `frontend-package-lock`, but it is not yet tracked in Git. CI used the generated lockfile with `npm ci`; a fresh clone without the lockfile falls back to `npm install`. Commit the generated lockfile before claiming deterministic npm installs for all contributors. Python transitive dependencies also remain without a complete hash lock.
 
 ## ML implementation detail
 

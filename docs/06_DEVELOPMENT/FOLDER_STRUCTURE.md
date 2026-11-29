@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 |
+| Phiên bản | 1.2 |
 | Trạng thái | Frontend foundation implemented; remaining feature folders are planned |
 
 ## 1. Cấu trúc repository cấp cao
