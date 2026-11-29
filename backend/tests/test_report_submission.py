@@ -98,17 +98,25 @@ def test_report_endpoint_without_ml_service_persists_original_text_and_failure(
     user = _citizen(db_session)
     previous = _client_for(db_session, user)
 
+    detail_response = None
     try:
         with TestClient(app) as client:
             response = client.post(
                 "/api/v1/citizen/reports",
                 json={"raw_content": submitted_text},
             )
+            if response.status_code == 201:
+                report_id = response.json()["data"]["id"]
+                detail_response = client.get(f"/api/v1/citizen/reports/{report_id}")
     finally:
         _restore_overrides(previous)
 
     assert response.status_code == 201
     body = response.json()
+    assert detail_response is not None
+    assert detail_response.status_code == 200
+    assert detail_response.json()["data"] == body["data"]
+    assert detail_response.json()["attachments"] == []
     assert set(body) == {"data", "meta"}
     assert body["data"]["raw_content"] == submitted_text
     assert set(body["meta"]) == {"prediction", "audit_event_recorded"}
