@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 import app.api.attachments as attachments_module
 from app.api.dependencies import get_current_user, get_db
+from app.core.sessions import SESSION_COOKIE_NAME, create_session_token
 from app.db.models import Report, ReportAttachment, User
 from app.infrastructure.database import SessionLocal, engine
 from app.main import app
@@ -737,3 +738,38 @@ def test_non_citizen_role_cannot_download_citizen_attachment(
         _restore_dependencies(previous)
 
     assert response.status_code == 403
+
+
+def test_attachment_download_rejects_revoked_citizen_session(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    _runtime(monkeypatch, tmp_path)
+    user = _citizen(db_session)
+    report = _report(db_session, user)
+    stale_token = create_session_token(user.id, user.session_version)
+
+    # Session rotation/revocation increments the persisted version. The old
+    # signed cookie remains cryptographically valid but must no longer authorize
+    # access to this private attachment endpoint.
+    user.session_version += 1
+    db_session.flush()
+
+    previous = app.dependency_overrides.copy()
+
+    def override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app, base_url="https://testserver") as client:
+            response = client.get(
+                f"/api/v1/citizen/reports/{report.id}/attachments/{uuid4()}",
+                cookies={SESSION_COOKIE_NAME: stale_token},
+            )
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous)
+
+    assert response.status_code == 401

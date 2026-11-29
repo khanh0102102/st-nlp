@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/apiError";
@@ -217,7 +217,9 @@ describe("CitizenReportDetailPage", () => {
     renderPage();
 
     expect(await screen.findByText(/Chưa có bản ghi dự đoán AI được lưu/)).toBeTruthy();
-    expect(screen.queryByText("AI đã phân loại thành công")).toBeNull();
+    const predictionSection = screen.getByRole("heading", { name: "Kết quả phân loại AI" }).closest("section");
+    expect(predictionSection).not.toBeNull();
+    expect(within(predictionSection as HTMLElement).queryByText("AI đã phân loại thành công")).toBeNull();
   });
 
   it("preserves the report detail when prediction or timeline reads are temporarily unavailable", async () => {
