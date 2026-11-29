@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/apiError";
 import { useAuth, type AuthContextValue } from "../../auth/AuthContext";
-import { CitizenProfilePage } from "./CitizenProfilePage";
+import { CitizenProfilePage, validateProfileInput } from "./CitizenProfilePage";
 import { citizenProfileApi } from "./profileApi";
 import type { CitizenProfileResponse } from "./profileTypes";
 
@@ -59,6 +59,12 @@ function renderPage() {
 }
 
 describe("CitizenProfilePage", () => {
+  it("rejects control characters in the display name", () => {
+    expect(validateProfileInput("Citizen\\u0001Name", "")).toBe(
+      "Tên hiển thị chứa ký tự không được hỗ trợ."
+    );
+  });
+
   beforeEach(() => {
     mockedUseAuth.mockReturnValue(authValue);
     mockedProfileApi.getProfile.mockReset();

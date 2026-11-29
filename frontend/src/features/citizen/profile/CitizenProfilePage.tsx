@@ -7,6 +7,16 @@ import { SuccessState } from "../../../shared/components/SuccessState";
 import { citizenProfileApi } from "./profileApi";
 import type { CitizenProfile, CitizenProfilePatch } from "./profileTypes";
 
+function hasUnsupportedControlCharacters(value: string): boolean {
+  for (const character of value) {
+    const codePoint = character.codePointAt(0) ?? 0;
+    if (codePoint < 32 || codePoint === 127) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function validateProfileInput(displayName: string, avatarUrl: string): string | null {
   if (displayName.length > 150) {
     return "Tên hiển thị không được vượt quá 150 ký tự.";
