@@ -140,7 +140,7 @@ describe("CitizenReportCreatePage", () => {
     renderPage();
     fireEvent.change(screen.getByLabelText(/Nội dung phản ánh/), { target: { value: "x".repeat(20_001) } });
     fireEvent.click(screen.getByRole("button", { name: "Gửi phản ánh" }));
-    expect(await screen.findByText(/20.000 ký tự/)).toBeTruthy();
+    expect(await screen.findByText("Nội dung không được vượt quá 20.000 ký tự.")).toBeTruthy();
     expect(mockedApi.createReport).not.toHaveBeenCalled();
   });
 
