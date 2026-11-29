@@ -8,6 +8,10 @@ export const API_PATHS = {
   },
   citizen: {
     profile: "/api/v1/citizen/profile",
-    reports: "/api/v1/citizen/reports"
+    reports: "/api/v1/citizen/reports",
+    reportDetail: (reportId: string) =>
+      `/api/v1/citizen/reports/${encodeURIComponent(reportId)}`,
+    reportAttachments: (reportId: string) =>
+      `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments`
   }
 } as const;
