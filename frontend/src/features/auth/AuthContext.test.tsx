@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../shared/api/apiError";
+import { apiClient } from "../../shared/api/apiClient";
 import { AuthProvider, useAuth } from "./AuthContext";
 import { authApi } from "./authApi";
 
@@ -23,6 +24,15 @@ const testUser = {
   role_codes: ["CITIZEN"],
   auth_provider: "GOOGLE"
 };
+
+function response(status: number, payload: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers({ "Content-Type": "application/json" }),
+    text: vi.fn().mockResolvedValue(JSON.stringify(payload))
+  } as unknown as Response;
+}
 
 function AuthProbe() {
   const {
@@ -90,6 +100,37 @@ describe("AuthProvider", () => {
 
     expect(screen.getByTestId("csrf-token").textContent).toBe("none");
     expect(mockedAuthApi.getCsrfToken).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the in-memory token when Backend rejects an expired CSRF proof", async () => {
+    mockedAuthApi.getCurrentUser.mockResolvedValue(testUser);
+    mockedAuthApi.getCsrfToken
+      .mockResolvedValueOnce({ csrf_token: "csrf-original" })
+      .mockResolvedValueOnce({ csrf_token: "csrf-rotated" });
+
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(response(403, { detail: "CSRF validation failed." }))
+      .mockResolvedValueOnce(response(201, { data: { id: "report-1" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>
+    );
+
+    await screen.findByText("authenticated");
+    await apiClient.post("/api/v1/citizen/reports", { raw_content: "Test" }, {
+      csrfToken: "csrf-original"
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("csrf-token").textContent).toBe("csrf-rotated");
+    });
+    expect(mockedAuthApi.getCsrfToken).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retryHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(retryHeaders.get("X-CSRF-Token")).toBe("csrf-rotated");
   });
 
   it("sends logout with the current CSRF token and clears the in-memory session", async () => {

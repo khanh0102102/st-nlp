@@ -9,7 +9,10 @@ import {
   type ReactNode
 } from "react";
 import { isUnauthorizedError, toErrorMessage } from "../../shared/api/apiError";
-import { subscribeToUnauthorized } from "../../shared/api/apiClient";
+import {
+  registerCsrfTokenProvider,
+  subscribeToUnauthorized
+} from "../../shared/api/apiClient";
 import { authApi } from "./authApi";
 import type { AuthenticatedUser, AuthStatus } from "./authTypes";
 
@@ -23,6 +26,7 @@ interface AuthState {
 type AuthAction =
   | { type: "loading" }
   | { type: "authenticated"; user: AuthenticatedUser; csrfToken: string }
+  | { type: "csrfRefreshed"; csrfToken: string }
   | { type: "anonymous" }
   | { type: "error"; message: string };
 
@@ -56,6 +60,10 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
         csrfToken: action.csrfToken,
         error: null
       };
+    case "csrfRefreshed":
+      return state.status === "authenticated"
+        ? { ...state, csrfToken: action.csrfToken }
+        : state;
     case "anonymous":
       return {
         status: "anonymous",
@@ -135,15 +143,25 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = subscribeToUnauthorized(() => {
+    const unsubscribeUnauthorized = subscribeToUnauthorized(() => {
       requestGeneration.current += 1;
       dispatch({ type: "anonymous" });
+    });
+
+    const unregisterCsrfProvider = registerCsrfTokenProvider(async () => {
+      const csrf = await authApi.getCsrfToken();
+      if (!csrf.csrf_token) {
+        throw new Error("Backend did not return a refreshed CSRF token.");
+      }
+      dispatch({ type: "csrfRefreshed", csrfToken: csrf.csrf_token });
+      return csrf.csrf_token;
     });
 
     void refreshSession();
 
     return () => {
-      unsubscribe();
+      unsubscribeUnauthorized();
+      unregisterCsrfProvider();
       requestGeneration.current += 1;
     };
   }, [refreshSession]);

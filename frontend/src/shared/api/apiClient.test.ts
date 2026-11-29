@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./apiError";
 import {
   apiClient,
+  registerCsrfTokenProvider,
   subscribeToUnauthorized
 } from "./apiClient";
 
@@ -75,6 +76,53 @@ describe("apiClient", () => {
     });
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refreshes an expired CSRF token and retries the unsafe request once", async () => {
+    const refreshToken = vi.fn().mockResolvedValue("csrf-refreshed");
+    const unregister = registerCsrfTokenProvider(refreshToken);
+    fetchMock
+      .mockResolvedValueOnce(mockResponse(403, { detail: "CSRF validation failed." }))
+      .mockResolvedValueOnce(mockResponse(201, { data: { id: "report-1" } }));
+
+    try {
+      const result = await apiClient.post<{ data: { id: string } }>(
+        "/api/v1/citizen/reports",
+        { raw_content: "Test" },
+        { csrfToken: "csrf-expired" }
+      );
+
+      expect(result.data.id).toBe("report-1");
+      expect(refreshToken).toHaveBeenCalledTimes(1);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const firstHeaders = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+      const retryHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+      expect(firstHeaders.get("X-CSRF-Token")).toBe("csrf-expired");
+      expect(retryHeaders.get("X-CSRF-Token")).toBe("csrf-refreshed");
+    } finally {
+      unregister();
+    }
+  });
+
+  it("does not refresh CSRF for unrelated forbidden responses", async () => {
+    const refreshToken = vi.fn().mockResolvedValue("csrf-refreshed");
+    const unregister = registerCsrfTokenProvider(refreshToken);
+    fetchMock.mockResolvedValue(
+      mockResponse(403, { detail: "A trusted Origin header is required." })
+    );
+
+    try {
+      await expect(
+        apiClient.post("/api/v1/citizen/reports", {}, { csrfToken: "csrf-value" })
+      ).rejects.toMatchObject({
+        status: 403,
+        message: "A trusted Origin header is required."
+      });
+      expect(refreshToken).not.toHaveBeenCalled();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      unregister();
+    }
   });
 
   it("converts HTTP errors and preserves request tracing metadata", async () => {

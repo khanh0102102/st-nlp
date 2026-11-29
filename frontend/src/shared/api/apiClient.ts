@@ -12,10 +12,14 @@ type ApiRequestOptions = {
   timeoutMs?: number;
 };
 
+type CsrfTokenProvider = () => Promise<string>;
+
 const DEFAULT_TIMEOUT_MS = parseTimeout(import.meta.env.VITE_API_TIMEOUT_MS);
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
 const UNSAFE_METHODS = new Set<ApiMethod>(["POST", "PUT", "PATCH", "DELETE"]);
 const unauthorizedListeners = new Set<() => void>();
+let csrfTokenProvider: CsrfTokenProvider | null = null;
+let csrfRefreshInFlight: Promise<string> | null = null;
 
 export function buildApiUrl(path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) {
@@ -34,6 +38,18 @@ export function subscribeToUnauthorized(
   return () => unauthorizedListeners.delete(listener);
 }
 
+export function registerCsrfTokenProvider(
+  provider: CsrfTokenProvider
+): () => void {
+  csrfTokenProvider = provider;
+  return () => {
+    if (csrfTokenProvider === provider) {
+      csrfTokenProvider = null;
+      csrfRefreshInFlight = null;
+    }
+  };
+}
+
 function notifyUnauthorized(): void {
   for (const listener of unauthorizedListeners) {
     try {
@@ -42,6 +58,31 @@ function notifyUnauthorized(): void {
       // A session observer must not prevent the original HTTP error from surfacing.
     }
   }
+}
+
+async function refreshCsrfToken(): Promise<string> {
+  if (!csrfTokenProvider) {
+    throw new ApiError("Không thể làm mới CSRF token.", {
+      status: 403,
+      code: "CSRF_REFRESH_UNAVAILABLE"
+    });
+  }
+
+  if (!csrfRefreshInFlight) {
+    csrfRefreshInFlight = csrfTokenProvider().finally(() => {
+      csrfRefreshInFlight = null;
+    });
+  }
+
+  return csrfRefreshInFlight;
+}
+
+function isCsrfValidationFailure(payload: unknown): boolean {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    return false;
+  }
+
+  return "detail" in payload && payload.detail === "CSRF validation failed.";
 }
 
 class ApiClient {
@@ -87,8 +128,39 @@ class ApiClient {
     path: string,
     options: ApiRequestOptions = {}
   ): Promise<TResponse> {
-    const response = await this.execute(path, options);
-    const payload = await readResponsePayload(response);
+    const method = options.method ?? "GET";
+    let response = await this.execute(path, options);
+    let payload = await readResponsePayload(response);
+
+    // The backend CSRF token expires before the cookie session. Only retry an
+    // unsafe request when the backend explicitly reports CSRF validation failure.
+    // The middleware rejects this before the endpoint executes, so one replay
+    // with a freshly issued token cannot duplicate a completed business action.
+    if (
+      !response.ok &&
+      response.status === 403 &&
+      UNSAFE_METHODS.has(method) &&
+      !options.skipCsrf &&
+      isCsrfValidationFailure(payload) &&
+      csrfTokenProvider
+    ) {
+      let refreshedToken: string;
+      try {
+        refreshedToken = await refreshCsrfToken();
+      } catch (error) {
+        throw new ApiError("Không thể làm mới phiên bảo mật. Vui lòng thử lại.", {
+          status: 403,
+          code: "CSRF_REFRESH_FAILED",
+          cause: error
+        });
+      }
+
+      response = await this.execute(path, {
+        ...options,
+        csrfToken: refreshedToken
+      });
+      payload = await readResponsePayload(response);
+    }
 
     if (!response.ok) {
       if (response.status === 401) {
