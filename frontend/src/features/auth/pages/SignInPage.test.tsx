@@ -55,6 +55,17 @@ describe("SignInPage", () => {
     ).toBeTruthy();
   });
 
+  it("ignores inherited object property names as authentication error codes", () => {
+    render(
+      <MemoryRouter initialEntries={["/login?auth_error=constructor"]}>
+        <SignInPage />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tiếp tục với Google" })).toBeTruthy();
+  });
+
   it("does not render arbitrary provider error text from the URL", () => {
     render(
       <MemoryRouter initialEntries={["/login?auth_error=access_denied&error_description=private"]}>

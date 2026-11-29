@@ -17,7 +17,10 @@ export function SignInPage() {
   const { status, user, error, refreshSession, beginGoogleLogin } = useAuth();
   const [searchParams] = useSearchParams();
   const authError = searchParams.get("auth_error");
-  const authErrorMessage = authError ? AUTH_ERROR_MESSAGES[authError] : undefined;
+  const authErrorMessage =
+    authError && Object.prototype.hasOwnProperty.call(AUTH_ERROR_MESSAGES, authError)
+      ? AUTH_ERROR_MESSAGES[authError]
+      : undefined;
 
   if (status === "loading") {
     return <main className="public-page"><LoadingState label="Đang kiểm tra phiên đăng nhập..." /></main>;
