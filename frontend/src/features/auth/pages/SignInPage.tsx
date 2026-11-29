@@ -35,10 +35,11 @@ export function SignInPage() {
   }
 
   if (status === "authenticated" && user) {
-    const destination = user.role_codes.includes("CITIZEN")
-      ? ROUTE_PATHS.citizen
-      : user.role_codes.some((role) => ["RECEIVER", "ADMIN"].includes(role))
-        ? ROUTE_PATHS.adminDashboard
+    const isStaff = user.role_codes.some((role) => ["RECEIVER", "ADMIN"].includes(role));
+    const destination = isStaff
+      ? ROUTE_PATHS.adminDashboard
+      : user.role_codes.includes("CITIZEN")
+        ? ROUTE_PATHS.citizen
         : ROUTE_PATHS.forbidden;
     return <Navigate to={destination} replace />;
   }
