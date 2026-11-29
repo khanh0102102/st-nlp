@@ -432,12 +432,6 @@ export function CitizenReportCreatePage() {
       if (!created.meta.audit_event_recorded) {
         notices.push("Phản ánh và kết quả AI đã được lưu, nhưng hệ thống chưa xác nhận ghi nhận audit event.");
       }
-      if (
-        locationVerification === "mismatch" ||
-        locationVerification === "unavailable"
-      ) {
-        notices.push(locationVerificationLabel(locationVerification));
-      }
       if (notices.length > 0) setResultNotice(notices.join(" "));
 
       const selected = attachmentsRef.current;
