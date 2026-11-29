@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -9,7 +10,7 @@ import httpx
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select, text
+from sqlalchemy import String, cast, desc, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, get_db, require_roles
@@ -983,16 +984,21 @@ def admin_list_reports(
     status_filter: str | None = Query(default=None, alias="status"),
     category_code: str | None = None,
     q: str | None = Query(default=None, max_length=120),
+    created_from: date | None = None,
+    created_to: date | None = None,
+    prediction_status: str | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=MAX_PAGE_SIZE),
     session: Session = Depends(get_db),
     staff: User = Depends(require_roles("RECEIVER", "ADMIN")),
 ):
     query = select(Report)
+
     if status_filter:
         if status_filter not in VALID_WORKFLOW:
             raise HTTPException(status_code=422, detail="Invalid report status filter.")
         query = query.where(Report.status == status_filter)
+
     if category_code:
         category = session.scalar(
             select(IncidentCategory).where(
@@ -1003,15 +1009,64 @@ def admin_list_reports(
         if category is None:
             raise HTTPException(status_code=422, detail="Unknown category code.")
         query = query.where(Report.final_category_id == category.id)
-    if q:
-        query = query.where(Report.raw_content.ilike(f"%{q.strip()}%"))
+
+    if q and q.strip():
+        search = q.strip()
+        query = query.where(or_(
+            Report.raw_content.ilike(f"%{search}%"),
+            cast(Report.id, String).ilike(f"%{search}%"),
+        ))
+
+    if created_from and created_to and created_from > created_to:
+        raise HTTPException(
+            status_code=422,
+            detail="created_from must be on or before created_to.",
+        )
+    if created_from:
+        start_utc = datetime.combine(created_from, time.min, tzinfo=timezone.utc)
+        query = query.where(Report.created_at >= start_utc)
+    if created_to:
+        # Date-only filters represent UTC calendar days. Use an exclusive upper
+        # bound so the entire selected end date is included.
+        end_exclusive_utc = datetime.combine(
+            created_to + timedelta(days=1), time.min, tzinfo=timezone.utc
+        )
+        query = query.where(Report.created_at < end_exclusive_utc)
+
+    latest_prediction_status = (
+        select(Prediction.inference_status)
+        .where(Prediction.report_id == Report.id)
+        .order_by(desc(Prediction.created_at), desc(Prediction.id))
+        .limit(1)
+        .scalar_subquery()
+    )
+    if prediction_status:
+        if prediction_status not in ALLOWED_INFERENCE_STATUSES:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid prediction status filter.",
+            )
+        query = query.where(latest_prediction_status == prediction_status)
+
+    has_review = (
+        select(PredictionReview.id)
+        .where(PredictionReview.report_id == Report.id)
+        .exists()
+    )
 
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = session.scalars(
-        query.order_by(desc(Report.created_at))
-        .offset((page - 1) * page_size).limit(page_size)
+    rows = session.execute(
+        query.add_columns(
+            latest_prediction_status.label("latest_prediction_status"),
+            has_review.label("has_review"),
+        )
+        .order_by(desc(Report.created_at), desc(Report.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
-    category_ids = [row.final_category_id for row in rows if row.final_category_id]
+
+    reports = [row[0] for row in rows]
+    category_ids = [row.final_category_id for row in reports if row.final_category_id]
     categories = {}
     if category_ids:
         categories = {
@@ -1019,12 +1074,18 @@ def admin_list_reports(
                 select(IncidentCategory).where(IncidentCategory.id.in_(category_ids))
             ).all()
         }
+
+    data = []
+    for report, latest_status, reviewed in rows:
+        item = _report_payload(
+            report, categories.get(report.final_category_id), include_owner=True
+        )
+        item["latest_prediction_status"] = latest_status
+        item["review_status"] = "REVIEWED" if reviewed else "PENDING_REVIEW"
+        data.append(item)
+
     return {
-        "data": [
-            _report_payload(
-                row, categories.get(row.final_category_id), include_owner=True
-            ) for row in rows
-        ],
+        "data": data,
         "meta": {"page": page, "page_size": page_size, "total": total},
     }
 
@@ -1068,12 +1129,65 @@ def admin_get_report(
                 "id": str(item.id), "filename": item.original_filename,
                 "mime_type": item.verified_mime_type,
                 "size_bytes": item.file_size_bytes, "status": item.upload_status,
+                "created_at": item.created_at.isoformat(),
             } for item in attachments
         ],
         "predictions": [
             _prediction_payload(session, item) for item in predictions
         ],
     }
+
+
+@admin_router.get("/reports/{report_id}/history")
+def admin_get_report_history(
+    report_id: UUID,
+    session: Session = Depends(get_db),
+    staff: User = Depends(require_roles("RECEIVER", "ADMIN")),
+):
+    if session.get(Report, report_id) is None:
+        raise HTTPException(status_code=404, detail="Report not found.")
+    try:
+        events = read_resource_audit_events(
+            resource_type="report",
+            resource_id=report_id,
+        )
+    except OSError:
+        logging.getLogger(__name__).exception("Admin report audit history read failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Report history is temporarily unavailable.",
+        ) from None
+
+    allowed_actions = {
+        "report.submitted",
+        "report.status.changed",
+        "report.reviewed",
+    }
+    data = []
+    for event in events:
+        action = event.get("action")
+        if action not in allowed_actions:
+            continue
+        details = event.get("details")
+        details = details if isinstance(details, dict) else {}
+        data.append({
+            "action": action,
+            "timestamp": event.get("timestamp"),
+            "status": details.get("to_status") or details.get("status"),
+            "inference_status": (
+                details.get("inference_status")
+                if action == "report.submitted" else None
+            ),
+            "review_action": (
+                details.get("action_code")
+                if action == "report.reviewed" else None
+            ),
+            "category_code": (
+                details.get("selected_category_code")
+                if action == "report.reviewed" else None
+            ),
+        })
+    return {"data": data}
 
 
 @admin_router.post("/reports/{report_id}/reviews", status_code=status.HTTP_201_CREATED)

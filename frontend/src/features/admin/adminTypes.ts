@@ -15,3 +15,127 @@ export interface AdminCategoryMetric {
 export interface AdminDataResponse<T> {
   data: T;
 }
+
+export interface AdminReportCategory {
+  id: string;
+  category_code: string;
+  category_name: string;
+  sort_order: number;
+}
+
+export interface AdminReportFilters {
+  q: string;
+  status: string;
+  category_code: string;
+  created_from: string;
+  created_to: string;
+  prediction_status: string;
+}
+
+export interface AdminReportListItem {
+  id: string;
+  raw_content: string;
+  user_id: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: string;
+  final_category: AdminReportCategory | null;
+  latest_prediction_status: string | null;
+  review_status: "REVIEWED" | "PENDING_REVIEW";
+  submitted_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminReportListResponse {
+  data: AdminReportListItem[];
+  meta: {
+    page: number;
+    page_size: number;
+    total: number;
+  };
+}
+
+export interface AdminReportAttachment {
+  id: string;
+  filename: string | null;
+  mime_type: string;
+  size_bytes: number;
+  status: "READY" | "PENDING" | "FAILED" | "QUARANTINED" | string;
+  created_at?: string;
+}
+
+export interface AdminReportPrediction {
+  id: string;
+  predicted_category_id: string | null;
+  predicted_category: AdminReportCategory | null;
+  model_version_id: string | null;
+  model_version: string | null;
+  preprocessing_version: string | null;
+  confidence_value: number | null;
+  confidence_type: string | null;
+  inference_status: string;
+  needs_review: boolean;
+  created_at: string;
+}
+
+export interface AdminReportDetailData {
+  id: string;
+  raw_content: string;
+  user_id: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  status: string;
+  final_category: AdminReportCategory | null;
+  submitted_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminReportDetail {
+  data: AdminReportDetailData;
+  attachments: AdminReportAttachment[];
+  predictions: AdminReportPrediction[];
+}
+
+export interface AdminReportReview {
+  id: string;
+  prediction_id: string;
+  reviewer: string | null;
+  selected_category: AdminReportCategory | null;
+  action_code: "CONFIRMED" | "CORRECTED" | string;
+  note: string | null;
+  reviewed_at: string;
+}
+
+export interface AdminReportHistoryEntry {
+  action: string;
+  timestamp: string | null;
+  status: string | null;
+  inference_status: string | null;
+  review_action: string | null;
+  category_code: string | null;
+}
+
+export interface AdminReportHistoryResponse {
+  data: AdminReportHistoryEntry[];
+}
+
+export interface AdminReviewCreateRequest {
+  category_code: string;
+  prediction_id: string;
+  note?: string;
+}
+
+export interface AdminStatusChangeResponse {
+  data: {
+    id: string;
+    from_status: string;
+    status: string;
+  };
+  meta: {
+    audit_event_recorded: boolean;
+  };
+}

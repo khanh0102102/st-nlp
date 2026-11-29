@@ -334,3 +334,52 @@ JSONL là sink dành cho local development, append-only theo cách triển khai 
 - Staff failures are persistently locked after five consecutive bad passwords for 15 minutes; source-IP throttling is a process-local additional control.
 - See [AUTHENTICATION_SESSION_SECURITY](../10_PROJECT_GOVERNANCE/AUTHENTICATION_SESSION_SECURITY.md) for OIDC validation, session policy, rate-limit boundaries and live-Google verification caveats.
 
+
+
+## 17. Admin Report Management — Prompt 13
+
+### 17.1. Danh sách và bộ lọc server-side
+
+\`GET /api/v1/admin/reports\` yêu cầu role \`RECEIVER\` hoặc \`ADMIN\`.
+
+Query parameters:
+| Parameter | Ý nghĩa | Validation |
+|---|---|---|
+| \`q\` | Tìm theo nội dung hoặc một phần UUID report ID | Trim, tối đa 120 ký tự |
+| \`status\` | Workflow status | Chỉ nhận status thuộc \`VALID_WORKFLOW\` |
+| \`category_code\` | Danh mục cuối cùng được cán bộ xác nhận | Category active trong catalog |
+| \`created_from\` | Ngày bắt đầu UTC (inclusive) | ISO date \`YYYY-MM-DD\` |
+| \`created_to\` | Ngày kết thúc UTC (inclusive theo ngày) | ISO date \`YYYY-MM-DD\`, không nhỏ hơn from |
+| \`prediction_status\` | Trạng thái inference của prediction mới nhất | \`PENDING\`, \`SUCCEEDED\`, \`INSUFFICIENT_INFORMATION\`, \`INVALID_INPUT\`, \`INFERENCE_FAILED\` |
+| \`page\` | Trang bắt đầu từ 1 | Integer ≥ 1 |
+| \`page_size\` | Số dòng mỗi trang | 1–100, mặc định 20 |
+
+Date range áp dụng UTC calendar day: \`created_from\` dùng 00:00 UTC inclusive; \`created_to\` dùng ngày kế tiếp 00:00 UTC exclusive. Filter, total count và pagination được áp dụng ở Backend/SQL; không tải toàn bộ danh sách về browser để lọc.
+
+Response \`data[]\` bổ sung:
+- \`latest_prediction_status\`: status của Prediction có \`created_at DESC, id DESC\` mới nhất; null nếu chưa có row.
+- \`review_status\`: \`REVIEWED\` khi có persisted PredictionReview; ngược lại \`PENDING_REVIEW\`.
+- \`user_id\`: UUID người tạo theo staff contract hiện tại. Không trả email/phone hoặc thông tin hồ sơ người gửi khác.
+
+Response \`meta\` gồm \`page\`, \`page_size\`, \`total\`. Thứ tự ổn định \`created_at DESC, id DESC\`.
+
+### 17.2. Chi tiết và timeline cán bộ
+
+| Method | Endpoint | Access | Response / semantics |
+|---|---|---|---|
+| GET | \`/api/v1/admin/reports/{report_id}\` | RECEIVER/ADMIN | Nội dung gốc, sender user_id, location, final_category, attachment metadata và toàn bộ persisted prediction history |
+| GET | \`/api/v1/admin/reports/{report_id}/reviews\` | RECEIVER/ADMIN | Review rows append-only: reviewer display name, category đã chọn, action, note, timestamp |
+| GET | \`/api/v1/admin/reports/{report_id}/history\` | RECEIVER/ADMIN | Sanitized audit timeline; chỉ ba public action submit/status/review |
+| GET | \`/api/v1/admin/reports/{report_id}/predictions\` | RECEIVER/ADMIN | Persisted prediction history |
+| GET | \`/api/v1/admin/reports/{report_id}/attachments/{attachment_id}\` | RECEIVER/ADMIN + \`report.attachment.download\` | Binary private stream, READY only, SHA-256 verified, audited |
+
+Admin timeline chỉ trả action/timestamp/status/inference_status/review_action/category_code. Không trả raw audit event, reviewer ID, internal prediction/model/preprocessing ID, note, error code, storage key/path hoặc attachment metadata. Detail API không trả private storage key, filesystem path hay public URL.
+
+Attachment metadata chứa id, filename, MIME, size, READY/PENDING/FAILED/QUARANTINED status và created_at. Binary chỉ được tải bằng staff attachment endpoint; Backend kiểm tra permission, report/attachment pair, READY state, size và checksum. Không truy cập volume/local file trực tiếp từ frontend.
+
+### 17.3. Review và status actions
+
+- Review tạo qua \`POST /api/v1/admin/reports/{report_id}/reviews\`, gửi \`category_code\`, persisted \`prediction_id\`, optional \`note\`; Backend xác nhận prediction thuộc đúng report và category còn active.
+- Status đổi qua \`PATCH /api/v1/admin/reports/{report_id}/status\`; Backend là nơi quyết định workflow transition. Chỉ ADMIN được reopen \`RESOLVED -> IN_PROGRESS\`.
+- Các unsafe requests dùng session cookie hiện có và CSRF token; không tạo API bypass hoặc client-controlled reviewer identity.
+- Không có route PATCH/PUT raw_content. PostgreSQL trigger tiếp tục bảo vệ bất biến raw_content và review/prediction history.

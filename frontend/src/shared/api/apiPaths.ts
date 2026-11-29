@@ -23,6 +23,20 @@ export const API_PATHS = {
   },
   admin: {
     dashboardSummary: "/api/v1/admin/dashboard/summary",
-    dashboardCategories: "/api/v1/admin/dashboard/categories"
+    dashboardCategories: "/api/v1/admin/dashboard/categories",
+    categories: "/api/v1/admin/categories",
+    reports: "/api/v1/admin/reports",
+    reportDetail: (reportId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}`,
+    reportPredictions: (reportId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/predictions`,
+    reportReviews: (reportId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/reviews`,
+    reportHistory: (reportId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/history`,
+    reportStatus: (reportId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/status`,
+    reportAttachment: (reportId: string, attachmentId: string) =>
+      `/api/v1/admin/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(attachmentId)}`
   }
 } as const;

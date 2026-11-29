@@ -300,3 +300,34 @@ GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46
 | TC-ADM-FOUND-014 | Staff login sai thông tin | Không tạo phiên; hiển thị lỗi an toàn |
 | TC-ADM-FOUND-015 | Citizen regression | Citizen route/layout và chức năng hiện hữu không thay đổi |
 
+
+
+## Prompt 13 — Admin Report Management
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-ADM-REPORT-001 | RECEIVER mở danh sách phản ánh | Tải page từ API và hiển thị ID, summary, sender ID, category, time, location, workflow/AI/review status |
+| TC-ADM-REPORT-002 | API trả danh sách rỗng | Empty state; không dựng hàng mẫu |
+| TC-ADM-REPORT-003 | Search một phần UUID report | Backend trả các report khớp ID |
+| TC-ADM-REPORT-004 | Search từ khóa nội dung | Backend áp dụng ILIKE trên raw_content |
+| TC-ADM-REPORT-005 | Lọc category và workflow status | Backend trả đúng tập report |
+| TC-ADM-REPORT-006 | Lọc created_from/created_to | Filter UTC inclusive day range; invalid range trả 422 |
+| TC-ADM-REPORT-007 | Lọc prediction_status | Chỉ lọc theo prediction mới nhất đã persist |
+| TC-ADM-REPORT-008 | Pagination/page size | Server trả meta total/page/page_size; filter được giữ khi đổi page/size |
+| TC-ADM-REPORT-009 | API list timeout/5xx/403 | Error state, thông báo phù hợp và retry; không hiển thị stale rows như kết quả mới |
+| TC-ADM-REPORT-010 | Mở chi tiết hợp lệ | Tải raw content, sender ID được phép xem, location, attachment metadata, predictions, reviews và history |
+| TC-ADM-REPORT-011 | Detail report ID không tồn tại | Backend trả 404; frontend không dựng nội dung giả |
+| TC-ADM-REPORT-012 | Citizen gọi Admin list/detail/history | Backend trả 403 |
+| TC-ADM-REPORT-013 | Anonymous gọi Admin report API | Backend trả 401 |
+| TC-ADM-REPORT-014 | Admin timeline có note, actor/internal IDs và attachment audit | Chỉ trả allowlisted action/time/status/review/category; private fields không xuất hiện |
+| TC-ADM-REPORT-015 | Staff tải attachment READY | Dùng admin binary API, kiểm tra SHA-256, preview qua Blob URL |
+| TC-ADM-REPORT-016 | Attachment PENDING/FAILED/QUARANTINED | Không gọi download API |
+| TC-ADM-REPORT-017 | Attachment ID thuộc report khác nhưng thay report_id trên request | Backend trả 404; file và audit không bị thay đổi |
+| TC-ADM-REPORT-018 | Review form gửi prediction của report khác | Backend từ chối; không thay đổi final category hoặc review history |
+| TC-ADM-REPORT-019 | RECEIVER/ADMIN tạo review hợp lệ | Persisted prediction/category được kiểm tra; gửi CSRF; final category và PredictionReview atomically consistent |
+| TC-ADM-REPORT-020 | Status transition hợp lệ/không hợp lệ | Backend cho phép transition theo workflow; invalid transition trả 409 |
+| TC-ADM-REPORT-021 | RECEIVER reopen RESOLVED report | Backend trả 403; chỉ ADMIN có quyền reopen |
+| TC-ADM-REPORT-022 | PATCH raw_content | Endpoint không tồn tại; trả 405 và raw_content trong DB không đổi |
+| TC-ADM-REPORT-023 | Staff API trả metadata sender | Chỉ user_id được trả; email/phone không được lộ |
+| TC-ADM-REPORT-024 | Citizen portal regression | Citizen route/layout/report history/detail/attachment workflow không bị thay đổi |
+

@@ -233,3 +233,17 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Backend authorization remains authoritative. Integration tests cover 401 anonymous, 403 Citizen, RECEIVER/ADMIN route matrix for report/dashboard, ADMIN-only dataset/model APIs and revoked-session 401.
 - No role/permission additions, business table, migration, schema, category or report status changes.
 - Verification remains pending Docker CI; do not mark acceptance complete before checks finish.
+
+
+## PROMPT 13 — Admin Report Management (2026-11-29)
+
+- Branch: \`feature/admin-report-management\`, based on merged Prompt 12 main SHA \`bf84b26cb125aff133511aeff5d241e192620bc6\`.
+- Backend \`GET /api/v1/admin/reports\` now supports server-side q (report ID/content), category_code, workflow status, created_from/created_to (UTC inclusive calendar dates) and prediction_status (latest persisted prediction only), plus page/page_size/total.
+- List rows distinguish latest AI inference status from persisted review existence. Review status is not inferred from workflow status or category label.
+- Detail adds attachment created_at metadata and a staff sanitized audit history route; review history remains available from the existing append-only endpoint.
+- Frontend: real report register, server-side filters, stable filter state across pages, page sizes 10/20/50, total, loading/error/empty/retry, detailed read-only report view, AI/review/timeline sections and legal review/status actions with CSRF.
+- Private staff attachment preview/download uses only the permission-checked binary API for READY files, verifies MIME and creates in-memory Blob URL (revoked on unmount); no storage path or public file URL.
+- Sender privacy: current staff API exposes only \`user_id\`; no email/phone/name is fabricated or fetched without an approved API contract.
+- Authorization remains RECEIVER/ADMIN; attachment permission remains \`report.attachment.download\`. Tests cover Citizen 403, anonymous 401, unknown IDs 404 and cross-report attachment-IDOR 404 with file unchanged/no audit.
+- \`raw_content\` is read-only at UI/API; patch attempt returns 405 and DB value remains unchanged. No role/permission change, business table, migration or third-party dependency.
+- Docker CI evidence is pending for current feature branch. Prompt 13 is not accepted until final push and pull-request workflows finish successfully.

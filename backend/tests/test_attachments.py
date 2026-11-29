@@ -773,3 +773,39 @@ def test_attachment_download_rejects_revoked_citizen_session(
         app.dependency_overrides.update(previous)
 
     assert response.status_code == 401
+
+
+
+def test_staff_attachment_download_rejects_attachment_from_different_report(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    storage, audit = _runtime(monkeypatch, tmp_path)
+    owner = _citizen(db_session)
+    staff = User(
+        email=f"attachment-staff-idor-{uuid4().hex}@example.test",
+        display_name="Attachment receiver",
+        role_codes=["RECEIVER"],
+    )
+    db_session.add(staff)
+    db_session.flush()
+    report_with_attachment = _report(db_session, owner)
+    different_report = _report(db_session, owner)
+    row, content = _attachment(db_session, report_with_attachment)
+    storage.mkdir(parents=True, exist_ok=True)
+    target = storage / row.storage_key
+    target.write_bytes(content)
+
+    previous = _override_dependencies(db_session, staff)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/admin/reports/{different_report.id}/attachments/{row.id}"
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 404
+    assert target.read_bytes() == PNG_BYTES
+    assert audit == []

@@ -2,8 +2,16 @@ import { apiClient } from "../../shared/api/apiClient";
 import { API_PATHS } from "../../shared/api/apiPaths";
 import type {
   AdminCategoryMetric,
+  AdminDataResponse,
   AdminDashboardSummary,
-  AdminDataResponse
+  AdminReportCategory,
+  AdminReportDetail,
+  AdminReportFilters,
+  AdminReportHistoryResponse,
+  AdminReportListResponse,
+  AdminReportReview,
+  AdminReviewCreateRequest,
+  AdminStatusChangeResponse
 } from "./adminTypes";
 
 export const adminApi = {
@@ -18,6 +26,89 @@ export const adminApi = {
     return apiClient.get<AdminDataResponse<AdminCategoryMetric[]>>(
       API_PATHS.admin.dashboardCategories,
       { signal }
+    );
+  },
+
+  getCategories(signal?: AbortSignal): Promise<AdminDataResponse<AdminReportCategory[]>> {
+    return apiClient.get<AdminDataResponse<AdminReportCategory[]>>(
+      API_PATHS.admin.categories,
+      { signal }
+    );
+  },
+
+  listReports(
+    filters: AdminReportFilters,
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal
+  ): Promise<AdminReportListResponse> {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize)
+    });
+    if (filters.q.trim()) query.set("q", filters.q.trim());
+    if (filters.status) query.set("status", filters.status);
+    if (filters.category_code) query.set("category_code", filters.category_code);
+    if (filters.created_from) query.set("created_from", filters.created_from);
+    if (filters.created_to) query.set("created_to", filters.created_to);
+    if (filters.prediction_status) query.set("prediction_status", filters.prediction_status);
+
+    return apiClient.get<AdminReportListResponse>(
+      API_PATHS.admin.reports + "?" + query.toString(),
+      { signal }
+    );
+  },
+
+  getReport(reportId: string, signal?: AbortSignal): Promise<AdminReportDetail> {
+    return apiClient.get<AdminReportDetail>(API_PATHS.admin.reportDetail(reportId), { signal });
+  },
+
+  getReportReviews(reportId: string, signal?: AbortSignal): Promise<AdminDataResponse<AdminReportReview[]>> {
+    return apiClient.get<AdminDataResponse<AdminReportReview[]>>(
+      API_PATHS.admin.reportReviews(reportId),
+      { signal }
+    );
+  },
+
+  getReportHistory(reportId: string, signal?: AbortSignal): Promise<AdminReportHistoryResponse> {
+    return apiClient.get<AdminReportHistoryResponse>(
+      API_PATHS.admin.reportHistory(reportId),
+      { signal }
+    );
+  },
+
+  downloadAttachment(
+    reportId: string,
+    attachmentId: string,
+    signal?: AbortSignal
+  ): Promise<Blob> {
+    return apiClient.requestBlob(
+      API_PATHS.admin.reportAttachment(reportId, attachmentId),
+      { signal }
+    );
+  },
+
+  createReview(
+    reportId: string,
+    payload: AdminReviewCreateRequest,
+    csrfToken: string
+  ): Promise<AdminDataResponse<{ id: string; action_code: string }>> {
+    return apiClient.post<AdminDataResponse<{ id: string; action_code: string }>>(
+      API_PATHS.admin.reportReviews(reportId),
+      payload,
+      { csrfToken }
+    );
+  },
+
+  changeReportStatus(
+    reportId: string,
+    status: string,
+    csrfToken: string
+  ): Promise<AdminStatusChangeResponse> {
+    return apiClient.patch<AdminStatusChangeResponse>(
+      API_PATHS.admin.reportStatus(reportId),
+      { status },
+      { csrfToken }
     );
   }
 };

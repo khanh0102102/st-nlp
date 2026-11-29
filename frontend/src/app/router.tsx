@@ -11,6 +11,8 @@ import { CitizenReportCreatePage } from "../features/citizen/reports/CitizenRepo
 import { CitizenReportHistoryPage } from "../features/citizen/reports/CitizenReportHistoryPage";
 import { CitizenReportDetailPage } from "../features/citizen/reports/CitizenReportDetailPage";
 import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
+import { AdminReportListPage } from "../features/admin/pages/AdminReportListPage";
+import { AdminReportDetailPage } from "../features/admin/pages/AdminReportDetailPage";
 import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
 import { AdminLayout } from "../shared/layouts/AdminLayout";
@@ -108,15 +110,11 @@ export const router = createBrowserRouter([
         element: <AdminDashboardPage />
       },
       {
-        path: "reports/*",
-        element: (
-          <AdminSectionPage
-            eyebrow="ADMIN PORTAL / REPORTS"
-            title="Quản lý phản ánh"
-            description="Khu vực làm việc dành cho cán bộ tiếp nhận và quản trị viên."
-            apiDescription="Backend hiện cung cấp API báo cáo, dự đoán, lịch sử review, chuyển trạng thái và bản đồ cho role RECEIVER hoặc ADMIN."
-          />
-        )
+        path: "reports",
+        children: [
+          { index: true, element: <AdminReportListPage /> },
+          { path: ":reportId", element: <AdminReportDetailPage /> }
+        ]
       },
       {
         path: "datasets/*",
