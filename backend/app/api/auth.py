@@ -635,11 +635,12 @@ async def google_callback(
             outcome="FAILED",
             details={"auth_provider": "GOOGLE", "reason_code": "OIDC_VALIDATION_FAILED"},
         )
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Google sign-in could not be completed.",
-            headers={"X-Audit-Event-Recorded": "true" if audit_recorded else "false"},
-        ) from None
+        response = RedirectResponse(
+            url="/login?auth_error=google_signin_failed",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        response.headers["X-Audit-Event-Recorded"] = "true" if audit_recorded else "false"
+        return response
 
     user = session.scalar(
         select(User).where(
