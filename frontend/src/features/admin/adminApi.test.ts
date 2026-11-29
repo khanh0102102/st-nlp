@@ -1,0 +1,80 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiClient } from "../../shared/api/apiClient";
+import { adminApi } from "./adminApi";
+
+vi.mock("../../shared/api/apiClient", () => ({
+  apiClient: {
+    get: vi.fn(),
+    post: vi.fn(),
+    patch: vi.fn(),
+    requestBlob: vi.fn()
+  }
+}));
+
+const mockedClient = vi.mocked(apiClient);
+
+describe("adminApi report management", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends search, status, category, date and prediction filters to the Backend", async () => {
+    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 0 } });
+    const filters = {
+      q: "RPT-001",
+      status: "UNDER_REVIEW",
+      category_code: "ROAD_DAMAGE",
+      created_from: "2026-11-01",
+      created_to: "2026-11-20",
+      prediction_status: "INFERENCE_FAILED"
+    };
+
+    await adminApi.listReports(filters, 2, 10);
+
+    expect(mockedClient.get).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/admin/reports?page=2&page_size=10"),
+      { signal: undefined }
+    );
+    const requestedUrl = String(mockedClient.get.mock.calls[0][0]);
+    for (const [key, value] of Object.entries(filters)) {
+      expect(new URLSearchParams(requestedUrl.split("?")[1]).get(key)).toBe(value);
+    }
+  });
+
+  it("downloads staff attachments only through the protected API blob endpoint", async () => {
+    const blob = new Blob(["image"], { type: "image/png" });
+    mockedClient.requestBlob.mockResolvedValue(blob);
+
+    const result = await adminApi.downloadAttachment("report/1", "attachment?1");
+
+    expect(result).toBe(blob);
+    expect(mockedClient.requestBlob).toHaveBeenCalledWith(
+      "/api/v1/admin/reports/report%2F1/attachments/attachment%3F1",
+      { signal: undefined }
+    );
+  });
+
+  it("sends CSRF proof for review creation and workflow status changes", async () => {
+    mockedClient.post.mockResolvedValue({ data: { id: "review-1", action_code: "CORRECTED" } });
+    mockedClient.patch.mockResolvedValue({
+      data: { id: "report-1", from_status: "UNDER_REVIEW", status: "IN_PROGRESS" },
+      meta: { audit_event_recorded: true }
+    });
+
+    await adminApi.createReview(
+      "report-1",
+      { category_code: "ROAD_DAMAGE", prediction_id: "prediction-1", note: "Đã kiểm tra" },
+      "csrf-token"
+    );
+    await adminApi.changeReportStatus("report-1", "IN_PROGRESS", "csrf-token");
+
+    expect(mockedClient.post).toHaveBeenCalledWith(
+      "/api/v1/admin/reports/report-1/reviews",
+      { category_code: "ROAD_DAMAGE", prediction_id: "prediction-1", note: "Đã kiểm tra" },
+      { csrfToken: "csrf-token" }
+    );
+    expect(mockedClient.patch).toHaveBeenCalledWith(
+      "/api/v1/admin/reports/report-1/status",
+      { status: "IN_PROGRESS" },
+      { csrfToken: "csrf-token" }
+    );
+  });
+});
