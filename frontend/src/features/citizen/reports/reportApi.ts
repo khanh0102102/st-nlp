@@ -25,7 +25,7 @@ export const citizenReportApi = {
     csrfToken: string
   ): Promise<UploadReportAttachmentResponse> {
     const form = new FormData();
-    form.append("file", file, file.name);
+    form.append("file", file);
     return apiClient.postForm<UploadReportAttachmentResponse>(
       API_PATHS.citizen.reportAttachments(reportId),
       form,
