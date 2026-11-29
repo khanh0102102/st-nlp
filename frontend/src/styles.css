@@ -839,3 +839,12 @@ a:focus-visible {
     width: 100%;
   }
 }
+
+.report-attachment-status {
+  color: #355b78 !important;
+  font-weight: 700;
+}
+.report-attachment-status-failed,
+.report-attachment-status-unknown {
+  color: #9a4b32 !important;
+}
