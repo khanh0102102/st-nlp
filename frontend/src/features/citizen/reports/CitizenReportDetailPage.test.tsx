@@ -129,7 +129,8 @@ describe("CitizenReportDetailPage", () => {
     expect(await screen.findByText(/Đèn tín hiệu giao thông bị hỏng/)).toBeTruthy();
     expect(screen.getAllByText(/TRAFFIC_LIGHTS/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Hư hỏng mặt đường")).toBeTruthy();
-    expect(screen.getByText(/Phiên bản mô hình: model-v1/)).toBeTruthy();
+    expect(screen.getByText("Phiên bản mô hình:")).toBeTruthy();
+    expect(screen.getByText("model-v1")).toBeTruthy();
     expect(screen.getByText(/Thời điểm dự đoán:/)).toBeTruthy();
     expect(screen.getByText(/Xác suất mô hình chưa hiệu chỉnh/)).toBeTruthy();
     expect(screen.getByTestId("saved-location").textContent).toBe("15.123456,108.234567");
