@@ -487,7 +487,7 @@ export function CitizenReportCreatePage() {
               <input
                 id="report-address"
                 type="text"
-                maxLength={MAX_ADDRESS_CODE_POINTS}
+                maxLength={MAX_ADDRESS_CODE_POINTS * 2}
                 value={address}
                 onChange={(event) => {
                   setAddress(event.target.value);
