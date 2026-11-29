@@ -123,13 +123,15 @@ describe("apiClient", () => {
         })
     );
 
-    const pending = apiClient.get("/api/v1/slow", { timeoutMs: 100 });
-    await vi.advanceTimersByTimeAsync(101);
-
-    await expect(pending).rejects.toMatchObject({
+    const timeoutAssertion = expect(
+      apiClient.get("/api/v1/slow", { timeoutMs: 100 })
+    ).rejects.toMatchObject({
       name: "ApiError",
       code: "REQUEST_TIMEOUT"
     });
+
+    await vi.advanceTimersByTimeAsync(101);
+    await timeoutAssertion;
   });
 
   it("does not set Content-Type for multipart form uploads", async () => {
