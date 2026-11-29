@@ -1048,17 +1048,10 @@ def admin_list_reports(
             )
         query = query.where(latest_prediction_status == prediction_status)
 
-    has_review = (
-        select(PredictionReview.id)
-        .where(PredictionReview.report_id == Report.id)
-        .exists()
-    )
-
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = session.execute(
         query.add_columns(
             latest_prediction_status.label("latest_prediction_status"),
-            has_review.label("has_review"),
         )
         .order_by(desc(Report.created_at), desc(Report.id))
         .offset((page - 1) * page_size)
@@ -1076,12 +1069,13 @@ def admin_list_reports(
         }
 
     data = []
-    for report, latest_status, reviewed in rows:
+    for report, latest_status in rows:
         item = _report_payload(
             report, categories.get(report.final_category_id), include_owner=True
         )
         item["latest_prediction_status"] = latest_status
-        item["review_status"] = "REVIEWED" if reviewed else "PENDING_REVIEW"
+        # A final category is committed atomically with a PredictionReview row.
+        item["review_status"] = "REVIEWED" if report.final_category_id else "PENDING_REVIEW"
         data.append(item)
 
     return {

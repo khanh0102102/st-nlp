@@ -342,3 +342,41 @@ def test_citizen_cannot_read_admin_report_list_detail_or_history(
     assert listing.status_code == 403
     assert detail.status_code == 403
     assert history.status_code == 403
+
+
+
+def test_staff_cannot_mutate_original_report_content(
+    db_session: Session,
+) -> None:
+    receiver = _user(db_session, "RECEIVER")
+    citizen = _user(db_session, "CITIZEN")
+    original = "Nội dung gốc cần giữ nguyên."
+    report = _report(
+        db_session,
+        citizen,
+        original,
+        created_at=datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc),
+    )
+    previous = _override(db_session, receiver)
+    try:
+        with TestClient(app) as client:
+            attempted_change = client.patch(
+                f"/api/v1/admin/reports/{report.id}",
+                json={"raw_content": "Nội dung bị sửa."},
+            )
+            detail = client.get(f"/api/v1/admin/reports/{report.id}")
+    finally:
+        _restore(previous)
+
+    assert attempted_change.status_code == 405
+    assert detail.status_code == 200
+    assert detail.json()["data"]["raw_content"] == original
+    db_session.refresh(report)
+    assert report.raw_content == original
+
+
+def test_anonymous_cannot_read_admin_report_list() -> None:
+    with TestClient(app) as client:
+        response = client.get("/api/v1/admin/reports")
+
+    assert response.status_code == 401

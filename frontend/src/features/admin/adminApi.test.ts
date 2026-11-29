@@ -34,8 +34,9 @@ describe("adminApi report management", () => {
       { signal: undefined }
     );
     const requestedUrl = String(mockedClient.get.mock.calls[0][0]);
+    const query = new URLSearchParams(requestedUrl.split("?")[1]);
     for (const [key, value] of Object.entries(filters)) {
-      expect(new URLSearchParams(requestedUrl.split("?")[1]).get(key)).toBe(value);
+      expect(query.get(key)).toBe(value);
     }
   });
 

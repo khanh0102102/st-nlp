@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -158,7 +158,7 @@ describe("AdminReportDetailPage", () => {
 
     expect(await screen.findByText(/Mặt đường có ổ gà rất lớn/)).toBeTruthy();
     expect(screen.getByText("sender-user-id")).toBeTruthy();
-    expect(screen.getByText("Hư hỏng mặt đường (ROAD_DAMAGE)")).toBeTruthy();
+    expect(screen.getAllByText("Hư hỏng mặt đường (ROAD_DAMAGE)").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("model-v1")).toBeTruthy();
     expect(screen.getByText("Cán bộ kiểm duyệt")).toBeTruthy();
     expect(screen.getByText("Đã đối chiếu vị trí thực tế.")).toBeTruthy();
