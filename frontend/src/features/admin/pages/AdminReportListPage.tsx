@@ -7,7 +7,6 @@ import { EmptyState } from "../../../shared/components/EmptyState";
 import { ErrorState } from "../../../shared/components/ErrorState";
 import { FilterControls } from "../../../shared/components/FilterControls";
 import { LoadingState } from "../../../shared/components/LoadingState";
-import { Notification } from "../../../shared/components/Notification";
 import { Pagination } from "../../../shared/components/Pagination";
 import { SearchInput } from "../../../shared/components/SearchInput";
 import { adminApi } from "../adminApi";

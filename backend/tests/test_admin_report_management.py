@@ -167,7 +167,6 @@ def test_admin_report_list_supports_server_side_filters_and_pagination(
         "Ổ gà lớn trên đường Nguyễn Huệ.",
         status_value="UNDER_REVIEW",
         created_at=datetime(2026, 11, 10, 8, 30, tzinfo=timezone.utc),
-        category=categories[0],
     )
     older_prediction = _prediction(
         db_session, older, status_value="INFERENCE_FAILED",
@@ -320,6 +319,7 @@ def test_admin_report_detail_and_timeline_are_staff_scoped_and_sanitized(
     try:
         with TestClient(app) as client:
             detail = client.get(f"/api/v1/admin/reports/{report.id}")
+            reviews = client.get(f"/api/v1/admin/reports/{report.id}/reviews")
             timeline = client.get(f"/api/v1/admin/reports/{report.id}/history")
             unknown = client.get(f"/api/v1/admin/reports/{uuid4()}")
             unknown_history = client.get(
@@ -333,6 +333,10 @@ def test_admin_report_detail_and_timeline_are_staff_scoped_and_sanitized(
     assert detail_body["data"]["raw_content"] == "Nội dung gốc cần được giữ nguyên."
     assert detail_body["data"]["user_id"] == str(citizen.id)
     assert detail_body["predictions"][0]["id"] == str(prediction.id)
+    assert reviews.status_code == 200
+    assert len(reviews.json()["data"]) == 1
+    assert reviews.json()["data"][0]["reviewer"] == receiver.display_name
+    assert reviews.json()["data"][0]["note"] == "Review test record"
     assert "storage_key" not in detail.text
     assert "uploads_dir" not in detail.text
 
