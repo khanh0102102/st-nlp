@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.1 |
-| Trạng thái | Test inventory with Milestone 1 regression coverage and CI execution evidence |
+| Phiên bản | 1.3 |
+| Trạng thái | Test inventory with Frontend Foundation execution evidence from Docker CI run #46232603585 |
 | Quy ước | Expected results are test specifications; actual execution evidence is recorded in section 15 |
 
 ## 1. Authentication và Authorization
@@ -200,6 +200,22 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-DASH-001 | Dashboard summary/category distribution | Giá trị truy vấn PostgreSQL; trả đủ 11 danh mục kể cả danh mục 0 report |
 | TC-MAP-001 | Map report filtering | Chỉ trả report có đủ latitude/longitude và áp dụng filter hợp lệ |
 
+
+## 16. Frontend Foundation
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-FE-001 | API client gọi GET và đọc JSON typed response | Gửi cookie credentials, URL theo API base config và parse response đúng |
+| TC-FE-002 | API trả HTTP 4xx/5xx hoặc 401 | Tạo ApiError có status/code/request ID; thông báo session observer khi 401 |
+| TC-FE-003 | Request unsafe thiếu CSRF hoặc quá timeout | Chặn request thiếu token trước network; timeout trả code ổn định |
+| TC-FE-004 | Auth Context bootstrap với session hợp lệ/không hợp lệ | Lấy /auth/me rồi /auth/csrf; session 401 chuyển anonymous; lỗi mạng giữ error state |
+| TC-FE-005 | Citizen logout | Gửi CSRF token hiện tại; khi Backend trả 204 thì xóa session state trong memory |
+| TC-FE-006 | Protected route theo role | Loading được biểu diễn; anonymous chuyển login; role sai chuyển forbidden; đúng role được vào |
+| TC-FE-007 | Shared UI state components | Loading/empty/success/error có semantic role và hỗ trợ keyboard/focus cơ bản |
+| TC-FE-008 | Citizen/Admin portal shared shell navigation | Navigation có accessible name, link đúng portal root và `aria-current=page`; không có menu nghiệp vụ ngoài phạm vi |
+| TC-FE-009 | CSRF proof hết hạn trong khi cookie session còn hiệu lực | Chỉ khi Backend trả detail `CSRF validation failed.`, lấy token mới qua `/auth/csrf` và retry request unsafe đúng một lần; lỗi 403 khác không retry |
+
+Các test Frontend Foundation trên đã được thực thi trong Docker CI run [#46232603585](https://github.com/khanh0102102/st-nlp/actions/runs/46232603585): 5 test files, 25 tests passed. Đây là verification của nền tảng dùng chung, không phải E2E nghiệm thu Citizen Portal.
 
 ## 15. Milestone 1 — Docker CI execution evidence
 

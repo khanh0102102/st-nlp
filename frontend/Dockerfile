@@ -1,11 +1,25 @@
-FROM node:26-alpine AS build
+FROM node:26-alpine AS frontend-base
 
 WORKDIR /workspace
 
-COPY frontend/package.json ./package.json
-RUN npm install --no-audit --no-fund
-
 COPY frontend/ ./
+RUN if [ -f package-lock.json ]; then \
+      npm ci --no-audit --no-fund; \
+    else \
+      npm install --no-audit --no-fund; \
+    fi
+
+FROM frontend-base AS development
+
+EXPOSE 5173
+CMD ["npm", "run", "dev"]
+
+FROM frontend-base AS test
+
+CMD ["npm", "run", "check"]
+
+FROM frontend-base AS build
+
 RUN npm run build
 
 FROM nginx:stable-alpine3.24

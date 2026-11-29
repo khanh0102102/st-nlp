@@ -18,7 +18,7 @@ concurrency:
 jobs:
   docker-compose:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,8 +29,25 @@ jobs:
       - name: Validate Compose configuration
         run: docker compose config --quiet
 
+      - name: Generate npm lockfile in Node 26 container when missing
+        run: |
+          if [ ! -f frontend/package-lock.json ]; then
+            docker compose --profile tools run --rm --no-deps frontend-lockfile
+          fi
+
+      - name: Upload frontend dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-package-lock
+          path: frontend/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Build application and test images
         run: docker compose --profile test build
+
+      - name: Run frontend type-check, lint and unit tests
+        run: docker compose --profile test run --rm --no-deps frontend-test
 
       - name: Run database migration, seed and backend tests
         run: docker compose --profile test run --rm api-test

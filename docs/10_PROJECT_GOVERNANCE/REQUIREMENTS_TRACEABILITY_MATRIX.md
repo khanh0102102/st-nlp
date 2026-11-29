@@ -95,9 +95,9 @@
 | NFR-AUD-01 |  | Traceability | DATABASE_DESIGN, MODEL_DESIGN | Prediction/review/model endpoints | predictions, prediction_reviews, model_versions | TC-DB-003..007 | NOT_STARTED | Cần models/API và invariant tests. |
 | NFR-PERF-01 |  | Performance | SRS, TEST_PLAN, SYSTEM_DESIGN | List, dashboard, map, inference | reports, incident_categories, coordinate indexes | TC-PERF-001 | BLOCKED | Chưa có workload/latency target được duyệt. |
 | NFR-PERF-02 |  | Performance | SRS, TEST_PLAN, SYSTEM_DESIGN | List, dashboard, map, inference | reports, incident_categories, coordinate indexes | TC-PERF-001 | BLOCKED | Chưa có workload/latency target được duyệt. |
-| NFR-USE-01 |  | Frontend UX | UI_UX_SPECIFICATION, FOLDER_STRUCTURE | Portal screens | N/A | Responsive/accessibility E2E (bổ sung) | NOT_STARTED | Cần framework và UI acceptance details. |
-| NFR-USE-02 |  | Frontend UX | UI_UX_SPECIFICATION, FOLDER_STRUCTURE | Portal screens | N/A | Responsive/accessibility E2E (bổ sung) | NOT_STARTED | Cần framework và UI acceptance details. |
-| NFR-MNT-01 |  | Engineering Quality | CODING_STANDARDS, AGENTS.md | API schema/type validation | ORM models | Lint/type/unit tests (bổ sung) | BLOCKED | Chờ stack/framework/tooling. |
+| NFR-USE-01 |  | Frontend UX | UI_UX_SPECIFICATION, FOLDER_STRUCTURE | Shared portal shells/routes | N/A | TC-FE-007..009; responsive E2E còn bổ sung | PARTIAL | Shared layouts, navigation and responsive foundation exist; Citizen/Admin business screens and viewport E2E are not implemented. |
+| NFR-USE-02 |  | Frontend UX | UI_UX_SPECIFICATION, FOLDER_STRUCTURE | Shared portal shells/routes | N/A | TC-FE-007..009; keyboard/focus/accessibility E2E còn bổ sung | PARTIAL | Skip-link, focus-visible, semantic status/error states and labelled portal navigation are present; full portal accessibility review remains. |
+| NFR-MNT-01 |  | Engineering Quality | CODING_STANDARDS, AGENTS.md | Frontend typed API boundary and Backend schemas | Frontend TS source / Backend ORM models | TC-FE-001..009; Docker CI #46232603585 PASS | PARTIAL | TypeScript strict, ESLint and 25 Vitest checks pass; cross-portal API contract and E2E coverage remain. |
 | NFR-PORT-01 |  | DevOps/Configuration | DEPLOYMENT_GUIDE, TECHNOLOGY_STACK | N/A | N/A | TC-DEP-001, TC-SEC-004 | NOT_STARTED | Cần stack/env config schema. |
 | NFR-BACKUP-01 |  | Backup & Recovery | DEPLOYMENT_GUIDE, SECURITY_DESIGN | Operational | DB + file storage | Backup/restore test (bổ sung) | BLOCKED | Chốt RPO/RTO, retention, DB/storage provider. |
 | NFR-OBS-01 |  | Observability | SYSTEM_DESIGN, SECURITY_DESIGN | health/readiness/metrics TBD | Logs/metrics external | Health/log redaction tests (bổ sung) | NOT_STARTED | Cần chọn runtime/observability stack. |
@@ -125,6 +125,7 @@
 
 ### Test IDs hiện có
 - Authentication/authorization: TC-AUTH-001..008.
+- Frontend foundation: TC-FE-001..009 (Docker CI #46232603585: 5 files, 25 tests PASS).
 - Citizen report/upload/location: TC-INC-001..012.
 - NLP/prediction: TC-AI-001..009.
 - Admin/review: TC-ADM-001..002, TC-REV-001..007.
@@ -140,6 +141,21 @@
 ### Test vẫn cần bổ sung khi có quyết định/implementation
 - TC-AI-010: confidence semantics/threshold, chỉ tạo sau khi threshold policy được duyệt.
 - Backup/restore, accessibility/responsive, healthcheck/observability, API contract và clean Docker environment tests.
+
+
+## 16. Frontend Foundation
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-FE-001 | API client gọi GET và đọc JSON typed response | Gửi cookie credentials, URL theo API base config và parse response đúng |
+| TC-FE-002 | API trả HTTP 4xx/5xx hoặc 401 | Tạo ApiError có status/code/request ID; thông báo session observer khi 401 |
+| TC-FE-003 | Request unsafe thiếu CSRF hoặc quá timeout | Chặn request thiếu token trước network; timeout trả code ổn định |
+| TC-FE-004 | Auth Context bootstrap với session hợp lệ/không hợp lệ | Lấy /auth/me rồi /auth/csrf; session 401 chuyển anonymous; lỗi mạng giữ error state |
+| TC-FE-005 | Citizen logout | Gửi CSRF token hiện tại; khi Backend trả 204 thì xóa session state trong memory |
+| TC-FE-006 | Protected route theo role | Loading được biểu diễn; anonymous chuyển login; role sai chuyển forbidden; đúng role được vào |
+| TC-FE-007 | Shared UI state components | Loading/empty/success/error có semantic role và hỗ trợ keyboard/focus cơ bản |
+
+Kết quả thực thi các test trên phải được ghi bằng Docker CI run/commit trong Implementation Status; việc tạo test file chưa được xem là PASS.
 
 ## 5. Quy tắc cập nhật ma trận
 

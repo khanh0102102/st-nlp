@@ -79,6 +79,46 @@ services:
     command: ["-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_ml_neural.py"]
     restart: "no"
 
+  frontend-test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: test
+    command: ["npm", "run", "check"]
+    restart: "no"
+
+  frontend-lockfile:
+    image: node:26-alpine
+    profiles: ["tools"]
+    working_dir: /workspace
+    volumes:
+      - ./frontend:/workspace
+    command:
+      - npm
+      - install
+      - --package-lock-only
+      - --ignore-scripts
+      - --no-audit
+      - --no-fund
+    restart: "no"
+
+  frontend-dev:
+    profiles: ["development"]
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: development
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+      VITE_DEV_PROXY_TARGET: ${VITE_DEV_PROXY_TARGET:-http://api:8000}
+    ports:
+      - "${FRONTEND_DEV_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/workspace
+      - frontend_node_modules:/workspace/node_modules
+    restart: unless-stopped
+
   ml-trainer:
     profiles: ["training"]
     build:
@@ -121,3 +161,4 @@ volumes:
   uploads_data:
   model_artifacts_data:
   audit_data:
+  frontend_node_modules:
