@@ -196,6 +196,8 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-CIT-HIST-019 | Report chưa có prediction row | Prediction API trả 404; UI hiển thị chưa có prediction được lưu, không tạo dữ liệu giả |
 | TC-CIT-HIST-020 | Citizen gọi PATCH report detail để sửa raw_content | Method không được hỗ trợ; GET detail và DB vẫn giữ nguyên nội dung gốc |
 | TC-CIT-HIST-021 | Citizen gọi Admin report API | Trả 403; không lộ dữ liệu quản trị |
+| TC-CIT-HIST-022 | Citizen dùng cookie session đã bị thu hồi/đổi session_version để tải attachment | Attachment API trả 401; không phục vụ file private |
+
 
 
 ## 14. Report, attachment, review and dashboard API
