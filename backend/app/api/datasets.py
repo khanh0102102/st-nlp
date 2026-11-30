@@ -214,6 +214,18 @@ def _invalidate_dataset_validation(dataset: Dataset) -> None:
     dataset.validation_report_uri = None
 
 
+def _flush_or_conflict(session: Session, detail: str) -> None:
+    """Flush pending rows within the transaction and keep DB conflicts atomic."""
+    try:
+        session.flush()
+    except IntegrityError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=detail) from exc
+    except Exception:
+        session.rollback()
+        raise
+
+
 def _commit_or_conflict(session: Session, detail: str) -> None:
     """Commit atomically and map database uniqueness/FK conflicts to a safe 409."""
     try:
@@ -280,7 +292,10 @@ def _fingerprint(text_content: str) -> str:
 def _refresh_dataset_stats(session: Session, dataset: Dataset) -> None:
     # SessionLocal deliberately disables autoflush; persist pending inserts/deletes
     # inside this transaction before deriving counts and distributions.
-    session.flush()
+    _flush_or_conflict(
+        session,
+        "Dataset sample conflicts with an existing record.",
+    )
     samples = session.scalars(
         select(DatasetSample)
         .where(DatasetSample.dataset_id == dataset.id)
@@ -343,7 +358,11 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
     sample_snapshot: list[dict[str, object]] = []
 
     for sample in samples:
-        fingerprint = _fingerprint(sample.text_content)
+        try:
+            fingerprint = _fingerprint(sample.text_content)
+        except ValueError:
+            fingerprint = hashlib.sha256(sample.text_content.encode("utf-8")).hexdigest()
+            issues.append(f"Sample {sample.id} text must not be blank.")
         fingerprints.setdefault(fingerprint, []).append((sample, sample.split or ""))
         category = category_by_id.get(sample.category_id) if sample.category_id else None
         category_code = category.category_code if category else None
@@ -811,7 +830,7 @@ def create_dataset_version(
         created_by=staff.id,
     )
     session.add(child)
-    session.flush()
+    _flush_or_conflict(session, "Dataset version could not be created.")
 
     parent_samples = session.scalars(
         select(DatasetSample).where(DatasetSample.dataset_id == parent.id)
