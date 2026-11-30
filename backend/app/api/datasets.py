@@ -13,7 +13,8 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db, require_roles
+from app.api.dependencies import get_db, require_permissions
+from app.core.permissions import DATASET_MANAGE
 from app.db.models import (
     Dataset,
     DatasetSample,
@@ -496,7 +497,7 @@ def list_datasets(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     query = select(Dataset)
     if dataset_status:
@@ -521,7 +522,7 @@ def create_dataset(
     payload: DatasetCreate,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = Dataset(
         dataset_name=payload.dataset_name.strip(),
@@ -545,7 +546,7 @@ def create_dataset(
 def get_dataset(
     dataset_id: UUID,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = session.get(Dataset, dataset_id)
     if dataset is None:
@@ -559,7 +560,7 @@ def update_dataset(
     payload: DatasetPatch,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     if "dataset_name" in payload.model_fields_set and payload.dataset_name is not None:
@@ -584,7 +585,7 @@ def list_dataset_samples(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     if session.get(Dataset, dataset_id) is None:
         raise HTTPException(status_code=404, detail="Dataset not found.")
@@ -626,7 +627,7 @@ def create_dataset_sample(
     payload: SampleCreate,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     text_content = payload.text_content.strip()
@@ -688,7 +689,7 @@ def update_dataset_sample(
     payload: SamplePatch,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset, sample = _sample_for_update(session, sample_id)
 
@@ -755,7 +756,7 @@ def delete_dataset_sample(
     sample_id: UUID,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset, sample = _sample_for_update(session, sample_id)
     deleted_sample_id = sample.id
@@ -782,7 +783,7 @@ def validate_dataset(
     dataset_id: UUID,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     result = _validation_result(session, dataset)
@@ -817,7 +818,7 @@ def create_dataset_version(
     payload: NewDatasetVersion,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     parent = session.scalar(
         select(Dataset)

@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.permissions import has_permission
 from app.core.sessions import (
     CSRF_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -46,6 +47,15 @@ def get_current_user(
             detail="Authentication required.",
         )
     return user
+
+
+def require_permissions(*required_permissions: str):
+    """Require every centralized permission and deny empty requirements."""
+    def dependency(user: User = Depends(get_current_user)) -> User:
+        if not required_permissions or not all(has_permission(user, item) for item in required_permissions):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions.")
+        return user
+    return dependency
 
 
 def require_roles(*allowed_roles: str):

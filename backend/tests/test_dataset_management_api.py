@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
+import app.core.permissions as permission_policy
 from app.api.dependencies import get_current_user, get_db
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
 from app.db.seed import CATEGORIES
@@ -148,21 +150,25 @@ def _populate_valid_dataset(
     return samples
 
 
-def _override(session: Session, principal: User | None = None) -> dict:
+def _override(session: Session, principal: User | None = None, *, dataset_manager_ids: set[UUID] | None = None) -> tuple[dict, object]:
     previous = app.dependency_overrides.copy()
-
+    previous_settings = permission_policy.get_settings
+    if dataset_manager_ids is None:
+        dataset_manager_ids = {principal.id} if principal is not None and principal.account_status == "ACTIVE" and set(principal.role_codes or []).intersection({"RECEIVER", "ADMIN"}) else set()
+    permission_policy.get_settings = lambda: SimpleNamespace(dataset_manager_user_ids=frozenset(dataset_manager_ids))
     def override_db():
         yield session
-
     app.dependency_overrides[get_db] = override_db
     if principal is not None:
         app.dependency_overrides[get_current_user] = lambda: principal
-    return previous
+    return previous, previous_settings
 
 
-def _restore(previous: dict) -> None:
+def _restore(previous: tuple[dict, object]) -> None:
+    overrides, previous_settings = previous
     app.dependency_overrides.clear()
-    app.dependency_overrides.update(previous)
+    app.dependency_overrides.update(overrides)
+    permission_policy.get_settings = previous_settings
 
 
 def _validate(client: TestClient, dataset_id) -> dict:
@@ -214,6 +220,9 @@ def test_dataset_create_get_patch_and_filtered_list_contract(
     assert listed.status_code == 200
     assert any(row["id"] == dataset_id for row in listed.json()["data"])
     assert invalid_filter.status_code == 422
+    created_row = db_session.get(Dataset, UUID(dataset_id))
+    assert created_row is not None and created_row.created_by == admin.id
+    assert db_session.get(User, admin.id) is not None
 
 
 def test_sample_list_filters_and_paginates_in_postgresql(
@@ -641,7 +650,7 @@ def test_every_dataset_operation_is_denied_to_non_admin_roles(
         category=_categories(db_session)[0],
         split=None,
     )
-    previous = _override(db_session, actor)
+    previous = _override(db_session, actor, dataset_manager_ids=set())
     base = "/api/v1/admin/datasets"
     actions = [
         ("GET", base, None),
@@ -721,7 +730,8 @@ def _cleanup_committed_dataset(admin_id, dataset_id) -> None:
 
 def _concurrent_dependencies(admin: User, barrier: Barrier):
     previous = app.dependency_overrides.copy()
-
+    previous_settings = permission_policy.get_settings
+    permission_policy.get_settings = lambda: SimpleNamespace(dataset_manager_user_ids=frozenset({admin.id}))
     def override_db():
         session = SessionLocal()
         try:
@@ -732,7 +742,7 @@ def _concurrent_dependencies(admin: User, barrier: Barrier):
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_current_user] = lambda: admin
-    return previous
+    return previous, previous_settings
 
 
 def test_concurrent_duplicate_sample_insert_is_serialized_by_dataset_lock() -> None:
