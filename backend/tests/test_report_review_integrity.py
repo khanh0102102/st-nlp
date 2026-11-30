@@ -145,7 +145,7 @@ def test_receiver_review_updates_final_category_and_history_in_one_transaction(
     assert prediction_after.inference_status == prediction.inference_status
     assert prediction_after.confidence_value == prediction.confidence_value
 
-    previous = app.dependency_overrides.copy()
+    previous = _override_request(db_session, receiver)
     try:
         with TestClient(app) as client:
             history = client.get(f"/api/v1/admin/reports/{report.id}/reviews")
@@ -389,7 +389,7 @@ def test_review_rejects_inactive_or_unknown_category_and_cross_report_prediction
                 f"/api/v1/admin/reports/{report.id}/reviews",
                 json={
                     "prediction_id": str(foreign_prediction.id),
-                    "category_code": "ROAD_DAMAGE",
+                    "category_code": categories[0].category_code,
                     "expected_latest_review_id": None,
                     "expected_final_category_id": None,
                 },
@@ -439,22 +439,30 @@ def test_review_returns_conflict_when_another_review_changed_the_loaded_state(
 
 
 def test_review_transaction_failure_rolls_back_history_and_final_category(
-    db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _, receiver, report, prediction, categories = _scenario(db_session)
+    setup = Session(engine, autoflush=False, expire_on_commit=False)
+    citizen, receiver, report, prediction, categories = _scenario(setup)
+    setup.commit()
+    report_id = report.id
+    prediction_id = prediction.id
+    citizen_id = citizen.id
+    receiver_id = receiver.id
+    setup.close()
+
+    request_session = Session(engine, autoflush=False, expire_on_commit=False)
 
     def fail_commit() -> None:
         raise RuntimeError("simulated transaction commit failure")
 
-    monkeypatch.setattr(db_session, "commit", fail_commit)
-    previous = _override_request(db_session, receiver)
+    monkeypatch.setattr(request_session, "commit", fail_commit)
+    previous = _override_request(request_session, receiver)
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
             response = client.post(
-                f"/api/v1/admin/reports/{report.id}/reviews",
+                f"/api/v1/admin/reports/{report_id}/reviews",
                 json={
-                    "prediction_id": str(prediction.id),
+                    "prediction_id": str(prediction_id),
                     "category_code": categories[3].category_code,
                     "expected_latest_review_id": None,
                     "expected_final_category_id": None,
@@ -462,18 +470,29 @@ def test_review_transaction_failure_rolls_back_history_and_final_category(
             )
     finally:
         _restore(previous)
+        request_session.close()
 
-    assert response.status_code == 500
-    db_session.expire_all()
-    assert db_session.scalar(
-        select(PredictionReview.id).where(PredictionReview.report_id == report.id)
-    ) is None
-    stored_report = db_session.get(Report, report.id)
-    stored_prediction = db_session.get(Prediction, prediction.id)
-    assert stored_report is not None and stored_report.final_category_id is None
-    assert stored_prediction is not None
-    assert stored_prediction.inference_status == "INFERENCE_FAILED"
-    assert stored_prediction.predicted_category_id is None
+    try:
+        assert response.status_code == 500
+        with Session(engine) as verify:
+            assert verify.scalar(
+                select(PredictionReview.id).where(PredictionReview.report_id == report_id)
+            ) is None
+            stored_report = verify.get(Report, report_id)
+            stored_prediction = verify.get(Prediction, prediction_id)
+            assert stored_report is not None and stored_report.final_category_id is None
+            assert stored_prediction is not None
+            assert stored_prediction.inference_status == "INFERENCE_FAILED"
+            assert stored_prediction.predicted_category_id is None
+    finally:
+        with Session(engine) as cleanup:
+            cleanup.execute(delete(Prediction).where(Prediction.id == prediction_id))
+            cleanup.execute(
+                delete(PreprocessingRun).where(PreprocessingRun.report_id == report_id)
+            )
+            cleanup.execute(delete(Report).where(Report.id == report_id))
+            cleanup.execute(delete(User).where(User.id.in_([citizen_id, receiver_id])))
+            cleanup.commit()
 
 
 def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> None:
@@ -536,11 +555,22 @@ def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> No
             with Session(engine) as cleanup:
                 report_row = cleanup.get(Report, report_id_to_delete)
                 if report_row is not None:
-                    cleanup.execute(
-                        delete(PredictionReview).where(
-                            PredictionReview.report_id == report_id_to_delete
+                    # The application contract is append-only. This isolated
+                    # test fixture temporarily disables user triggers only
+                    # during teardown of its committed synthetic rows.
+                    cleanup.execute(text(
+                        "ALTER TABLE prediction_reviews DISABLE TRIGGER USER"
+                    ))
+                    try:
+                        cleanup.execute(
+                            delete(PredictionReview).where(
+                                PredictionReview.report_id == report_id_to_delete
+                            )
                         )
-                    )
+                    finally:
+                        cleanup.execute(text(
+                            "ALTER TABLE prediction_reviews ENABLE TRIGGER USER"
+                        ))
                     cleanup.execute(
                         delete(Prediction).where(Prediction.id == prediction_id_to_delete)
                     )

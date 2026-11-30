@@ -173,28 +173,41 @@ def test_backend_workflow_matrix_and_optimistic_status_conflict(
 
 
 def test_status_transaction_failure_rolls_back_the_transition(
-    db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    receiver = _user(db_session, "RECEIVER")
-    report = _report(db_session, receiver, "SUBMITTED")
+    setup = Session(engine, autoflush=False, expire_on_commit=False)
+    receiver = _user(setup, "RECEIVER")
+    report = _report(setup, receiver, "SUBMITTED")
+    setup.commit()
+    receiver_id = receiver.id
+    report_id = report.id
+    setup.close()
+
+    request_session = Session(engine, autoflush=False, expire_on_commit=False)
 
     def fail_commit() -> None:
         raise RuntimeError("simulated status transaction failure")
 
-    monkeypatch.setattr(db_session, "commit", fail_commit)
-    previous = _override(db_session, receiver)
+    monkeypatch.setattr(request_session, "commit", fail_commit)
+    previous = _override(request_session, receiver)
     try:
         with TestClient(app, raise_server_exceptions=False) as client:
             response = client.patch(
-                f"/api/v1/admin/reports/{report.id}/status",
+                f"/api/v1/admin/reports/{report_id}/status",
                 json={"status": "UNDER_REVIEW", "expected_status": "SUBMITTED"},
             )
     finally:
         _restore(previous)
+        request_session.close()
 
-    assert response.status_code == 500
-    db_session.expire_all()
-    stored = db_session.get(Report, report.id)
-    assert stored is not None
-    assert stored.status == "SUBMITTED"
+    try:
+        assert response.status_code == 500
+        with Session(engine) as verify:
+            stored = verify.get(Report, report_id)
+            assert stored is not None
+            assert stored.status == "SUBMITTED"
+    finally:
+        with Session(engine) as cleanup:
+            cleanup.execute(delete(Report).where(Report.id == report_id))
+            cleanup.execute(delete(User).where(User.id == receiver_id))
+            cleanup.commit()
