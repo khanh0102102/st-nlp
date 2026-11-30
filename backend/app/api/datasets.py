@@ -529,7 +529,7 @@ def create_dataset(
     payload: DatasetCreate,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = Dataset(
         dataset_name=payload.dataset_name.strip(),
@@ -553,7 +553,7 @@ def create_dataset(
 def get_dataset(
     dataset_id: UUID,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = session.get(Dataset, dataset_id)
     if dataset is None:
@@ -567,7 +567,7 @@ def update_dataset(
     payload: DatasetPatch,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     validation_inputs_changed = False
@@ -599,7 +599,7 @@ def list_dataset_samples(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     if session.get(Dataset, dataset_id) is None:
         raise HTTPException(status_code=404, detail="Dataset not found.")
@@ -641,7 +641,7 @@ def create_dataset_sample(
     payload: SampleCreate,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     text_content = payload.text_content.strip()
@@ -702,7 +702,7 @@ def update_dataset_sample(
     payload: SamplePatch,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset, sample = _dataset_sample_for_update(session, sample_id)
 
@@ -771,7 +771,7 @@ def delete_dataset_sample(
     sample_id: UUID,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset, sample = _dataset_sample_for_update(session, sample_id)
     deleted_sample_id = sample.id
@@ -797,7 +797,7 @@ def validate_dataset(
     dataset_id: UUID,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     dataset = _dataset_for_update(session, dataset_id)
     result = _validation_result(session, dataset)
@@ -821,7 +821,7 @@ def create_dataset_version(
     payload: NewDatasetVersion,
     request: Request,
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     parent = session.scalar(
         select(Dataset).where(Dataset.id == dataset_id).with_for_update()

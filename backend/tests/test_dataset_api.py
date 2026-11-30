@@ -585,8 +585,25 @@ def test_dataset_permission_is_explicit_and_backend_enforced(
     previous = _override(db_session, unlisted_admin, dataset_manager_ids=set())
     try:
         with TestClient(app) as client:
-            assert client.get("/api/v1/admin/datasets").status_code == 403
-            assert client.get(f"/api/v1/admin/datasets/{dataset.id}").status_code == 403
+            denied_requests = [
+                ("get", "/api/v1/admin/datasets", None),
+                ("get", f"/api/v1/admin/datasets/{dataset.id}", None),
+                ("post", "/api/v1/admin/datasets", {"dataset_name": "denied", "version_label": "v1"}),
+                ("patch", f"/api/v1/admin/datasets/{dataset.id}", {"dataset_name": "denied"}),
+                ("get", f"/api/v1/admin/datasets/{dataset.id}/samples", None),
+                ("post", f"/api/v1/admin/datasets/{dataset.id}/samples", {"text_content": "denied"}),
+                ("patch", f"/api/v1/admin/datasets/samples/{sample.id}", {"text_content": "denied"}),
+                ("delete", f"/api/v1/admin/datasets/samples/{sample.id}", None),
+                ("post", f"/api/v1/admin/datasets/{dataset.id}/validate", None),
+                ("post", f"/api/v1/admin/datasets/{dataset.id}/versions", {"version_label": "v2"}),
+            ]
+            for method, path, payload in denied_requests:
+                response = (
+                    getattr(client, method)(path, json=payload)
+                    if payload is not None
+                    else getattr(client, method)(path)
+                )
+                assert response.status_code == 403, (method, path, response.text)
     finally:
         _restore(previous)
 
@@ -595,11 +612,56 @@ def test_dataset_permission_is_explicit_and_backend_enforced(
     try:
         with TestClient(app) as client:
             assert client.get("/api/v1/admin/datasets").status_code == 200
+            assert client.get(f"/api/v1/admin/datasets/{dataset.id}").status_code == 200
+            assert client.get(f"/api/v1/admin/datasets/{dataset.id}/samples").status_code == 200
+
             created = client.post(
                 "/api/v1/admin/datasets",
                 json={"dataset_name": "authorized-manager-dataset", "version_label": "v1"},
             )
             assert created.status_code == 201
+            created_id = created.json()["data"]["id"]
+
+            patched = client.patch(
+                f"/api/v1/admin/datasets/{created_id}",
+                json={"dataset_name": "authorized-manager-dataset-renamed"},
+            )
+            assert patched.status_code == 200
+
+            sample_created = client.post(
+                f"/api/v1/admin/datasets/{created_id}/samples",
+                json={"text_content": "Explicit manager sample.", "split": "TRAIN"},
+            )
+            assert sample_created.status_code == 201
+            sample_id = sample_created.json()["data"]["id"]
+            sample_updated = client.patch(
+                f"/api/v1/admin/datasets/samples/{sample_id}",
+                json={"text_content": "Explicit manager sample updated."},
+            )
+            assert sample_updated.status_code == 200
+            sample_deleted = client.delete(
+                f"/api/v1/admin/datasets/samples/{sample_id}"
+            )
+            assert sample_deleted.status_code == 200
+
+            validated_invalid = client.post(
+                f"/api/v1/admin/datasets/{created_id}/validate"
+            )
+            assert validated_invalid.status_code == 200
+            assert validated_invalid.json()["meta"]["dataset_status"] == "DRAFT"
+
+            ready_dataset = _dataset(db_session, admin, name="authorized-freeze")
+            _populate_valid_dataset(db_session, ready_dataset)
+            validated_ready = client.post(
+                f"/api/v1/admin/datasets/{ready_dataset.id}/validate"
+            )
+            assert validated_ready.status_code == 200
+            assert validated_ready.json()["meta"]["dataset_status"] == "READY"
+            frozen = client.post(
+                f"/api/v1/admin/datasets/{ready_dataset.id}/versions",
+                json={"version_label": "v2"},
+            )
+            assert frozen.status_code == 201
     finally:
         _restore(previous)
 
