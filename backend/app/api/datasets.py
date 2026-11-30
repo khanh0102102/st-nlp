@@ -289,14 +289,19 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
     snapshot_samples: list[dict[str, str | None]] = []
 
     for sample in samples:
-        fingerprint = _fingerprint(sample.text_content)
-        previous_split = seen_fingerprints.get(fingerprint)
-        if previous_split is not None or fingerprint in seen_fingerprints:
-            if previous_split != sample.split:
-                issues.append("Duplicate text appears in more than one data split.")
-            else:
-                issues.append("Duplicate text appears more than once in the same data split.")
-        seen_fingerprints[fingerprint] = sample.split
+        fingerprint: str | None
+        if not sample.text_content.strip():
+            issues.append(f"Sample {sample.id} has empty text.")
+            fingerprint = None
+        else:
+            fingerprint = _fingerprint(sample.text_content)
+            previous_split = seen_fingerprints.get(fingerprint)
+            if previous_split is not None or fingerprint in seen_fingerprints:
+                if previous_split != sample.split:
+                    issues.append("Duplicate text appears in more than one data split.")
+                else:
+                    issues.append("Duplicate text appears more than once in the same data split.")
+            seen_fingerprints[fingerprint] = sample.split
 
         snapshot_samples.append({
             "sample_id": str(sample.id),
