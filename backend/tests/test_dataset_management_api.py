@@ -288,6 +288,28 @@ def test_validation_requires_all_three_nonempty_labeled_splits(
     assert "Split VALIDATION has no labeled samples." in result["issues"]
 
 
+def test_validation_rejects_a_stale_persisted_sample_fingerprint(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    dataset = _dataset(db_session, admin)
+    samples = _populate_valid_dataset(db_session, dataset)
+    samples[0].text_content = "content changed without updating its fingerprint"
+    db_session.flush()
+    previous = _override(db_session, admin)
+    try:
+        with TestClient(app) as client:
+            result = _validate(client, dataset.id)["data"]
+    finally:
+        _restore(previous)
+
+    assert result["valid"] is False
+    assert any(
+        f"Sample {samples[0].id} fingerprint does not match normalized text." == issue
+        for issue in result["issues"]
+    )
+
+
 def test_validation_detects_duplicate_normalized_fingerprints_across_splits(
     db_session: Session,
 ) -> None:
@@ -370,6 +392,8 @@ def test_sample_patch_can_clear_category_and_delete_refreshes_statistics(
         category=category,
         split="TRAIN",
     )
+    dataset.dataset_status = "READY"
+    db_session.flush()
     previous = _override(db_session, admin)
     try:
         with TestClient(app) as client:
@@ -381,6 +405,9 @@ def test_sample_patch_can_clear_category_and_delete_refreshes_statistics(
                     "split": None,
                 },
             )
+            dataset_after_patch = client.get(
+                f"/api/v1/admin/datasets/{dataset.id}"
+            ).json()["data"]
             deleted = client.delete(
                 f"/api/v1/admin/datasets/samples/{sample.id}"
             )
@@ -390,6 +417,7 @@ def test_sample_patch_can_clear_category_and_delete_refreshes_statistics(
     assert patched.status_code == 200, patched.text
     assert patched.json()["data"]["category"] is None
     assert patched.json()["data"]["labeling_status"] == "UNLABELED"
+    assert dataset_after_patch["dataset_status"] == "DRAFT"
     assert deleted.status_code == 200, deleted.text
     db_session.refresh(dataset)
     assert dataset.sample_count == 0
