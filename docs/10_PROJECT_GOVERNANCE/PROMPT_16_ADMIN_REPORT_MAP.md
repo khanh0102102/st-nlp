@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Trạng thái | Implementation branch — Docker CI pending |
+| Trạng thái | Implemented — Docker CI PASS; PR open |
 | Branch | \`feature/prompt-16-admin-report-map\` |
 | Base | \`e29d54bbbbfbda4f363ec71a818737e60acb264a\` |
 | Cập nhật | 2026-11-30 |
@@ -49,7 +49,10 @@ Payload marker: \`id\`, \`summary\` (180 chars), \`category\`, \`status\`, \`sub
 
 ## 5. Verification
 
-- Backend integration tests: actual execution pending Docker CI.
-- Frontend unit tests: actual execution pending Docker CI.
-- Docker build, migrations, complete test suite and health checks: actual execution pending Docker CI.
+- Docker CI [run #393](https://github.com/khanh0102102/st-nlp/actions/runs/46421441534) completed SUCCESS on PR head `ad3b8c86eac43f277461ab6fe1c2ddc05b23f1a0`.
+- Frontend: 21 test files / 145 tests passed; strict type-check and ESLint passed.
+- Backend PostgreSQL/API: 182 passed, 1 skipped, 10 warnings; migration/seed tests passed.
+- Neural tests: 8 passed; ML trainer CLI smoke test passed.
+- Docker Compose validation/build/startup, frontend/API health, liveness/readiness and volume cleanup passed.
+- PR #20 is open and not merged. Manual real-browser/device tile-provider verification and production provider/quota review remain; no performance benchmark or production deployment is claimed.
 - No database migration, business table, new role/status, new dependency or Prompt 15 dashboard/KPI change.
