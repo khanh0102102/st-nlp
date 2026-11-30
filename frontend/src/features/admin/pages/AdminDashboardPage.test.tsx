@@ -112,6 +112,8 @@ describe("AdminDashboardPage", () => {
     render(<AdminDashboardPage />);
     await screen.findByText("17");
 
+    fireEvent.change(screen.getByLabelText("Ngày bắt đầu (UTC)"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Ngày kết thúc (UTC)"), { target: { value: "2026-11-20" } });
     await user.selectOptions(screen.getByLabelText("Trạng thái workflow"), "RESOLVED");
     await user.selectOptions(screen.getByLabelText("Danh mục cuối cùng"), "CATEGORY_5");
     await user.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
@@ -126,6 +128,8 @@ describe("AdminDashboardPage", () => {
         expect.any(AbortSignal)
       );
     });
+    expect((screen.getByLabelText("Ngày bắt đầu (UTC)") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Ngày kết thúc (UTC)") as HTMLInputElement).value).toBe("");
     expect((screen.getByLabelText("Trạng thái workflow") as HTMLSelectElement).value).toBe("");
     expect((screen.getByLabelText("Danh mục cuối cùng") as HTMLSelectElement).value).toBe("");
   });
