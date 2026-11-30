@@ -41,6 +41,49 @@ describe("adminApi report management", () => {
   });
 
 
+  it("sends map filters and a bounded pagination request to the protected map endpoint", async () => {
+    mockedClient.get.mockResolvedValue({
+      data: [],
+      meta: { page: 2, page_size: 50, total: 0 }
+    } as never);
+    const filters = {
+      status: "IN_PROGRESS",
+      category_code: "ROAD_DAMAGE",
+      created_from: "2026-11-01",
+      created_to: "2026-11-20"
+    };
+
+    await adminApi.listMapReports(filters, 2, 50);
+
+    expect(mockedClient.get).toHaveBeenCalledWith(
+      expect.stringContaining("/api/v1/admin/map/reports?page=2&page_size=50"),
+      { signal: undefined }
+    );
+    const requestedUrl = String(mockedClient.get.mock.calls[0][0]);
+    const query = new URLSearchParams(requestedUrl.split("?")[1]);
+    for (const [key, value] of Object.entries(filters)) {
+      expect(query.get(key)).toBe(value);
+    }
+  });
+
+  it("omits empty map filters instead of sending placeholder values", async () => {
+    mockedClient.get.mockResolvedValue({
+      data: [],
+      meta: { page: 1, page_size: 50, total: 0 }
+    } as never);
+    await adminApi.listMapReports({
+      status: "",
+      category_code: "",
+      created_from: "",
+      created_to: ""
+    }, 1, 50);
+
+    expect(mockedClient.get).toHaveBeenCalledWith(
+      "/api/v1/admin/map/reports?page=1&page_size=50",
+      { signal: undefined }
+    );
+  });
+
   it("sends the same non-empty dashboard filters to both aggregate endpoints", async () => {
     mockedClient.get.mockResolvedValue({ data: {} } as never);
     const filters = {
