@@ -1725,3 +1725,30 @@ a:focus-visible {
  .admin-report-detail-status{align-items:flex-start;flex-direction:column}
  .admin-report-lightbox{padding:8px}
 }
+
+
+/* Prompt 15 — Admin dashboard filters and aggregate charts */
+.admin-dashboard-filters{margin-bottom:18px}
+.admin-dashboard-filter-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.admin-dashboard-filter-error{margin:12px 0 0;color:#a5483b;font-size:11px}
+.admin-dashboard-applied-filters{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:14px;color:#60788b;font-size:10px}
+.admin-dashboard-applied-filters>span{padding:5px 8px;border:1px solid #dce5ed;border-radius:7px;background:#f6f9fb;color:#365c74;font-weight:700}
+.admin-dashboard-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px}
+.admin-dashboard-chart{min-width:0}
+.admin-dashboard-chart-description{margin:7px 0 0;color:#728898;font-size:10px;line-height:1.6}
+.admin-dashboard-chart-empty{margin:16px 0 0;padding:11px;border-radius:8px;background:#f6f9fb;color:#718696;font-size:11px}
+.admin-dashboard-chart-list{display:grid;gap:12px;margin:17px 0 0;padding:0;list-style:none}
+.admin-dashboard-chart-row{display:grid;grid-template-columns:minmax(100px,1.15fr) minmax(65px,2fr) 34px;align-items:center;gap:10px;min-width:0}
+.admin-dashboard-chart-label{color:#49677d;font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.admin-dashboard-chart-track{height:10px;overflow:hidden;border-radius:999px;background:#edf2f6}
+.admin-dashboard-chart-bar{display:block;height:100%;min-width:0;border-radius:999px;background:#5d91ad;transition:width .18s ease}
+.admin-dashboard-chart-value{color:#2e5068;font-size:10px;font-variant-numeric:tabular-nums;text-align:right}
+@media(max-width:980px){
+ .admin-dashboard-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-dashboard-chart-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:620px){
+ .admin-dashboard-filter-grid{grid-template-columns:minmax(0,1fr)}
+ .admin-dashboard-chart-row{grid-template-columns:minmax(90px,1fr) minmax(48px,1fr) 32px;gap:7px}
+ .admin-dashboard-chart-label{font-size:9px}
+}
