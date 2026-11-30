@@ -674,7 +674,7 @@ def test_disabled_account_with_current_session_is_forbidden_not_unauthenticated(
     db_session: Session,
 ) -> None:
     user = _user(db_session, roles=["ADMIN"])
-    previous = _override_database(db_session)
+    previous = _override_db(app, db_session)
     try:
         client = _client_for(user)
         user.account_status = "DISABLED"
@@ -684,5 +684,5 @@ def test_disabled_account_with_current_session_is_forbidden_not_unauthenticated(
         finally:
             client.close()
     finally:
-        _restore_overrides(previous)
+        _restore_overrides(app, previous)
     assert response.status_code == 403
