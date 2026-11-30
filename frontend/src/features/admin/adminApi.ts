@@ -2,6 +2,7 @@ import { apiClient } from "../../shared/api/apiClient";
 import { API_PATHS } from "../../shared/api/apiPaths";
 import type {
   AdminCategoryMetric,
+  AdminDashboardFilters,
   AdminDataResponse,
   AdminDashboardSummary,
   AdminReportCategory,
@@ -14,17 +15,33 @@ import type {
   AdminStatusChangeResponse
 } from "./adminTypes";
 
+function dashboardPath(path: string, filters: AdminDashboardFilters): string {
+  const query = new URLSearchParams();
+  if (filters.status) query.set("status", filters.status);
+  if (filters.category_code) query.set("category_code", filters.category_code);
+  if (filters.created_from) query.set("created_from", filters.created_from);
+  if (filters.created_to) query.set("created_to", filters.created_to);
+  const suffix = query.toString();
+  return suffix ? `${path}?${suffix}` : path;
+}
+
 export const adminApi = {
-  getDashboardSummary(signal?: AbortSignal): Promise<AdminDataResponse<AdminDashboardSummary>> {
+  getDashboardSummary(
+    filters: AdminDashboardFilters,
+    signal?: AbortSignal
+  ): Promise<AdminDataResponse<AdminDashboardSummary>> {
     return apiClient.get<AdminDataResponse<AdminDashboardSummary>>(
-      API_PATHS.admin.dashboardSummary,
+      dashboardPath(API_PATHS.admin.dashboardSummary, filters),
       { signal }
     );
   },
 
-  getDashboardCategories(signal?: AbortSignal): Promise<AdminDataResponse<AdminCategoryMetric[]>> {
+  getDashboardCategories(
+    filters: AdminDashboardFilters,
+    signal?: AbortSignal
+  ): Promise<AdminDataResponse<AdminCategoryMetric[]>> {
     return apiClient.get<AdminDataResponse<AdminCategoryMetric[]>>(
-      API_PATHS.admin.dashboardCategories,
+      dashboardPath(API_PATHS.admin.dashboardCategories, filters),
       { signal }
     );
   },
