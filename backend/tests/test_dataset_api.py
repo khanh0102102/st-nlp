@@ -220,6 +220,7 @@ def test_validation_rejects_empty_dataset_and_missing_splits(
     categories = _categories(db_session)
     empty = _dataset(db_session, admin)
     missing_splits = _dataset(db_session, admin)
+    whitespace_only = _dataset(db_session, admin)
     for category in categories:
         _sample(
             db_session,
@@ -228,6 +229,17 @@ def test_validation_rejects_empty_dataset_and_missing_splits(
             text=f"Only TRAIN for {category.category_code} and unique data.",
             split="TRAIN",
         )
+    db_session.add(
+        DatasetSample(
+            dataset_id=whitespace_only.id,
+            text_content="   \t\n ",
+            category_id=categories[0].id,
+            labeling_status="LABELED",
+            split="TRAIN",
+            source_type="LEGACY_IMPORT",
+            text_fingerprint=None,
+        )
+    )
     db_session.flush()
 
     monkeypatch.setattr(datasets_api, "_audit", lambda *args, **kwargs: True)
@@ -235,6 +247,9 @@ def test_validation_rejects_empty_dataset_and_missing_splits(
     try:
         with TestClient(app) as client:
             empty_response = client.post(f"/api/v1/admin/datasets/{empty.id}/validate")
+            whitespace_response = client.post(
+                f"/api/v1/admin/datasets/{whitespace_only.id}/validate"
+            )
             missing_response = client.post(
                 f"/api/v1/admin/datasets/{missing_splits.id}/validate"
             )
@@ -251,6 +266,10 @@ def test_validation_rejects_empty_dataset_and_missing_splits(
     assert "Split VALIDATION has no labeled samples." in missing_issues
     assert "Split TEST has no labeled samples." in missing_issues
     assert missing_response.json()["meta"]["dataset_status"] == "DRAFT"
+
+    assert whitespace_response.status_code == 200
+    assert any("has empty text" in issue for issue in whitespace_response.json()["data"]["issues"])
+    assert whitespace_response.json()["meta"]["dataset_status"] == "DRAFT"
 
 
 def test_validation_rejects_missing_active_category_and_split_leakage(
