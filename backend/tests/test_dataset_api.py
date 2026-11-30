@@ -543,41 +543,46 @@ def test_dataset_crud_and_mutations_are_admin_only(
 
 
 def test_sample_write_rolls_back_when_database_commit_fails(
-    db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    admin = _user(db_session)
-    category = _categories(db_session)[0]
-    dataset = _dataset(db_session, admin)
+    owner_id, dataset_id, category_ids = _committed_dataset()
     monkeypatch.setattr(datasets_api, "_audit", lambda *args, **kwargs: True)
 
-    def fail_commit():
-        raise RuntimeError("synthetic commit failure")
+    with SessionLocal() as request_session:
+        admin = request_session.get(User, owner_id)
+        category_code = _category_code(request_session, category_ids[0])
 
-    monkeypatch.setattr(db_session, "commit", fail_commit)
-    previous = _override(db_session, admin)
-    try:
-        with TestClient(app, raise_server_exceptions=False) as client:
-            response = client.post(
-                f"/api/v1/admin/datasets/{dataset.id}/samples",
-                json={
-                    "text_content": "Transaction rollback sample.",
-                    "category_code": category.category_code,
-                    "split": "TRAIN",
-                },
-            )
-    finally:
-        _restore(previous)
+        def fail_commit():
+            raise RuntimeError("synthetic commit failure")
+
+        monkeypatch.setattr(request_session, "commit", fail_commit)
+        previous = _override(request_session, admin)
+        try:
+            with TestClient(app, raise_server_exceptions=False) as client:
+                response = client.post(
+                    f"/api/v1/admin/datasets/{dataset_id}/samples",
+                    json={
+                        "text_content": "Transaction rollback sample.",
+                        "category_code": category_code,
+                        "split": "TRAIN",
+                    },
+                )
+        finally:
+            _restore(previous)
 
     assert response.status_code == 500
-    assert db_session.scalar(
-        select(func.count()).select_from(DatasetSample).where(
-            DatasetSample.dataset_id == dataset.id
-        )
-    ) == 0
-    db_session.refresh(dataset)
-    assert dataset.sample_count == 0
-    assert dataset.dataset_status == "DRAFT"
+    with SessionLocal() as verify_session:
+        dataset = verify_session.get(Dataset, dataset_id)
+        assert dataset is not None
+        assert verify_session.scalar(
+            select(func.count()).select_from(DatasetSample).where(
+                DatasetSample.dataset_id == dataset_id
+            )
+        ) == 0
+        assert dataset.sample_count == 0
+        assert dataset.dataset_status == "DRAFT"
+
+    _cleanup_committed(dataset_id, owner_id)
 
 
 def test_concurrent_duplicate_sample_insert_has_one_winner(
@@ -704,14 +709,26 @@ def test_concurrent_sample_insert_and_freeze_cannot_mix_versions(
                 assert len(samples) == 34
                 assert children == []
     finally:
+        # Migration 0001 installs DB triggers making FROZEN datasets and their
+        # samples immutable. Remove only the DRAFT child; keep a frozen parent
+        # as an isolated synthetic CI row until the ephemeral DB volume is dropped.
         with SessionLocal.begin() as session:
             child_ids = session.scalars(
                 select(Dataset.id).where(Dataset.parent_dataset_id == dataset_id)
             ).all()
             if child_ids:
-                session.execute(delete(DatasetSample).where(DatasetSample.dataset_id.in_(child_ids)))
+                session.execute(
+                    delete(DatasetSample).where(DatasetSample.dataset_id.in_(child_ids))
+                )
                 session.execute(delete(Dataset).where(Dataset.id.in_(child_ids)))
-        _cleanup_committed(dataset_id, owner_id)
+            parent = session.get(Dataset, dataset_id)
+            if parent is not None and parent.dataset_status != "FROZEN":
+                session.execute(
+                    delete(DatasetSample).where(DatasetSample.dataset_id == dataset_id)
+                )
+                session.delete(parent)
+                session.flush()
+                session.delete(session.get(User, owner_id))
 
 
 def test_concurrent_validation_and_sample_write_use_serialized_snapshot(
