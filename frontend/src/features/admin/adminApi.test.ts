@@ -40,6 +40,49 @@ describe("adminApi report management", () => {
     }
   });
 
+
+  it("sends the same non-empty dashboard filters to both aggregate endpoints", async () => {
+    mockedClient.get.mockResolvedValue({ data: {} } as never);
+    const filters = {
+      status: "IN_PROGRESS",
+      category_code: "ROAD_BRIDGE_INFRA_DAMAGE",
+      created_from: "2026-11-01",
+      created_to: "2026-11-20"
+    };
+
+    await adminApi.getDashboardSummary(filters);
+    await adminApi.getDashboardCategories(filters);
+
+    const summaryUrl = String(mockedClient.get.mock.calls[0][0]);
+    const categoriesUrl = String(mockedClient.get.mock.calls[1][0]);
+    const summaryQuery = new URLSearchParams(summaryUrl.split("?")[1]);
+    const categoriesQuery = new URLSearchParams(categoriesUrl.split("?")[1]);
+
+    expect(summaryUrl).toContain("/api/v1/admin/dashboard/summary?");
+    expect(categoriesUrl).toContain("/api/v1/admin/dashboard/categories?");
+    for (const [key, value] of Object.entries(filters)) {
+      expect(summaryQuery.get(key)).toBe(value);
+      expect(categoriesQuery.get(key)).toBe(value);
+    }
+    expect(summaryQuery.get("")).toBeNull();
+    expect(summaryQuery.toString()).toBe(categoriesQuery.toString());
+  });
+
+  it("does not append empty dashboard query parameters", async () => {
+    mockedClient.get.mockResolvedValue({ data: {} } as never);
+    await adminApi.getDashboardSummary({
+      status: "",
+      category_code: "",
+      created_from: "",
+      created_to: ""
+    });
+
+    expect(mockedClient.get).toHaveBeenCalledWith(
+      "/api/v1/admin/dashboard/summary",
+      { signal: undefined }
+    );
+  });
+
   it("downloads staff attachments only through the protected API blob endpoint", async () => {
     const blob = new Blob(["image"], { type: "image/png" });
     mockedClient.requestBlob.mockResolvedValue(blob);
