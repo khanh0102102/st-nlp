@@ -231,7 +231,7 @@ Training nên được điều phối bất đồng bộ; API trả 202 và run 
 
 ### Dataset API — contract triển khai và vòng đời (Prompt 17)
 
-Tất cả route dưới đây yêu cầu session hợp lệ và role `ADMIN`, được kiểm tra ở Backend. `CITIZEN` và `RECEIVER` nhận 403; request chưa xác thực nhận 401. Ẩn route/nút ở Frontend không thay thế authorization phía server.
+Tất cả route Dataset dưới đây yêu cầu session hợp lệ và permission tập trung `dataset.manage`, được kiểm tra ở Backend. Permission chỉ được cấp cho user `ACTIVE`, có role `RECEIVER` hoặc `ADMIN`, đồng thời UUID nằm trong `DATASET_MANAGER_USER_IDS_CSV`. Allow-list rỗng mặc định deny-all; CITIZEN, staff không nằm trong allow-list và account INACTIVE nhận 403; anonymous nhận 401. Frontend không thể tự khai báo quyền. Permission này không bao hàm training, model approval, activation hoặc rollback.
 
 | Method | Endpoint | Quy tắc chính |
 |---|---|---|
@@ -488,3 +488,7 @@ Sau khi lock report, Backend query latest persisted review và so sánh cả hai
 - Sau khi operation thành công, frontend re-fetch report detail, prediction/review history và timeline. Khi 409, frontend hiển thị conflict và refresh; không tự gửi lại với token cũ.
 - Mọi request thay đổi dữ liệu tiếp tục dùng session cookie và CSRF proof hiện hữu.
 
+
+Dataset authorization: mọi endpoint trong bảng sử dụng duy nhất dependency require_permissions(DATASET_MANAGE). Danh sách route được bảo vệ gồm list/create/detail/patch Dataset, list/create DatasetSample, patch/delete sample, validate và create version/freeze. Cấu hình được truyền vào API container qua DATASET_MANAGER_USER_IDS_CSV; không commit UUID tài khoản thật.
+
+Lock limitation: Dataset API khóa parent Dataset trước các sample operations và tuân thủ lock order Dataset → DatasetSample. Quy tắc này chỉ bảo vệ writer đi qua API. Direct SQL/ETL writer phải tự tuân thủ cùng protocol; DB hiện chưa có unique fingerprint constraint/trigger parent-locking để bảo đảm mọi writer. Đề xuất DB-level hardening cần phê duyệt và migration riêng.

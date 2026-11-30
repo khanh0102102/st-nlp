@@ -318,3 +318,10 @@ API hardening sử dụng một thứ tự khóa thống nhất: khóa hàng `da
 3. Thử nghiệm migration trên dữ liệu hiện có và test hai transaction SQL trực tiếp (insert-vs-insert, insert-vs-freeze, update/delete-vs-freeze).
 
 Không được xem hai đề xuất này là constraint đang tồn tại; không thay đổi schema trong Prompt 17 vì application API có thể được gia cố mà không cần migration và chủ dự án chưa phê duyệt phần database-level hardening.
+
+
+## 10. Dataset authorization và writer protocol
+
+Quyền quản lý Dataset được cấp bằng permission policy tập trung dataset.manage, không phải mặc định cho mọi ADMIN/RECEIVER. Backend yêu cầu account ACTIVE, role RECEIVER hoặc ADMIN, đồng thời user UUID nằm trong DATASET_MANAGER_USER_IDS_CSV. Allow-list rỗng mặc định deny-all. Không tạo bảng permission mới.
+
+Dataset API tuần tự hóa mutation bằng cách khóa hàng parent Dataset trước, sau đó khóa DatasetSample khi cần; các thao tác phải giữ lock order Dataset → DatasetSample. Validation và freeze đọc snapshot sau khi lấy parent lock; sample/config mutation làm mất hiệu lực READY trong cùng transaction. Đây là application-level protocol cho các writer đi qua Dataset API. Direct SQL/ETL writers không được trigger/index hiện tại bảo vệ toàn diện khỏi race duplicate/freeze; mọi writer ngoài API phải được yêu cầu tuân thủ cùng parent-row lock protocol và lock order. Đây là giới hạn đã biết, không được xem là database-enforced guarantee. Migration bổ sung parent-locking trigger và unique fingerprint index vẫn là đề xuất approval-gated, chưa triển khai trong Prompt 17.

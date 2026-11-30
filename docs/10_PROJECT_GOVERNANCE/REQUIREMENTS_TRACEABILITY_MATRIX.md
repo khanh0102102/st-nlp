@@ -191,9 +191,12 @@ Kết quả thực thi các test trên phải được ghi bằng Docker CI run/
 | Dataset CRUD/version | `backend/app/api/datasets.py`; row per version; unique dataset_name/version_label | datasets | TC-DATA-007, TC-DATA-018, TC-DATA-021 |
 | Sample CRUD/provenance | Same API module; category/source pair checks and normalized fingerprint | dataset_samples, incident_categories, reports, prediction_reviews | TC-DATA-012, TC-DATA-016, TC-DATA-017 |
 | Validation | Exact canonical 11-code set, nonempty data, 3 splits, no duplicate normalized fingerprint, TRAIN coverage | datasets, dataset_samples, incident_categories | TC-DATA-007..015 |
-| Authorization | Server-side `require_roles("ADMIN")` on every Dataset route | users | TC-DATA-022 |
+| Authorization | Centralized `dataset.manage`: ACTIVE + RECEIVER/ADMIN + UUID allow-list; all 10 routes use `require_permissions(DATASET_MANAGE)` | users/config | TC-DATA-022, TC-DATA-025..028 |
 | Freeze/concurrency/rollback | Dataset-first row lock, validation invalidation, transaction-safe parent freeze + child clone | datasets, dataset_samples | TC-DATA-013, TC-DATA-018..023 |
 
 Schema remains the approved 12 business tables; no Dataset validation-history table or dataset_versions table is introduced. Existing database uniqueness and frozen triggers remain unchanged. API-level concurrency is covered; direct SQL writer protection remains a proposed migration and is explicitly not marked verified.
 
 Execution status must remain pending until the PR-head Docker Compose CI run reports PostgreSQL migrations and this test module successful. Source changes or test definitions alone are not PASS evidence.
+
+
+Authorization acceptance: dataset.manage is deny-by-default and does not imply training/model approval/activation/rollback. Empty allow-list denies all. Account state and role are checked by Backend permission policy.

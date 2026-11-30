@@ -83,6 +83,17 @@ Các test transaction/locking phải chạy với PostgreSQL. Kết quả thực
 
 - Không thêm bảng nghiệp vụ thứ 13.
 - Không thực hiện migration/database trigger/index mới.
-- Không thêm permission role/table mới; API hiện giới hạn ADMIN theo role policy hiện hành.
+- Không thêm permission role/table mới. dataset.manage được cấp theo permission policy tập trung và UUID allow-list; không mặc định mọi ADMIN/RECEIVER có quyền.
 - Không triển khai production/deploy.
 - CI, kiểm tra toàn bộ test suite và review PR vẫn đang chờ.
+
+
+## 9. Final permission integration (implementation on PR #22; CI pending)
+
+PR #22 remains the sole implementation branch. DATASET_MANAGE / dataset.manage is defined in backend/app/core/permissions.py; require_permissions in backend/app/api/dependencies.py enforces the shared policy. All 10 Dataset endpoints use require_permissions(DATASET_MANAGE). Settings parse and canonicalize comma-separated UUIDs, reject malformed/duplicate values, and default to an empty deny-all allow-list. Docker Compose passes DATASET_MANAGER_USER_IDS_CSV only to the API service; .env.example documents the empty default.
+
+The PR #21 FK failures are addressed in the PR #22 test suite by keeping test-created users and API requests on the same PostgreSQL fixture Session/savepoint and asserting the Dataset creator FK remains present after create followed by detail/list reads. The additional authorization test module covers anonymous, CITIZEN, unlisted RECEIVER/ADMIN, allow-listed active RECEIVER/ADMIN and allow-listed inactive staff across all Dataset routes. These are test definitions until CI executes them.
+
+No migration or database invariant change is included. Database-level protection from arbitrary direct SQL/ETL writers remains approval-gated; non-API writers must observe the parent Dataset lock protocol (Dataset → DatasetSample). No claim is made that current triggers/indexes enforce that protocol for every writer.
+
+**Verification state:** permission code and tests are committed on PR #22 head; final Docker CI is pending. Do not accept Prompt 17 until CI succeeds on the new PR head.

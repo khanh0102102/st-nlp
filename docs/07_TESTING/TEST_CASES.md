@@ -415,8 +415,15 @@ Các ca dưới đây phải chạy trên PostgreSQL trong Docker CI, sau migrat
 | TC-DATA-019 | Sửa metadata/sample của FROZEN Dataset | API trả 409; DB trigger tiếp tục bảo vệ thao tác ngoài API |
 | TC-DATA-020 | Validation đồng thời với sample update | Kết quả cuối không thể là READY dựa trên snapshot cũ; edit thành công phải invalidate về DRAFT |
 | TC-DATA-021 | Trùng tên/version khi tạo child | PostgreSQL unique constraint gây rollback toàn transaction; parent không bị freeze dở dang |
-| TC-DATA-022 | CITIZEN/RECEIVER hoặc anonymous gọi Dataset API | 403/401 trên read và mutation; ADMIN mới được phép |
+| TC-DATA-022 | CITIZEN ACTIVE (kể cả allow-listed), RECEIVER/ADMIN ACTIVE không allow-listed và RECEIVER/ADMIN INACTIVE dù allow-listed gọi mọi Dataset route | 403 trên toàn bộ read/mutation endpoints |
+| TC-DATA-025 | RECEIVER/ADMIN ACTIVE được allow-list gọi mọi Dataset route | Read và mutation được phép; business validation/state errors vẫn được trả theo contract |
+| TC-DATA-026 | Anonymous gọi Dataset read/write | 401; không phát sinh dữ liệu |
+| TC-DATA-027 | DATASET_MANAGER_USER_IDS_CSV rỗng, sai UUID hoặc UUID trùng | Rỗng deny-all; config sai bị từ chối; UUID hợp lệ parse thành allow-list |
+| TC-DATA-028 | Dataset POST thành công rồi GET/PATCH/list với test fixture | created_by tham chiếu user thật trong cùng PostgreSQL fixture/session; không có FK 500 hoặc GET 404 |
 | TC-DATA-023 | Ghi dữ liệu rồi lỗi trước commit | Rollback không để lại row hoặc statistics dở dang |
 | TC-DATA-024 | Dataset READY nhưng snapshot bị thay đổi ngoài API trước freeze | Freeze validation lại phát hiện fingerprint sai, trả 409, hạ trạng thái về DRAFT và không tạo child version |
 
 Ghi chú: TC-DATA-013 và TC-DATA-020 dùng các Session/connection PostgreSQL riêng, barrier đồng bộ trong test, không chỉ gọi tuần tự hai lần trên một Session. API-level concurrency test không thay thế đề xuất khóa/unique constraint cho SQL writer trực tiếp được ghi trong Database Design.
+
+
+Authorization test note: TC-DATA-022 và TC-DATA-025..028 phải chạy trong Docker PostgreSQL. Test phải tạo row users thật; không mock/bỏ FK. Permission test có thể override principal và Settings allow-list, nhưng Database dependency của route phải dùng cùng fixture Session để xác minh transaction/foreign-key semantics.

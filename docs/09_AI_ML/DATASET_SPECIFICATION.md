@@ -140,3 +140,8 @@ Dataset chỉ được đánh dấu Ready khi:
 Mỗi sample được lưu trong dataset_samples và liên kết datasets.id (một hàng là một version), incident_categories.id nếu đã có nhãn, source_report_id/source_review_id nếu lấy từ phản ánh đã được phép tái sử dụng. Nội dung text_content là snapshot có provenance và phải tuân thủ privacy/retention. Version FROZEN không được sửa; thay đổi tạo version datasets mới.
 
 Training_runs phải tham chiếu đúng datasets.id của version đã validate/freeze theo policy. Lưu label_schema_version, split config, seed và class distribution để tái lập.
+
+
+## 13. Quyền truy cập Dataset Management
+
+Endpoint quản lý Dataset yêu cầu permission dataset.manage tại Backend. Chỉ principal ACTIVE có role RECEIVER hoặc ADMIN và UUID được khai báo trong DATASET_MANAGER_USER_IDS_CSV mới được phép thao tác. Allow-list rỗng là deny-all. Không có quyền ngầm định cho mọi ADMIN hoặc RECEIVER. Quyền này chỉ bao phủ Dataset/DatasetSample CRUD, validation và freeze/version; training/model governance sử dụng permissions riêng.

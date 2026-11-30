@@ -175,3 +175,10 @@ Citizen phải được scope theo users.id của principal hiện tại ở m�
 Không có bảng audit_logs trong baseline. Các business audit event phải được gửi đến audit sink append-only bên ngoài 12 bảng, có actor, action, resource_type/id, timestamp, outcome, request_id và before/after tối thiểu. Sink production phải bền vững, có access control, retention, backup và biện pháp phát hiện sửa/xóa. Provider còn TBD; không được thay bằng debug log dễ mất hoặc log chứa secret/raw_content.
 
 prediction_reviews vẫn là lịch sử kiểm duyệt nghiệp vụ trong Database; không dùng nó để giả định đã bao phủ audit của login, quyền, status transitions, dataset freeze và model activation.
+
+
+## 17. Permission quản lý Dataset (dataset.manage)
+
+Baseline giữ nguyên 12 bảng và không tạo roles/permissions table. Quyền dataset.manage được thực thi qua permission policy tập trung ở Backend, không suy ra mặc định từ role. Một principal chỉ được cấp quyền khi đồng thời: (1) account_status = ACTIVE; (2) có ít nhất một role RECEIVER hoặc ADMIN; và (3) UUID nằm trong DATASET_MANAGER_USER_IDS_CSV được cấu hình cho Backend. Giá trị rỗng mặc định là deny-all. Configuration chỉ chứa UUID, không chứa thông tin tài khoản khác; UUID không hợp lệ hoặc trùng bị từ chối khi khởi tạo settings.
+
+dataset.manage chỉ áp dụng cho Dataset và DatasetSample CRUD, validation, freeze/version. Không dùng permission này thay cho các quyền training, model registration/approval, activation hoặc rollback; các quyền đó phải được xác định riêng theo security review. Tất cả route Dataset gọi dependency require_permissions(DATASET_MANAGE); client không thể tự khai báo role hoặc allow-list.
