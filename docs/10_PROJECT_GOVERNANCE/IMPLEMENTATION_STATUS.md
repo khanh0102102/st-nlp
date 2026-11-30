@@ -247,3 +247,18 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Authorization remains RECEIVER/ADMIN; attachment permission remains \`report.attachment.download\`. Tests cover Citizen 403, anonymous 401, unknown IDs 404 and cross-report attachment-IDOR 404 with file unchanged/no audit.
 - \`raw_content\` is read-only at UI/API; patch attempt returns 405 and DB value remains unchanged. No role/permission change, business table, migration or third-party dependency.
 - Docker CI evidence is pending for current feature branch. Prompt 13 is not accepted until final push and pull-request workflows finish successfully.
+
+
+## PROMPT 14 — Admin Review & Report Workflow (2026-11-30)
+
+- Branch: \`feature/admin-review-workflow\`, based on merged Prompt 13 main SHA \`46e5298cd095b5fd084e5ea11e8d8b31650d8bae\`.
+- Workflow audit confirmed no new status or role: SUBMITTED -> UNDER_REVIEW/REJECTED; UNDER_REVIEW -> IN_PROGRESS/REJECTED; IN_PROGRESS -> RESOLVED/REJECTED; RESOLVED -> CLOSED; ADMIN only may reopen RESOLVED -> IN_PROGRESS; REJECTED -> CLOSED; CLOSED terminal.
+- Review transaction retains existing one-transaction contract: SELECT FOR UPDATE report, append PredictionReview, transaction-local review marker, update final_category_id, commit; PostgreSQL deferred constraint/trigger remains authoritative.
+- Review request now carries expected_latest_review_id and expected_final_category_id. Under report row lock Backend checks current state; stale snapshot returns 409 before write.
+- Status request now carries expected_status. Under report row lock Backend returns 409 when status differs from the value the staff member reviewed.
+- GET review history now returns previous_category in addition to selected category, reviewer, action, note and reviewed_at; stable ordering breaks ties by review ID.
+- Review/status commit failures explicitly rollback. Prediction rows are untouched and review history remains append-only.
+- Frontend uses per-action in-flight refs, disables confirmation controls while busy, sends preconditions and refreshes detail/reviews/timeline after success or 409 conflict.
+- Tests added for review category/prediction validation, stale review snapshot, concurrent review requests (one 201, one 409), review transaction rollback, review history fidelity, full workflow role/state matrix, stale status and status transaction rollback. Frontend tests cover request payloads and conflict refresh.
+- No schema migration, new role/status/permission, new business table, dependency or storage change.
+- Docker CI verification pending on this branch; do not mark acceptance complete until final push and PR workflows both pass. Manual live-AI/production acceptance remains separate from automated DB/fixture tests.
