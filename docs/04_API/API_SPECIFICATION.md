@@ -383,3 +383,41 @@ Attachment metadata chứa id, filename, MIME, size, READY/PENDING/FAILED/QUARAN
 - Status đổi qua \`PATCH /api/v1/admin/reports/{report_id}/status\`; Backend là nơi quyết định workflow transition. Chỉ ADMIN được reopen \`RESOLVED -> IN_PROGRESS\`.
 - Các unsafe requests dùng session cookie hiện có và CSRF token; không tạo API bypass hoặc client-controlled reviewer identity.
 - Không có route PATCH/PUT raw_content. PostgreSQL trigger tiếp tục bảo vệ bất biến raw_content và review/prediction history.
+
+
+## 18. Admin Review and Report Workflow — Prompt 14
+
+### 18.1. Workflow state machine hiện hành
+
+Không có enum/status mới được bổ sung. Backend source of truth là \`VALID_WORKFLOW\` trong \`backend/app/api/reports.py\` và các check constraint trên \`reports.status\`.
+
+| Trạng thái hiện tại | Transition hợp lệ | Quyền |
+|---|---|---|
+| SUBMITTED | UNDER_REVIEW, REJECTED | RECEIVER, ADMIN |
+| UNDER_REVIEW | IN_PROGRESS, REJECTED | RECEIVER, ADMIN |
+| IN_PROGRESS | RESOLVED, REJECTED | RECEIVER, ADMIN |
+| RESOLVED | CLOSED | RECEIVER, ADMIN |
+| RESOLVED | IN_PROGRESS (reopen) | ADMIN only |
+| REJECTED | CLOSED | RECEIVER, ADMIN |
+| CLOSED | Không có | Không ai |
+
+Backend lock report bằng \`SELECT ... FOR UPDATE\`, sau đó kiểm tra \`expected_status\` trước khi commit. Snapshot cũ trả 409. Transition không hợp lệ trả 409; RECEIVER thử reopen RESOLVED trả 403.
+
+### 18.2. Optimistic preconditions cho review
+
+\`ReviewCreate\` yêu cầu:
+- \`prediction_id\`: prediction đã persist thuộc đúng report (hoặc null để giữ fallback latest prediction contract hiện hữu).
+- \`expected_latest_review_id\`: ID review cuối cùng đang hiển thị, hoặc null nếu chưa có review.
+- \`expected_final_category_id\`: nhãn cuối cùng đang hiển thị, hoặc null.
+
+Sau khi lock report, Backend query latest persisted review và so sánh cả hai giá trị với snapshot. Nếu khác, trả 409 trước khi ghi. Hai request đồng thời dùng cùng snapshot sẽ chỉ có một request commit; request còn lại đọc lại state sau khi lấy row lock và nhận 409.
+
+### 18.3. Transaction và invariants
+
+- Insert PredictionReview, set transaction-local review marker và update reports.final_category_id vẫn nằm trong một SQLAlchemy transaction. Failure rollback cả review row và final category.
+- PostgreSQL triggers giữ reviewer ACTIVE RECEIVER/ADMIN, bắt buộc review row tương ứng và final category commit cùng transaction, và chặn UPDATE/DELETE review history.
+- Prediction history là append-only. Human review chỉ ghi PredictionReview; không UPDATE/DELETE prediction cũ.
+- Status transition commit có explicit rollback handling; không ghi audit success trước khi commit nghiệp vụ.
+- Sau khi operation thành công, frontend re-fetch report detail, prediction/review history và timeline. Khi 409, frontend hiển thị conflict và refresh; không tự gửi lại với token cũ.
+- Mọi request thay đổi dữ liệu tiếp tục dùng session cookie và CSRF proof hiện hữu.
+

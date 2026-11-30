@@ -331,3 +331,33 @@ GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46
 | TC-ADM-REPORT-023 | Staff API trả metadata sender | Chỉ user_id được trả; email/phone không được lộ |
 | TC-ADM-REPORT-024 | Citizen portal regression | Citizen route/layout/report history/detail/attachment workflow không bị thay đổi |
 
+
+
+## Prompt 14 — Admin Review & Report Workflow
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-ADM-WF-001 | RECEIVER review một prediction cùng report, category active và snapshot mới nhất | 201; lưu reviewer, note, action, previous/selected category; cập nhật final_category cùng transaction |
+| TC-ADM-WF-002 | ADMIN review hợp lệ | Cho phép theo quyền RECEIVER/ADMIN |
+| TC-ADM-WF-003 | CITIZEN gửi review | 403; không insert PredictionReview, không đổi final_category |
+| TC-ADM-WF-004 | Category không tồn tại hoặc inactive | 422; dữ liệu không đổi |
+| TC-ADM-WF-005 | Prediction ID thuộc report khác | 409; dữ liệu không đổi |
+| TC-ADM-WF-006 | expected_latest_review_id/final_category không còn trùng snapshot | 409; không tạo review mới |
+| TC-ADM-WF-007 | Hai review đồng thời cùng snapshot trên một report | Row lock tuần tự hóa; một request 201, request stale còn lại 409; chỉ một review commit |
+| TC-ADM-WF-008 | Commit review transaction thất bại | Rollback cả PredictionReview và final_category; prediction cũ không đổi |
+| TC-ADM-WF-009 | GET review history | Có reviewer, timestamp, CONFIRMED/CORRECTED, previous/selected category và note được phép xem |
+| TC-ADM-WF-010 | Update/delete PredictionReview trực tiếp | PostgreSQL từ chối; history append-only |
+| TC-ADM-WF-011 | Review thành công | Prediction cũ giữ nguyên ID, model, status, category và confidence; human review nằm ở PredictionReview |
+| TC-ADM-WF-012 | SUBMITTED -> UNDER_REVIEW hoặc REJECTED | RECEIVER/ADMIN được phép |
+| TC-ADM-WF-013 | UNDER_REVIEW -> IN_PROGRESS hoặc REJECTED | RECEIVER/ADMIN được phép |
+| TC-ADM-WF-014 | IN_PROGRESS -> RESOLVED hoặc REJECTED | RECEIVER/ADMIN được phép |
+| TC-ADM-WF-015 | RESOLVED -> CLOSED | RECEIVER/ADMIN được phép |
+| TC-ADM-WF-016 | RESOLVED -> IN_PROGRESS | Chỉ ADMIN; RECEIVER nhận 403 |
+| TC-ADM-WF-017 | REJECTED -> CLOSED | RECEIVER/ADMIN được phép |
+| TC-ADM-WF-018 | Bất kỳ transition khác state machine hoặc rời CLOSED | 409; trạng thái DB không đổi |
+| TC-ADM-WF-019 | expected_status cũ sau khi người khác cập nhật | 409; frontend refresh snapshot |
+| TC-ADM-WF-020 | Commit status transaction thất bại | Rollback; report.status giữ nguyên |
+| TC-ADM-WF-021 | Double submit trong lúc request đang chạy | Client in-flight guard + disabled controls chỉ gửi một request |
+| TC-ADM-WF-022 | Review/status API trả 409 | Hiện conflict message và tải lại detail/history; không auto retry snapshot cũ |
+| TC-ADM-WF-023 | Citizen Portal regression | Citizen report creation/history/detail và attachment flows không thay đổi |
+

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../shared/api/apiError";
 import { useAuth } from "../../auth/AuthContext";
 import { adminApi } from "../adminApi";
 import { AdminReportDetailPage } from "./AdminReportDetailPage";
@@ -74,6 +75,7 @@ const reviewResponse = {
     id: "review-1",
     prediction_id: "prediction-1",
     reviewer: "Cán bộ kiểm duyệt",
+    previous_category: null,
     selected_category: category,
     action_code: "CORRECTED",
     note: "Đã đối chiếu vị trí thực tế.",
@@ -209,6 +211,8 @@ describe("AdminReportDetailPage", () => {
         {
           category_code: "ROAD_DAMAGE",
           prediction_id: "prediction-1",
+          expected_latest_review_id: "review-1",
+          expected_final_category_id: "category-1",
           note: "Đã xác minh hiện trường."
         },
         "csrf-token"
@@ -228,10 +232,81 @@ describe("AdminReportDetailPage", () => {
 
     await waitFor(() => {
       expect(mockedApi.changeReportStatus).toHaveBeenCalledWith(
-        "report-1", "IN_PROGRESS", "csrf-token"
+        "report-1", "IN_PROGRESS", "UNDER_REVIEW", "csrf-token"
       );
     });
   });
+
+
+  it("surfaces review conflict and refreshes report and review history", async () => {
+    const user = userEvent.setup();
+    mockedApi.createReview.mockRejectedValue(
+      new ApiError("Review state changed since it was loaded.", { status: 409 })
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.click(screen.getByRole("button", { name: "Lưu kết quả kiểm duyệt" }));
+
+    expect(await screen.findByText("Phản ánh vừa được cập nhật")).toBeTruthy();
+    await waitFor(() => {
+      expect(mockedApi.getReport).toHaveBeenCalledTimes(2);
+      expect(mockedApi.getReportReviews).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("surfaces status conflict, refreshes the detail and prevents stale retry", async () => {
+    const user = userEvent.setup();
+    mockedApi.changeReportStatus.mockRejectedValue(
+      new ApiError("Report status changed since it was loaded.", { status: 409 })
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái tiếp theo" }), "IN_PROGRESS");
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
+
+    expect(await screen.findByText("Trạng thái đã thay đổi")).toBeTruthy();
+    await waitFor(() => {
+      expect(mockedApi.getReport).toHaveBeenCalledTimes(2);
+    });
+    expect(mockedApi.changeReportStatus).toHaveBeenCalledWith(
+      "report-1", "IN_PROGRESS", "UNDER_REVIEW", "csrf-token"
+    );
+  });
+
+
+
+  it("disables status confirmation controls while the transition request is pending", async () => {
+    const user = userEvent.setup();
+    let resolveRequest: ((value: unknown) => void) | undefined;
+    mockedApi.changeReportStatus.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }) as never
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái tiếp theo" }), "IN_PROGRESS");
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
+
+    const confirmButton = await screen.findByRole("button", { name: "Đang cập nhật..." });
+    expect(confirmButton.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Hủy" }).hasAttribute("disabled")).toBe(true);
+    expect(mockedApi.changeReportStatus).toHaveBeenCalledTimes(1);
+
+    resolveRequest?.({
+      data: { id: "report-1", from_status: "UNDER_REVIEW", status: "IN_PROGRESS" },
+      meta: { audit_event_recorded: true }
+    });
+    await waitFor(() => {
+      expect(mockedApi.changeReportStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
 
   it("does not expose the ADMIN-only reopen transition to RECEIVER", async () => {
     mockedApi.getReport.mockResolvedValue({

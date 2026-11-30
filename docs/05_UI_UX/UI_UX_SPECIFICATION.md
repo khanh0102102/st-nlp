@@ -238,3 +238,15 @@ Dataset UI hiển thị Dataset name + version label; version FROZEN là read-on
 - Admin route vẫn nằm dưới RECEIVER/ADMIN guards.
 - Backend vẫn quyết định permission trên mọi API; 401 kết thúc session theo AuthContext, 403 báo access denied, 404 không tiết lộ ID/resource không có.
 - Không sử dụng private local storage path hay public URL cho ảnh.
+
+
+## 14. Admin Review & Report Workflow — Prompt 14
+
+- Review form hiển thị nội dung gốc read-only, prediction được lưu, nhãn AI, confidence theo đúng confidence_type, danh mục cuối hiện tại và review history.
+- Khi submit review, frontend gửi report ID, prediction ID, category code, note tùy chọn, latest review ID và final category ID của snapshot đang xem.
+- Review history phân biệt CONFIRMED/CORRECTED; hiển thị reviewer, thời gian, danh mục trước/sau, prediction được đánh giá và note.
+- Status action chỉ đưa ra các transition có trong workflow Backend. RECEIVER không thấy thao tác reopen; ADMIN được phép reopen RESOLVED -> IN_PROGRESS.
+- Status submit gửi expected_status lấy từ report hiện tại. Backend là nguồn quyết định cuối cùng.
+- Hai form có in-flight guard; confirmation dialog khóa confirm/cancel và Escape khi request đang xử lý.
+- HTTP 409 được diễn giải là dữ liệu đã thay đổi/transition conflict; frontend tải lại report + reviews + timeline để người dùng kiểm tra trước khi thao tác lần nữa.
+- Không thay đổi Prediction, không sửa raw_content, không tạo workflow status mới. Review và final category vẫn được commit atomically ở Backend.

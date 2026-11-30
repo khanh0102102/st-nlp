@@ -104,6 +104,7 @@ export interface AdminReportReview {
   id: string;
   prediction_id: string;
   reviewer: string | null;
+  previous_category: AdminReportCategory | null;
   selected_category: AdminReportCategory | null;
   action_code: "CONFIRMED" | "CORRECTED" | string;
   note: string | null;
@@ -126,6 +127,8 @@ export interface AdminReportHistoryResponse {
 export interface AdminReviewCreateRequest {
   category_code: string;
   prediction_id: string;
+  expected_latest_review_id: string | null;
+  expected_final_category_id: string | null;
   note?: string;
 }
 

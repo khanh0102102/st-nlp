@@ -7,6 +7,7 @@ interface ConfirmationDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  busy?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -18,6 +19,7 @@ export function ConfirmationDialog({
   confirmLabel = "Xác nhận",
   cancelLabel = "Hủy",
   danger = false,
+  busy = false,
   onConfirm,
   onCancel
 }: ConfirmationDialogProps) {
@@ -34,7 +36,7 @@ export function ConfirmationDialog({
     cancelButtonRef.current?.focus();
 
     function handleKeyDown(event: KeyboardEvent): void {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !busy) {
         event.preventDefault();
         onCancel();
       }
@@ -45,7 +47,7 @@ export function ConfirmationDialog({
       document.removeEventListener("keydown", handleKeyDown);
       previousFocus?.focus();
     };
-  }, [open, onCancel]);
+  }, [open, onCancel, busy]);
 
   if (!open) {
     return null;
@@ -69,6 +71,7 @@ export function ConfirmationDialog({
             className="button button-secondary"
             type="button"
             onClick={onCancel}
+            disabled={busy}
           >
             {cancelLabel}
           </button>
@@ -76,6 +79,8 @@ export function ConfirmationDialog({
             className={danger ? "button button-danger" : "button button-primary"}
             type="button"
             onClick={onConfirm}
+            disabled={busy}
+            aria-busy={busy}
           >
             {confirmLabel}
           </button>
