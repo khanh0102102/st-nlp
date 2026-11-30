@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/apiError";
@@ -76,8 +76,8 @@ describe("AdminDashboardPage", () => {
     render(<AdminDashboardPage />);
     await screen.findByText("17");
 
-    await user.type(screen.getByLabelText("Ngày bắt đầu (UTC)"), "2026-11-01");
-    await user.type(screen.getByLabelText("Ngày kết thúc (UTC)"), "2026-11-20");
+    fireEvent.change(screen.getByLabelText("Ngày bắt đầu (UTC)"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Ngày kết thúc (UTC)"), { target: { value: "2026-11-20" } });
     await user.selectOptions(screen.getByLabelText("Trạng thái workflow"), "IN_PROGRESS");
     await user.selectOptions(screen.getByLabelText("Danh mục cuối cùng"), "CATEGORY_3");
     await user.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
@@ -126,8 +126,8 @@ describe("AdminDashboardPage", () => {
         expect.any(AbortSignal)
       );
     });
-    expect(screen.getByLabelText("Trạng thái workflow")).toHaveValue("");
-    expect(screen.getByLabelText("Danh mục cuối cùng")).toHaveValue("");
+    expect((screen.getByLabelText("Trạng thái workflow") as HTMLSelectElement).value).toBe("");
+    expect((screen.getByLabelText("Danh mục cuối cùng") as HTMLSelectElement).value).toBe("");
   });
 
   it("blocks a reversed date range before sending requests", async () => {
@@ -138,11 +138,11 @@ describe("AdminDashboardPage", () => {
     await screen.findByText("17");
     const callsBefore = mockedAdminApi.getDashboardSummary.mock.calls.length;
 
-    await user.type(screen.getByLabelText("Ngày bắt đầu (UTC)"), "2026-11-20");
-    await user.type(screen.getByLabelText("Ngày kết thúc (UTC)"), "2026-11-01");
+    fireEvent.change(screen.getByLabelText("Ngày bắt đầu (UTC)"), { target: { value: "2026-11-20" } });
+    fireEvent.change(screen.getByLabelText("Ngày kết thúc (UTC)"), { target: { value: "2026-11-01" } });
     await user.click(screen.getByRole("button", { name: "Áp dụng bộ lọc" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
+    expect((await screen.findByRole("alert")).textContent).toContain(
       "Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc."
     );
     expect(mockedAdminApi.getDashboardSummary).toHaveBeenCalledTimes(callsBefore);
@@ -245,7 +245,7 @@ describe("AdminDashboardPage", () => {
 
     render(<AdminDashboardPage />);
     expect(await screen.findByText("Không thể tải dashboard")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Thử lại" }).catch?.() ?? screen.getByRole("button", { name: /thử lại|retry/i }));
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("17")).toBeTruthy();
   });
 });
