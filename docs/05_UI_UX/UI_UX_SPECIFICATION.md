@@ -131,11 +131,15 @@ Hành vi:
 - Khi dữ liệu bị thay đổi bởi cán bộ khác, hiển thị conflict và yêu cầu tải lại.
 
 ### 4.4. Bản đồ
-- Marker/cluster.
-- Filter đồng bộ với dashboard.
-- Popup tối thiểu; mở chi tiết khi được phép.
-- Loading/error/empty state.
-- Không để lộ địa chỉ/PII qua popup không cần thiết.
+- Route `/admin/map` sử dụng Leaflet và cấu hình tile provider tập trung đã dùng tại Citizen Portal; không cài thêm map library.
+- Marker chỉ lấy từ `GET /api/v1/admin/map/reports`, dùng WGS84/EPSG:4326 theo thứ tự [latitude, longitude]; không dựng marker cho report thiếu hoặc có tọa độ ngoài miền.
+- Marker được tô theo sáu workflow status và có chú giải kèm nhãn văn bản; hỗ trợ zoom, pan, popup và chọn marker.
+- Popup/khung chọn marker chỉ hiển thị mã phản ánh, summary tối đa 180 ký tự, category cuối cùng, thời gian gửi, workflow status và link tới report detail; không hiển thị địa chỉ, user ID, email hoặc dữ liệu người gửi.
+- Filter status/category/date gửi lên Backend; ngày áp dụng theo UTC inclusive calendar day semantics.
+- API phân trang server-side: page size mặc định 50, tối đa 100. Không tải vô hạn; dùng pagination để xem các trang tiếp theo.
+- Pan/zoom không gọi lại API. Chưa dùng viewport loading vì baseline không có PostGIS/spatial index; không tuyên bố real-time.
+- Loading, empty, API error/retry và tile-provider/configuration error đều có trạng thái riêng. Attribution phải do tile layer hiển thị.
+- Với tối đa 50 marker mỗi trang, marker clustering chưa được thêm để tránh dependency trùng; cần đánh giá lại khi workload/density thực tế có yêu cầu.
 
 ### 4.5. Quản lý AI và dữ liệu
 - Dataset list/detail, version và validation.
