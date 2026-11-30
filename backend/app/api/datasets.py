@@ -91,7 +91,12 @@ class SampleCreate(BaseModel):
     @field_validator("category_code")
     @classmethod
     def trim_category_code(cls, value: str | None) -> str | None:
-        return value.strip() if value is not None else None
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Category code must not be blank.")
+        return value
 
     @model_validator(mode="after")
     def validate_source_pair(self):
@@ -122,7 +127,12 @@ class SamplePatch(BaseModel):
     @field_validator("category_code")
     @classmethod
     def trim_optional_category_code(cls, value: str | None) -> str | None:
-        return value.strip() if value is not None else None
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Category code must not be blank.")
+        return value
 
 
 class NewDatasetVersion(BaseModel):

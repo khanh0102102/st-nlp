@@ -710,6 +710,19 @@ def test_dataset_api_rejects_blank_required_fields_invalid_status_and_duplicate_
             ).status_code == 422
             assert client.post(
                 f"/api/v1/admin/datasets/{dataset_id}/samples",
+                json={"text_content": "valid text", "category_code": "   "},
+            ).status_code == 422
+            sample = client.post(
+                f"/api/v1/admin/datasets/{dataset_id}/samples",
+                json={"text_content": "sample to protect category label"},
+            )
+            assert sample.status_code == 201
+            assert client.patch(
+                f"/api/v1/admin/datasets/samples/{sample.json()['data']['id']}",
+                json={"category_code": "   "},
+            ).status_code == 422
+            assert client.post(
+                f"/api/v1/admin/datasets/{dataset_id}/samples",
                 json={"text_content": "nonblank source text", "source_type": "  "},
             ).status_code == 422
             assert client.post(
