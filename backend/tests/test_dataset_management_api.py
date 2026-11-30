@@ -171,6 +171,75 @@ def _validate(client: TestClient, dataset_id) -> dict:
     return response.json()
 
 
+def test_dataset_create_get_patch_and_filtered_list_contract(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    previous = _override(db_session, admin)
+    payload = {
+        "dataset_name": f"API CRUD {uuid4().hex}",
+        "version_label": "v1",
+    }
+    try:
+        with TestClient(app) as client:
+            blank = client.post(
+                "/api/v1/admin/datasets",
+                json={"dataset_name": "   ", "version_label": "v1"},
+            )
+            created = client.post("/api/v1/admin/datasets", json=payload)
+            duplicate = client.post("/api/v1/admin/datasets", json=payload)
+            dataset_id = created.json()["data"]["id"]
+            detail = client.get(f"/api/v1/admin/datasets/{dataset_id}")
+            patched = client.patch(
+                f"/api/v1/admin/datasets/{dataset_id}",
+                json={"dataset_name": payload["dataset_name"] + " revised"},
+            )
+            listed = client.get(
+                "/api/v1/admin/datasets?status=draft&page=1&page_size=5"
+            )
+            invalid_filter = client.get(
+                "/api/v1/admin/datasets?status=UNKNOWN"
+            )
+    finally:
+        _restore(previous)
+
+    assert blank.status_code == 422
+    assert created.status_code == 201, created.text
+    assert created.json()["data"]["dataset_status"] == "DRAFT"
+    assert duplicate.status_code == 409
+    assert detail.status_code == 200
+    assert detail.json()["data"]["id"] == dataset_id
+    assert patched.status_code == 200
+    assert patched.json()["data"]["dataset_name"].endswith(" revised")
+    assert listed.status_code == 200
+    assert any(row["id"] == dataset_id for row in listed.json()["data"])
+    assert invalid_filter.status_code == 422
+
+
+def test_sample_list_filters_and_paginates_in_postgresql(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    dataset = _dataset(db_session, admin)
+    _populate_valid_dataset(db_session, dataset)
+    previous = _override(db_session, admin)
+    try:
+        with TestClient(app) as client:
+            response = client.get(
+                f"/api/v1/admin/datasets/{dataset.id}/samples"
+                "?split=train&page=1&page_size=2"
+            )
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["meta"] == {"page": 1, "page_size": 2, "total": 11}
+    assert len(body["data"]) == 2
+    assert all(row["split"] == "TRAIN" for row in body["data"])
+    assert all(row["category"]["category_code"] for row in body["data"])
+
+
 def test_valid_dataset_validation_is_deterministic_and_version_bound(
     db_session: Session,
 ) -> None:
