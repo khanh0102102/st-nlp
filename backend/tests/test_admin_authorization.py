@@ -110,6 +110,7 @@ def test_admin_api_requires_a_valid_active_session(db_session: Session) -> None:
     try:
         with _client_for() as anonymous:
             assert anonymous.get("/api/v1/admin/dashboard/summary").status_code == 401
+            assert anonymous.get("/api/v1/admin/dashboard/categories").status_code == 401
 
         client = _client_for(admin)
         admin.session_version += 1
