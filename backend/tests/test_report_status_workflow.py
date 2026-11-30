@@ -123,8 +123,8 @@ def test_backend_workflow_matrix_and_optimistic_status_conflict(
                 f"/api/v1/admin/reports/{closed.id}/status",
                 json={"status": "CLOSED"},
             )
-        finally:
-            _restore(previous)
+    finally:
+        _restore(previous)
 
     assert first.status_code == 200
     assert first.json()["data"]["from_status"] == "SUBMITTED"
