@@ -465,7 +465,7 @@ def test_review_transaction_failure_rolls_back_history_and_final_category(
 
 def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> None:
     setup = Session(engine, autoflush=False, expire_on_commit=False)
-    cleanup_ids: tuple[object, object, object] | None = None
+    cleanup_ids: tuple[object, object, object, object] | None = None
     previous = app.dependency_overrides.copy()
     try:
         citizen, receiver, report, prediction, categories = _scenario(setup)
