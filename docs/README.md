@@ -55,6 +55,7 @@
 - REPOSITORY_AUDIT, REQUIREMENTS_TRACEABILITY_MATRIX, IMPLEMENTATION_PLAN.
 - PROMPT_15_ADMIN_DASHBOARD — implementation details and Docker CI evidence.
 - PROMPT_16_ADMIN_REPORT_MAP — audit, map API limits, Leaflet reuse and test coverage.
+- PROMPT_17_DATASET_API_VALIDATION — Dataset CRUD, deterministic validation, freeze and PostgreSQL concurrency.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.
