@@ -216,7 +216,7 @@ Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không g
 | GET/POST | /api/v1/admin/datasets | Danh sách/tạo Dataset |
 | GET/PATCH | /api/v1/admin/datasets/{dataset_id} | Chi tiết/cập nhật metadata |
 | GET/POST | /api/v1/admin/datasets/{dataset_id}/samples | Danh sách/thêm samples |
-| PATCH/DELETE | /api/v1/admin/dataset-samples/{sample_id} | Sửa/loại sample theo policy |
+| PATCH/DELETE | /api/v1/admin/datasets/samples/{sample_id} | Sửa/loại sample theo policy |
 | POST | /api/v1/admin/datasets/{dataset_id}/validate | Validate dataset |
 | POST | /api/v1/admin/datasets/{dataset_id}/versions | Đóng băng/tạo version |
 | GET/POST | /api/v1/admin/training-runs | Danh sách/tạo training run |
@@ -228,6 +228,38 @@ Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không g
 | POST | /api/v1/admin/models/{model_id}/rollback | Rollback theo policy |
 
 Training nên được điều phối bất đồng bộ; API trả 202 và run ID khi phù hợp.
+
+### 8.1. Dataset API — quyền, validation snapshot và freeze
+
+Tất cả endpoint dưới \`/api/v1/admin/datasets\` yêu cầu session ACTIVE và role \`ADMIN\`; \`CITIZEN\`/ \`RECEIVER\` nhận 403, anonymous nhận 401. Backend là nơi quyết định quyền; không dựa vào ẩn/hiện chức năng trên Frontend.
+
+| Endpoint | Pagination | Nội dung |
+|---|---|---|
+| \`GET /api/v1/admin/datasets\` | page mặc định 1, page_size mặc định 20, tối đa 100 | Danh sách Dataset versions |
+| \`GET /api/v1/admin/datasets/{dataset_id}/samples\` | page mặc định 1, page_size mặc định 50, tối đa 200 | Sample list, có filter split/labeling_status |
+| \`POST /api/v1/admin/datasets/{dataset_id}/samples\` | — | Thêm sample; text phải khác rỗng sau trim, category/label phải khớp, fingerprint chuẩn hóa không được trùng trong cùng version |
+| \`PATCH/DELETE /api/v1/admin/datasets/samples/{sample_id}\` | — | Sửa/xóa sample của version chưa đóng băng |
+| \`POST /api/v1/admin/datasets/{dataset_id}/validate\` | — | Validate version đang được khóa; trả snapshot fingerprint |
+| \`POST /api/v1/admin/datasets/{dataset_id}/versions\` | — | Chỉ nhận parent READY; validate lại, freeze parent và copy samples thành child DRAFT trong cùng transaction |
+
+Validation baseline:
+- Catalog phải có chính xác 11 category active từ bảng \`incident_categories\`; không tạo, đổi code hoặc diễn giải lại category.
+- Dataset phải có samples và có labeled samples; text whitespace-only, category inactive/unknown và split không hợp lệ bị báo lỗi.
+- Cả TRAIN, VALIDATION, TEST đều phải có labeled samples.
+- TRAIN phải chứa sample thuộc tất cả 11 category active.
+- Fingerprint SHA-256 dùng chung \`text_fingerprint()\` với NLP preprocessing (NFC, lowercase, whitespace collapse). Duplicate được kiểm tra trên toàn bộ samples của version, bao gồm cả sample chưa gán nhãn; cùng split và khác split đều bị báo.
+- Result chứa \`dataset_id\`, \`version_label\`, \`label_schema_version\`, \`snapshot_fingerprint\`, issues, sample/split counts và class distribution. Snapshot fingerprint là SHA-256 trên payload canonical đã sort, gắn chặt với version được validate; cùng state trả cùng fingerprint. Không ghi kết quả vào bảng phụ.
+- Dataset mutation cập nhật \`sample_count\` và \`class_distribution_json\` sau flush; mọi sample mutation hoặc thay split_config làm trạng thái READY quay lại DRAFT. Cần validate lại trước khi freeze.
+- \`FROZEN\` và \`ARCHIVED\` read-only qua mọi Dataset/Sample mutation API.
+
+Concurrency contract:
+- Create sample, sample update/delete, validation và freeze đều serialize qua row lock trên parent \`datasets\`; sample update/delete khóa sample trước, sau đó khóa dataset trước khi thay đổi.
+- Create sample khóa version trước khi kiểm tra fingerprint và commit; hai request đồng thời cùng normalized text không thể cùng thành công qua API.
+- Version freeze khóa parent, revalidates cùng version và copy samples trong một transaction. Sample writer chờ lock sẽ thấy trạng thái FROZEN và nhận 409; writer thắng trước sẽ khiến READY trở lại DRAFT, do đó freeze phải trả 409 đến khi validate lại.
+- Failed commit gọi rollback. Không thêm unique index hoặc trigger mới: fingerprint index hiện có vẫn non-unique; ứng dụng hiện chỉ có một write path Dataset API được bảo vệ bằng row lock. Bất kỳ future direct-DB/ETL writer nào cũng phải dùng cùng lock protocol hoặc được thiết kế DB guard riêng trước khi được bật.
+
+HTTP errors: 401 unauthenticated; 403 insufficient role; 404 unknown dataset/sample; 409 duplicate, frozen/archived write hoặc stale READY state; 422 invalid payload/category/split/source pair.
+
 
 ## 9. Query và pagination
 

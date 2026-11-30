@@ -102,6 +102,19 @@
 | TC-DATA-004 | Sample rỗng/duplicate | Được cảnh báo hoặc loại theo policy |
 | TC-DATA-005 | Freeze dataset version | Version không bị sửa âm thầm |
 | TC-DATA-006 | Sample trùng giữa train/test | Validation cảnh báo leakage |
+| TC-DATA-007 | Catalog active thiếu hoặc thừa category | Validation không READY khi số category active khác 11 |
+| TC-DATA-008 | Sample text chỉ có whitespace (kể cả dữ liệu legacy ghi trực tiếp) | Validation trả issue rõ ràng; không ném exception |
+| TC-DATA-009 | Dataset thiếu TRAIN, VALIDATION hoặc TEST | Validation không READY và trả split_counts/issues chính xác |
+| TC-DATA-010 | TRAIN thiếu một category active | Validation liệt kê category code còn thiếu |
+| TC-DATA-011 | Fingerprint chuẩn hóa trùng trong cùng split hoặc nhiều split | Validation báo duplicate; không bỏ qua sample chưa gán nhãn |
+| TC-DATA-012 | Hai request đồng thời thêm text có cùng normalized fingerprint | Parent row lock tuần tự hóa; đúng một request 201, request còn lại 409 |
+| TC-DATA-013 | Thêm/sửa/xóa sample hoặc đổi split_config sau READY | sample_count/distribution đồng bộ; dataset trở về DRAFT và phải validate lại |
+| TC-DATA-014 | Validate lặp lại trên cùng snapshot và validate sibling version | Snapshot fingerprint lặp lại giống nhau trên cùng version; version khác có fingerprint khác |
+| TC-DATA-015 | Freeze trong khi sample insert đang chạy | Hoặc sample thắng và freeze 409 vì dataset trở về DRAFT, hoặc freeze thắng và insert 409; không copy snapshot dở dang |
+| TC-DATA-016 | Validation chạy đồng thời với sample write | Row lock cho phép validation thấy trước hoặc sau mutation, không thấy trạng thái giữa chừng; READY chỉ còn hiệu lực nếu validation bao gồm mutation |
+| TC-DATA-017 | Update/delete/sample insert trên FROZEN hoặc ARCHIVED version | API trả 409; parent samples không đổi |
+| TC-DATA-018 | Commit sample write thất bại | Rollback sample và counter; transaction có thể tiếp tục sau rollback |
+| TC-DATA-019 | Dataset CRUD/validate/freeze bởi CITIZEN hoặc RECEIVER | Backend trả 403; anonymous trả 401; ADMIN mới được phép |
 | TC-TRAIN-001 | Tạo training run với dataset ready | Run được tạo và có trạng thái |
 | TC-TRAIN-002 | Huấn luyện thành công | Metrics và artifact reference được lưu |
 | TC-TRAIN-003 | Worker thất bại | Run chuyển failed, có error metadata |

@@ -283,3 +283,16 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - CI results: frontend 21 test files / 145 tests passed; backend PostgreSQL/API 182 passed, 1 skipped, 10 warnings; neural tests 8 passed. Docker Compose validation/build, ML trainer CLI smoke, stack startup, frontend/API health, liveness/readiness and ephemeral volume cleanup all passed.
 - PR #20: https://github.com/khanh0102102/st-nlp/pull/20. PR is open and not merged; no production deployment performed.
 - Remaining manual verification: browser/device interaction with the actual tile provider and tile quota/terms. Production provider remains TBD-017; no performance workload/latency benchmark was run, so NFR-PERF-01/02 remain BLOCKED. No production deployment or real-time update mechanism is claimed.
+
+
+## PROMPT 17 — Dataset API & Validation (2026-11-30)
+
+- Branch: \`feature/prompt-17-dataset-api-validation\`, based on Prompt 16 main SHA \`a6734c8becf901107516cbdf69c02d9fed90c73a\`.
+- Audit confirmed Dataset/Sample CRUD, source consistency checks, 11-category validation and READY→FROZEN versioning already existed. The current ADMIN-only route set was retained; no duplicated CRUD or endpoint was introduced.
+- Fixed statistics drift caused by \`autoflush=False\`: sample mutations now flush before aggregate counts/distribution are recalculated. READY is invalidated to DRAFT on sample mutation or split-config change.
+- Validation now sorts categories/samples deterministically, checks empty/whitespace-only text, active category membership, all three labeled splits, all 11 TRAIN categories and normalized duplicate fingerprints across all samples. It recomputes fingerprints from shared NFC/lowercase/whitespace normalization rather than trusting legacy stored hashes.
+- Validation result includes dataset ID/version/label-schema and deterministic \`snapshot_fingerprint\`; it is bound to one dataset row/version, with no auxiliary table or persisted validation table.
+- Dataset sample write, validation and freeze operations serialize on the parent Dataset \`SELECT FOR UPDATE\` row lock. Version creation revalidates the locked READY parent, freezes and copies samples to a child DRAFT in one transaction. Commit failures roll back.
+- Added PostgreSQL integration/concurrency tests for duplicate concurrent sample insertion, concurrent validation vs sample write and sample insertion vs freeze. Test inventory also covers empty/incomplete datasets, missing TRAIN class, duplicate leakage, frozen mutation, authorization and failed transaction rollback.
+- Database schema unchanged: no migration/table/index/trigger added; existing non-unique fingerprint index retained. Frozen immutability applies to supported Backend API write paths; direct SQL/ETL writers must honor the same parent-row lock protocol or be protected by a separately approved DB guard.
+- CI evidence pending on the final PR head. Real dataset import remains blocked by TBD-010 source license/consent, privacy and labeling approvals; synthetic PostgreSQL fixtures verify mechanics only.
