@@ -139,7 +139,7 @@ def _override(
     previous_get_settings = permission_policy.get_settings
     granted_ids = dataset_manager_ids
     if granted_ids is None:
-        granted_ids = {principal.id} if set(principal.role_codes or []).intersection({"RECEIVER", "ADMIN"}) else set()
+        granted_ids = {principal.id} if "ADMIN" in set(principal.role_codes or []) else set()
     permission_policy.get_settings = lambda: SimpleNamespace(
         dataset_manager_user_ids=frozenset(granted_ids)
     )
@@ -600,6 +600,14 @@ def test_dataset_permission_is_explicit_and_backend_enforced(
                 json={"dataset_name": "authorized-manager-dataset", "version_label": "v1"},
             )
             assert created.status_code == 201
+    finally:
+        _restore(previous)
+
+    # RECEIVER is also eligible, but only when explicitly allow-listed.
+    previous = _override(db_session, receiver, dataset_manager_ids={receiver.id})
+    try:
+        with TestClient(app) as client:
+            assert client.get("/api/v1/admin/datasets").status_code == 200
     finally:
         _restore(previous)
 

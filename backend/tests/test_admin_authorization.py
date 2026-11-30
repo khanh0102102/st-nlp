@@ -78,7 +78,7 @@ def test_admin_api_role_matrix_is_enforced_by_backend(
     citizen = _user(db_session, "CITIZEN")
     receiver = _user(db_session, "RECEIVER")
     admin = _user(db_session, "ADMIN")
-    dataset_manager = _user(db_session, "ADMIN")
+    dataset_manager = _user(db_session, "RECEIVER")
     monkeypatch.setattr(
         permission_policy,
         "get_settings",
@@ -114,8 +114,10 @@ def test_admin_api_role_matrix_is_enforced_by_backend(
                 assert client.get(path).status_code == 403, path
 
         with _client_for(dataset_manager) as client:
-            for path in dataset_routes + admin_only_routes:
+            for path in dataset_routes:
                 assert client.get(path).status_code == 200, path
+            for path in admin_only_routes:
+                assert client.get(path).status_code == 403, path
     finally:
         _restore_overrides(previous)
 
