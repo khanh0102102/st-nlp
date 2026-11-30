@@ -112,7 +112,7 @@ def _audit(
 def _commit_or_rollback(session: Session) -> None:
     """Keep a failed write transaction from leaking into later request work."""
     try:
-        _commit_or_rollback(session)
+        session.commit()
     except Exception:
         session.rollback()
         raise
