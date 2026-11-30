@@ -1,3 +1,25 @@
+export interface AdminMapReportFilters {
+  status: string;
+  category_code: string;
+  created_from: string;
+  created_to: string;
+}
+
+export interface AdminMapReportItem {
+  id: string;
+  summary: string;
+  category: AdminReportCategory | null;
+  status: string;
+  submitted_at: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface AdminMapReportResponse {
+  data: AdminMapReportItem[];
+  meta: { page: number; page_size: number; total: number };
+}
+
 export interface AdminDashboardFilters {
   status: string;
   category_code: string;

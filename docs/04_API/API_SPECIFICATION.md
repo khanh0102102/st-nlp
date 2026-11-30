@@ -172,6 +172,23 @@ Không có malware-scanning provider hoặc production object storage được c
 
 Mọi filter phải được whitelist; response map không được trả dữ liệu cá nhân không cần thiết.
 
+#### Admin report map — bounded marker API
+
+`GET /api/v1/admin/map/reports` yêu cầu session ACTIVE với role `RECEIVER` hoặc `ADMIN`. API chỉ trả report có cả latitude và longitude, đồng thời kiểm tra phòng vệ miền WGS84 (`latitude` [-90, 90], `longitude` [-180, 180]); dữ liệu thiếu vị trí không được đưa lên map và không có tọa độ mặc định.
+
+Query parameters:
+| Parameter | Quy tắc |
+|---|---|
+| `status` | Một trong sáu workflow statuses hiện hành. |
+| `category_code` | Category đang active trong catalog chuẩn 11 nhóm; lọc theo `reports.final_category_id`. |
+| `created_from`, `created_to` | Ngày UTC; từ đầu ngày bắt đầu (inclusive) đến hết ngày kết thúc (exclusive upper bound ở 00:00 ngày kế tiếp). |
+| `page` | Số trang, bắt đầu từ 1; mặc định 1. |
+| `page_size` | Mặc định 50; tối thiểu 1, tối đa 100. Không tăng giới hạn để thuận tiện cho UI. |
+
+Response `data[]` chỉ gồm `id`, `summary` (nội dung đã gộp whitespace, giới hạn 180 ký tự), `category` (payload catalog hoặc null), `status`, `submitted_at`, `latitude`, `longitude`. Response không chứa `raw_content` đầy đủ, địa chỉ, user_id, email, số điện thoại hay metadata file. `meta` gồm `page`, `page_size`, `total`; tổng số đếm trên toàn bộ tập có tọa độ phù hợp với bộ lọc, không phải chỉ trang hiện tại.
+
+Tọa độ giữ thứ tự latitude trước, longitude sau, hệ WGS84/EPSG:4326; Frontend kiểm tra lại miền hợp lệ trước khi tạo marker. Không có viewport query, auto-refresh, websocket hay yêu cầu API phát sinh khi pan/zoom; người dùng dùng pagination để xem các trang tiếp theo. 401 là chưa xác thực, 403 là sai role, 422 là filter không hợp lệ.
+
 ### Admin dashboard aggregation and filter contract
 
 Hai endpoint dashboard hiện hữu được giữ nguyên và cùng nhận bốn query parameters tùy chọn:

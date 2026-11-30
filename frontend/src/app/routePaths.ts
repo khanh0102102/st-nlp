@@ -11,6 +11,7 @@ export const ROUTE_PATHS = {
   admin: "/admin",
   adminDashboard: "/admin/dashboard",
   adminReports: "/admin/reports",
+  adminMap: "/admin/map",
   adminReportDetail: (reportId: string) => `/admin/reports/${encodeURIComponent(reportId)}`,
   adminDatasets: "/admin/datasets",
   adminModels: "/admin/models"

@@ -38,6 +38,7 @@ function renderAdmin(path: string, roles: string[]) {
         <Route path="/admin" element={<AdminLayout />}>
           <Route path="dashboard" element={<p>Dashboard view</p>} />
           <Route path="reports" element={<p>Reports view</p>} />
+          <Route path="map" element={<p>Report map view</p>} />
           <Route path="datasets" element={<p>Datasets view</p>} />
           <Route path="models" element={<p>Models view</p>} />
         </Route>
@@ -65,6 +66,7 @@ describe("AdminLayout", () => {
   it("shows only navigation backed by the current receiver/admin roles", () => {
     const receiver = renderAdmin("/admin/reports", ["RECEIVER"]);
     expect(screen.getByRole("link", { name: /Phản ánh/ })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Bản đồ/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Bộ dữ liệu/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Mô hình AI/ })).toBeNull();
     receiver.unmount();

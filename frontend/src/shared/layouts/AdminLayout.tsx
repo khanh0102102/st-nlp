@@ -28,6 +28,13 @@ const ADMIN_NAVIGATION: readonly AdminNavItem[] = [
     icon: "▤"
   },
   {
+    label: "Bản đồ",
+    path: ROUTE_PATHS.adminMap,
+    description: "Tra cứu phản ánh theo vị trí",
+    roles: ["RECEIVER", "ADMIN"],
+    icon: "⌖"
+  },
+  {
     label: "Bộ dữ liệu",
     path: ROUTE_PATHS.adminDatasets,
     description: "Quản lý dữ liệu huấn luyện",

@@ -12,6 +12,7 @@ import { CitizenReportHistoryPage } from "../features/citizen/reports/CitizenRep
 import { CitizenReportDetailPage } from "../features/citizen/reports/CitizenReportDetailPage";
 import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
 import { AdminReportListPage } from "../features/admin/pages/AdminReportListPage";
+import { AdminReportMapPage } from "../features/admin/pages/AdminReportMapPage";
 import { AdminReportDetailPage } from "../features/admin/pages/AdminReportDetailPage";
 import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
@@ -108,6 +109,10 @@ export const router = createBrowserRouter([
       {
         path: "dashboard",
         element: <AdminDashboardPage />
+      },
+      {
+        path: "map",
+        element: <AdminReportMapPage />
       },
       {
         path: "reports",

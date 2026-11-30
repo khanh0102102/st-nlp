@@ -344,6 +344,24 @@ GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46
 | TC-ADM-REPORT-023 | Staff API trả metadata sender | Chỉ user_id được trả; email/phone không được lộ |
 | TC-ADM-REPORT-024 | Citizen portal regression | Citizen route/layout/report history/detail/attachment workflow không bị thay đổi |
 
+## Prompt 16 — Admin Report Map
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-ADM-MAP-001 | RECEIVER/ADMIN mở bản đồ với report có tọa độ hợp lệ | Marker lấy từ API thật, latitude/longitude đúng thứ tự WGS84 |
+| TC-ADM-MAP-002 | Report thiếu cả hai tọa độ | Không trả khỏi Map API, không dựng marker thay thế |
+| TC-ADM-MAP-003 | Tọa độ ngoài miền WGS84 hoặc chỉ có một vế | Database constraint từ chối; query API có điều kiện phòng vệ và frontend bỏ qua tọa độ sai |
+| TC-ADM-MAP-004 | Lọc category và workflow status | Query parameters được gửi tới Backend; tập marker thay đổi theo response mới |
+| TC-ADM-MAP-005 | Lọc từ ngày/đến ngày | Backend áp dụng UTC inclusive calendar dates; ngày đảo ngược trả 422 |
+| TC-ADM-MAP-006 | Dữ liệu vượt quá một trang | API trả page/page_size/total; UI chỉ render 50 điểm/trang, page_size API không vượt 100 |
+| TC-ADM-MAP-007 | Chọn marker | Popup và panel tóm tắt đúng mã, summary, category, submitted_at, status và link detail |
+| TC-ADM-MAP-008 | Summary chứa HTML/script-like text | Hiển thị dưới dạng textContent, không thực thi HTML |
+| TC-ADM-MAP-009 | Tile provider/configuration unavailable | Attribution vẫn theo cấu hình; hiển thị cảnh báo, marker/data không bị giả mạo |
+| TC-ADM-MAP-010 | Map API lỗi hoặc trả rỗng | Error/retry hoặc empty state; không dựng marker mẫu |
+| TC-ADM-MAP-011 | Anonymous/CITIZEN gọi Map API | Anonymous 401; CITIZEN 403 |
+| TC-ADM-MAP-012 | Pan/zoom bản đồ | Không gửi request Map API mới; chỉ filter/pagination/refresh mới tải dữ liệu |
+| TC-ADM-MAP-013 | Kiểm tra payload map | Không trả raw_content đầy đủ, address, user_id, email, phone hoặc attachment metadata |
+
 
 
 ## Prompt 14 — Admin Review & Report Workflow
