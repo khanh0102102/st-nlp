@@ -392,3 +392,30 @@ GitHub Actions [run #276](https://github.com/khanh0102102/st-nlp/actions/runs/46
 | TC-ADM-WF-022 | Review/status API trả 409 | Hiện conflict message và tải lại detail/history; không auto retry snapshot cũ |
 | TC-ADM-WF-023 | Citizen Portal regression | Citizen report creation/history/detail và attachment flows không thay đổi |
 
+
+
+## 17. Dataset API & validation — PostgreSQL integration (Prompt 17)
+
+Các ca dưới đây phải chạy trên PostgreSQL trong Docker CI, sau migration và seed 11 danh mục. SQLite/mock database không thay thế concurrency/trigger acceptance.
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-DATA-007 | Dataset hợp lệ có đủ 11 category trong TRAIN và đủ 3 split | Validation thành công; sample_count, split_counts và class_distribution khớp DB |
+| TC-DATA-008 | Dataset rỗng | Validation thất bại; không chuyển READY |
+| TC-DATA-009 | Active catalog thiếu/thay một category code | Validation từ chối, đối chiếu đúng tập 11 mã chuẩn |
+| TC-DATA-010 | TRAIN thiếu một category | Validation nêu chính xác category code còn thiếu |
+| TC-DATA-011 | Thiếu TRAIN, VALIDATION hoặc TEST | Validation thất bại khi bất kỳ split nào không có labeled sample |
+| TC-DATA-012 | Duplicate normalized fingerprint trong cùng/khác split | POST sample trả 409; validator cũng phát hiện duplicate đã tồn tại |
+| TC-DATA-013 | Hai request POST sample đồng thời cùng Dataset/fingerprint | Chỉ một request tạo row; request còn lại 409; sample_count tăng đúng một |
+| TC-DATA-014 | Validation lặp lại trên cùng snapshot/version | SHA-256 dataset_fingerprint và validation issues giống nhau |
+| TC-DATA-015 | Fingerprint lưu khác normalized text | Validation thất bại và chỉ rõ sample sai fingerprint |
+| TC-DATA-016 | Update/delete sample và tính lại statistics | sample_count/class_distribution phản ánh insert/update/delete trong cùng transaction |
+| TC-DATA-017 | PATCH bỏ category của sample | category_id NULL và labeling_status chuyển UNLABELED theo request; không giữ category cũ |
+| TC-DATA-018 | Freeze Dataset READY | Parent FROZEN; child version DRAFT clone đầy đủ sample; toàn bộ commit hoặc rollback |
+| TC-DATA-019 | Sửa metadata/sample của FROZEN Dataset | API trả 409; DB trigger tiếp tục bảo vệ thao tác ngoài API |
+| TC-DATA-020 | Validation đồng thời với sample update | Kết quả cuối không thể là READY dựa trên snapshot cũ; edit thành công phải invalidate về DRAFT |
+| TC-DATA-021 | Trùng tên/version khi tạo child | PostgreSQL unique constraint gây rollback toàn transaction; parent không bị freeze dở dang |
+| TC-DATA-022 | CITIZEN/RECEIVER hoặc anonymous gọi Dataset API | 403/401 trên read và mutation; ADMIN mới được phép |
+| TC-DATA-023 | Ghi dữ liệu rồi lỗi trước commit | Rollback không để lại row hoặc statistics dở dang |
+
+Ghi chú: TC-DATA-013 và TC-DATA-020 dùng các Session/connection PostgreSQL riêng, barrier đồng bộ trong test, không chỉ gọi tuần tự hai lần trên một Session. API-level concurrency test không thay thế đề xuất khóa/unique constraint cho SQL writer trực tiếp được ghi trong Database Design.
