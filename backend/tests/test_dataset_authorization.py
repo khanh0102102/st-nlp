@@ -10,7 +10,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.core.permissions as permission_policy
-import app.api.dependencies as api_dependencies
 from app.api.dependencies import get_db
 from app.core.sessions import (
     CSRF_COOKIE_NAME,
@@ -133,6 +132,17 @@ def _restore(state: tuple[dict, object]) -> None:
     permission_policy.get_settings = previous_settings
 
 
+def _authenticate_client(client: TestClient, user: User) -> None:
+    session_token = create_session_token(user.id, user.session_version)
+    csrf_token = create_csrf_token(user.id, user.session_version)
+    client.cookies.set(SESSION_COOKIE_NAME, session_token)
+    client.cookies.set(CSRF_COOKIE_NAME, csrf_token)
+    client.headers.update({
+        "Origin": "http://localhost:8080",
+        "X-CSRF-Token": csrf_token,
+    })
+
+
 def _requests(dataset_id: UUID, sample_id: UUID) -> list[tuple[str, str, dict | None]]:
     base = "/api/v1/admin/datasets"
     return [
@@ -171,7 +181,7 @@ def test_dataset_permission_denies_entire_route_matrix(
     previous = _override(db_session, allowlist)
     try:
         with TestClient(app) as client:
-            client.cookies.set(SESSION_COOKIE_NAME, create_session_token(actor.id, actor.session_version))
+            _authenticate_client(client, actor)
             for method, path, payload in _requests(dataset.id, sample.id):
                 response = client.request(method, path, json=payload)
                 assert response.status_code == 403, (
@@ -185,27 +195,14 @@ def test_dataset_permission_denies_entire_route_matrix(
 def test_allowlisted_active_staff_can_use_all_dataset_routes(
     db_session: Session,
     role: str,
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     actor = _user(db_session, role)
-    monkeypatch.setattr(
-        api_dependencies,
-        "get_settings",
-        lambda: SimpleNamespace(cors_origins=["http://localhost:8080"]),
-    )
     dataset, _ = _dataset(db_session, actor, populate=True)
     previous = _override(db_session, {actor.id})
     base = "/api/v1/admin/datasets"
     try:
         with TestClient(app) as client:
-            session_token = create_session_token(actor.id, actor.session_version)
-            csrf_token = create_csrf_token(actor.id, actor.session_version)
-            client.cookies.set(SESSION_COOKIE_NAME, session_token)
-            client.cookies.set(CSRF_COOKIE_NAME, csrf_token)
-            client.headers.update({
-                "Origin": "http://localhost:8080",
-                "X-CSRF-Token": csrf_token,
-            })
+            _authenticate_client(client, actor)
             assert client.get(base).status_code == 200
 
             created = client.post(base, json={
