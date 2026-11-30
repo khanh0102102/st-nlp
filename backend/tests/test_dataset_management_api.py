@@ -299,7 +299,9 @@ def test_validation_requires_exact_official_active_category_catalog(
         )
     )
     assert category is not None
-    category.is_active = False
+    # Keep the active catalog count at 11 while substituting a non-canonical
+    # code; count-only validation would incorrectly accept this catalog.
+    category.category_code = "UNEXPECTED_CATEGORY"
     db_session.flush()
     previous = _override(db_session, admin)
     try:
