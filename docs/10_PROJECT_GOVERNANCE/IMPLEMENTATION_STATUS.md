@@ -39,7 +39,7 @@ Test bị skip trong backend image là module phụ thuộc PyTorch; neural test
 | Backend core/auth | PARTIAL | Session/CSRF/role checks, staff login và Google OIDC flow có code; Google OAuth thật chưa xác minh |
 | Citizen APIs | PARTIAL | Prompt 11 history/detail and owner-scoped attachment reads verified by Docker CI runs #299/#300; full auth-provider and end-to-end citizen→review→training lifecycle acceptance remains open |
 | Admin APIs | PARTIAL | Report review/history và model registry có authorization/integrity tests; dashboard/map/dataset portal và full workflow chưa nghiệm thu |
-| Dataset management | PARTIAL | Dataset/sample CRUD, validation và freeze protections có nền tảng; chưa có dataset thật được cung cấp và duyệt |
+| Dataset management | DONE cho local API lifecycle | CRUD/validation/freeze, explicit `dataset.manage` allow-list, deterministic snapshot và PostgreSQL concurrency/rollback tests; dữ liệu thật vẫn chờ source/license/consent/privacy/label approvals (TBD-010) |
 | Model registry | DONE cho local lifecycle baseline | DB single-ACTIVE index, advisory-lock concurrency, approve/activate/rollback tests; chưa có model được đánh giá trên dữ liệu thật |
 | Vietnamese preprocessing | DONE ở mức module | NFC/lowercase/whitespace, Underthesea tokenizer, version metadata và fingerprint; tests pass |
 | Metrics | DONE ở mức module | Accuracy, macro/weighted precision-recall-F1, per-class support và confusion matrix; tests pass |
@@ -283,3 +283,19 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - CI results: frontend 21 test files / 145 tests passed; backend PostgreSQL/API 182 passed, 1 skipped, 10 warnings; neural tests 8 passed. Docker Compose validation/build, ML trainer CLI smoke, stack startup, frontend/API health, liveness/readiness and ephemeral volume cleanup all passed.
 - PR #20: https://github.com/khanh0102102/st-nlp/pull/20. PR is open and not merged; no production deployment performed.
 - Remaining manual verification: browser/device interaction with the actual tile provider and tile quota/terms. Production provider remains TBD-017; no performance workload/latency benchmark was run, so NFR-PERF-01/02 remain BLOCKED. No production deployment or real-time update mechanism is claimed.
+
+
+## PROMPT 17 — Dataset API & Validation (2026-11-30)
+
+- Branch: \`feature/prompt-17-dataset-api-validation\`, based on Prompt 16 main SHA \`a6734c8becf901107516cbdf69c02d9fed90c73a\`.
+- Audit confirmed Dataset/Sample CRUD, source consistency checks, 11-category validation and READY→FROZEN versioning already existed. All Dataset routes now use explicit Backend permission `dataset.manage`; only allow-listed ACTIVE RECEIVER/ADMIN accounts can access them. ADMIN alone is insufficient; no duplicated CRUD or endpoint was introduced.
+- Fixed statistics drift caused by \`autoflush=False\`: sample mutations now flush before aggregate counts/distribution are recalculated. READY is invalidated to DRAFT on sample mutation or split-config change.
+- Validation now requires the exact canonical 11 category codes/order and canonical `label_schema_version`, sorts categories/samples deterministically, checks empty/whitespace-only text, active category membership, all three labeled splits, all 11 TRAIN categories and normalized duplicate fingerprints across all samples. It recomputes fingerprints from shared NFC/lowercase/whitespace normalization rather than trusting legacy stored hashes.
+- Validation result includes dataset ID/version/label-schema and deterministic \`snapshot_fingerprint\`; it is bound to one dataset row/version, with no auxiliary table or persisted validation table.
+- Dataset sample write, validation and freeze operations serialize on the parent Dataset `SELECT FOR UPDATE` row lock; sample update/delete use a consistent parent-first lock order. Version creation revalidates the locked READY parent, freezes and copies samples to a child DRAFT in one transaction. Commit failures roll back.
+- Added PostgreSQL integration/concurrency tests for duplicate concurrent sample insertion, concurrent validation vs sample write and sample insertion vs freeze. Test inventory also covers empty/incomplete datasets, missing TRAIN class, duplicate leakage, frozen mutation, authorization and failed transaction rollback.
+- Database schema unchanged: no migration/table/index/trigger added; existing non-unique fingerprint index and migration-0001 frozen Dataset/Sample triggers retained. DB guards reject mutation of FROZEN rows and their samples; parent row locks serialize supported API writes.
+- Docker CI: [run #413](https://github.com/khanh0102102/st-nlp/actions/runs/46428168170), SUCCESS on PR head `7a297531b212ef11d66159e8f863b11fea6a7a70` (before this review hardening; rerun required for the new head).
+- CI results: frontend 21 test files / 145 tests passed; Backend PostgreSQL/API 194 passed, 1 skipped, 10 warnings; neural tests 8 passed. Docker Compose validation/build, migrations/seed, ML trainer CLI smoke, application startup, frontend/API health, liveness/readiness and ephemeral volume cleanup all passed.
+- PR #21: https://github.com/khanh0102102/st-nlp/pull/21. Open for review; not merged and not deployed.
+- Real dataset import remains blocked by TBD-010 source license/consent, privacy and labeling approvals; synthetic PostgreSQL fixtures verify API, transaction and concurrency mechanics only.

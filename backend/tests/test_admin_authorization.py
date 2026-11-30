@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+
+import app.core.permissions as permission_policy
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -68,10 +71,19 @@ def _restore_overrides(previous: dict) -> None:
     app.dependency_overrides.update(previous)
 
 
-def test_admin_api_role_matrix_is_enforced_by_backend(db_session: Session) -> None:
+def test_admin_api_role_matrix_is_enforced_by_backend(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     citizen = _user(db_session, "CITIZEN")
     receiver = _user(db_session, "RECEIVER")
     admin = _user(db_session, "ADMIN")
+    dataset_manager = _user(db_session, "RECEIVER")
+    monkeypatch.setattr(
+        permission_policy,
+        "get_settings",
+        lambda: SimpleNamespace(dataset_manager_user_ids=frozenset({dataset_manager.id})),
+    )
     previous = _override_database(db_session)
 
     shared_staff_routes = [
@@ -81,25 +93,31 @@ def test_admin_api_role_matrix_is_enforced_by_backend(db_session: Session) -> No
         "/api/v1/admin/reports?page=1&page_size=1",
         "/api/v1/admin/map/reports?page=1&page_size=1",
     ]
-    admin_only_routes = [
-        "/api/v1/admin/datasets?page=1&page_size=1",
-        "/api/v1/admin/models?page=1&page_size=1",
-    ]
+    dataset_routes = ["/api/v1/admin/datasets?page=1&page_size=1"]
+    admin_only_routes = ["/api/v1/admin/models?page=1&page_size=1"]
 
     try:
         with _client_for(citizen) as client:
-            for path in shared_staff_routes + admin_only_routes:
+            for path in shared_staff_routes + admin_only_routes + dataset_routes:
                 assert client.get(path).status_code == 403, path
 
         with _client_for(receiver) as client:
             for path in shared_staff_routes:
                 assert client.get(path).status_code == 200, path
-            for path in admin_only_routes:
+            for path in admin_only_routes + dataset_routes:
                 assert client.get(path).status_code == 403, path
 
         with _client_for(admin) as client:
             for path in shared_staff_routes + admin_only_routes:
                 assert client.get(path).status_code == 200, path
+            for path in dataset_routes:
+                assert client.get(path).status_code == 403, path
+
+        with _client_for(dataset_manager) as client:
+            for path in dataset_routes:
+                assert client.get(path).status_code == 200, path
+            for path in admin_only_routes:
+                assert client.get(path).status_code == 403, path
     finally:
         _restore_overrides(previous)
 
@@ -113,6 +131,7 @@ def test_admin_api_requires_a_valid_active_session(db_session: Session) -> None:
             assert anonymous.get("/api/v1/admin/dashboard/summary").status_code == 401
             assert anonymous.get("/api/v1/admin/dashboard/categories").status_code == 401
             assert anonymous.get("/api/v1/admin/map/reports").status_code == 401
+            assert anonymous.get("/api/v1/admin/datasets").status_code == 401
 
         client = _client_for(admin)
         admin.session_version += 1

@@ -140,3 +140,14 @@ Dataset chỉ được đánh dấu Ready khi:
 Mỗi sample được lưu trong dataset_samples và liên kết datasets.id (một hàng là một version), incident_categories.id nếu đã có nhãn, source_report_id/source_review_id nếu lấy từ phản ánh đã được phép tái sử dụng. Nội dung text_content là snapshot có provenance và phải tuân thủ privacy/retention. Version FROZEN không được sửa; thay đổi tạo version datasets mới.
 
 Training_runs phải tham chiếu đúng datasets.id của version đã validate/freeze theo policy. Lưu label_schema_version, split config, seed và class distribution để tái lập.
+
+
+## 13. Baseline triển khai Dataset API và validation (Prompt 17)
+
+- Mọi Dataset API CRUD/validate/version dùng permission Backend `dataset.manage`; chỉ tài khoản cán bộ ACTIVE có role RECEIVER/ADMIN và UUID nằm trong `DATASET_MANAGER_USER_IDS_CSV` được cấp. ADMIN không tự động có quyền; Frontend không phải security boundary.
+- Parent \`datasets\` row lock tuần tự hóa các thao tác sample, validate và freeze; samples của version đã FROZEN/ARCHIVED bị từ chối sửa/xóa/thêm.
+- Dataset version chỉ có thể freeze khi READY. Mọi sample mutation (create/update/delete) hoặc thay đổi split configuration sẽ làm READY trở lại DRAFT; cần validate lại.
+- Validation chỉ READY khi active category code/order và label_schema_version khớp catalog chuẩn 11 category; trả `snapshot_fingerprint` ổn định theo dataset ID/version, active category codes, sample fingerprints/labels/splits và provenance đã sort; không tạo bảng validation riêng.
+- Fingerprint tính lại từ text normalization dùng chung với preprocessing, không tin fingerprint cũ trong DB. Validation quét mọi sample để phát hiện duplicate; chỉ LABELED rows được dùng để chứng minh đủ ba split và đủ 11 class ở TRAIN.
+- Statistics được flush trước khi aggregate để tránh lệch sample_count/class_distribution do SQLAlchemy autoflush bị tắt.
+- Kết quả PostgreSQL integration/concurrency tests được ghi trong Prompt 17 implementation status. Dataset thật, source license/consent, PII review, label adjudication và split-policy approval vẫn theo TBD-010; synthetic CI chỉ xác minh cơ chế API và transaction.

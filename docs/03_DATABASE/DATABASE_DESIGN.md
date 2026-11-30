@@ -297,3 +297,13 @@ Nếu chủ dự án yêu cầu audit phải truy vấn trực tiếp bằng SQL
 - Audit sink production, retention và tính chống sửa/xóa.
 - Dataset privacy, split ratio, source approval và deletion propagation.
 - Production model deployment target và artifact storage; local registry policy là một global ACTIVE model.
+
+
+### 6.2. Dataset version write concurrency — application baseline
+
+- Dataset/Sample CRUD, validation và freeze của Backend dùng row lock trên đúng row \`datasets.id\`. Mọi sample write phải lấy row lock này trước khi kiểm tra duplicate hoặc flush thay đổi; validation/freeze lấy cùng lock trước khi đọc snapshot.
+- Sau khi sửa/thêm/xóa sample, Backend flush rồi tính lại \`sample_count\` và \`class_distribution_json\` trong cùng transaction. Nếu version đã READY, mutation trả status về DRAFT; freeze chỉ chấp nhận READY và validate lại ngay trước khi copy samples.
+- \`dataset_samples.text_fingerprint\` có index non-unique theo schema hiện tại. Không thêm uniqueness constraint vì giá trị legacy có thể NULL hoặc fingerprint cũ không theo normalization hiện hành; app recomputes normalized fingerprints và serialize các API write bằng parent row lock.
+- Migration `0001_initial_schema.py` đã cài `trg_datasets_frozen_immutable` (từ chối UPDATE/DELETE Dataset có status FROZEN) và `trg_dataset_samples_frozen_immutable` (từ chối INSERT/UPDATE/DELETE sample thuộc Dataset FROZEN). Các trigger này là lớp bảo vệ DB hiện có và được giữ nguyên trong Prompt 17.
+- Backend CRUD/validation/freeze đồng thời dùng `SELECT FOR UPDATE` trên parent Dataset để serialize các API write path. Direct SQL/ETL writer tương lai phải tuân thủ protocol khóa này; các frozen-row triggers tiếp tục là lớp bảo vệ cuối.
+- Không thêm bảng, cột, migration hoặc category. Các concurrency integration tests dùng nhiều PostgreSQL sessions để xác minh insert-vs-insert, validation-vs-insert và insert-vs-freeze.
