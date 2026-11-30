@@ -486,7 +486,11 @@ def test_review_transaction_failure_rolls_back_history_and_final_category(
             assert stored_prediction.predicted_category_id is None
     finally:
         with Session(engine) as cleanup:
-            cleanup.execute(delete(Prediction).where(Prediction.id == prediction_id))
+            cleanup.execute(text("ALTER TABLE predictions DISABLE TRIGGER USER"))
+            try:
+                cleanup.execute(delete(Prediction).where(Prediction.id == prediction_id))
+            finally:
+                cleanup.execute(text("ALTER TABLE predictions ENABLE TRIGGER USER"))
             cleanup.execute(
                 delete(PreprocessingRun).where(PreprocessingRun.report_id == report_id)
             )
@@ -561,19 +565,25 @@ def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> No
                     cleanup.execute(text(
                         "ALTER TABLE prediction_reviews DISABLE TRIGGER USER"
                     ))
+                    cleanup.execute(text(
+                        "ALTER TABLE predictions DISABLE TRIGGER USER"
+                    ))
                     try:
                         cleanup.execute(
                             delete(PredictionReview).where(
                                 PredictionReview.report_id == report_id_to_delete
                             )
                         )
+                        cleanup.execute(
+                            delete(Prediction).where(Prediction.id == prediction_id_to_delete)
+                        )
                     finally:
+                        cleanup.execute(text(
+                            "ALTER TABLE predictions ENABLE TRIGGER USER"
+                        ))
                         cleanup.execute(text(
                             "ALTER TABLE prediction_reviews ENABLE TRIGGER USER"
                         ))
-                    cleanup.execute(
-                        delete(Prediction).where(Prediction.id == prediction_id_to_delete)
-                    )
                     preprocessing_ids = cleanup.scalars(
                         select(PreprocessingRun.id).where(
                             PreprocessingRun.report_id == report_id_to_delete
