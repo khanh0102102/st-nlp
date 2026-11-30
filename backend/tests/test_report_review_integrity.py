@@ -331,7 +331,10 @@ def test_database_rejects_delete_of_review_history(
 def test_review_rejects_inactive_or_unknown_category_and_cross_report_prediction(
     db_session: Session,
 ) -> None:
-    _, receiver, report, prediction, _ = _scenario(db_session)
+    _, receiver, report, prediction, categories = _scenario(db_session)
+    inactive_category = categories[-1]
+    inactive_category.is_active = False
+    db_session.flush()
     another_citizen = User(
         email=f"review-other-citizen-{uuid4().hex}@example.test",
         role_codes=["CITIZEN"],
@@ -373,6 +376,15 @@ def test_review_rejects_inactive_or_unknown_category_and_cross_report_prediction
                     "expected_final_category_id": None,
                 },
             )
+            inactive_category_response = client.post(
+                f"/api/v1/admin/reports/{report.id}/reviews",
+                json={
+                    "prediction_id": str(prediction.id),
+                    "category_code": inactive_category.category_code,
+                    "expected_latest_review_id": None,
+                    "expected_final_category_id": None,
+                },
+            )
             foreign_prediction_response = client.post(
                 f"/api/v1/admin/reports/{report.id}/reviews",
                 json={
@@ -386,6 +398,7 @@ def test_review_rejects_inactive_or_unknown_category_and_cross_report_prediction
         _restore(previous)
 
     assert invalid_category.status_code == 422
+    assert inactive_category_response.status_code == 422
     assert foreign_prediction_response.status_code == 409
     assert db_session.scalar(
         select(PredictionReview.id).where(PredictionReview.report_id == report.id)

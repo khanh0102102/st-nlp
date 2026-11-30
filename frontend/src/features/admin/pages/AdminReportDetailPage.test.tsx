@@ -277,6 +277,37 @@ describe("AdminReportDetailPage", () => {
   });
 
 
+
+  it("disables status confirmation controls while the transition request is pending", async () => {
+    const user = userEvent.setup();
+    let resolveRequest: ((value: unknown) => void) | undefined;
+    mockedApi.changeReportStatus.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve;
+      }) as never
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái tiếp theo" }), "IN_PROGRESS");
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
+
+    const confirmButton = await screen.findByRole("button", { name: "Đang cập nhật..." });
+    expect(confirmButton.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Hủy" }).hasAttribute("disabled")).toBe(true);
+    expect(mockedApi.changeReportStatus).toHaveBeenCalledTimes(1);
+
+    resolveRequest?.({
+      data: { id: "report-1", from_status: "UNDER_REVIEW", status: "IN_PROGRESS" },
+      meta: { audit_event_recorded: true }
+    });
+    await waitFor(() => {
+      expect(mockedApi.changeReportStatus).toHaveBeenCalledTimes(1);
+    });
+  });
+
+
   it("does not expose the ADMIN-only reopen transition to RECEIVER", async () => {
     mockedApi.getReport.mockResolvedValue({
       ...reportDetail,
