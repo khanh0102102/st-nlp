@@ -8,11 +8,14 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import desc, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_db, require_roles
+from app.api.dependencies import get_db, require_permissions
+from app.core.permissions import DATASET_MANAGE
+from app.db.seed import CATEGORIES
 from app.db.models import (
     Dataset,
     DatasetSample,
@@ -28,6 +31,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin/datasets", tags=["dataset management"])
 LABEL_STATUSES = {"LABELED", "UNLABELED", "NEEDS_REVIEW", "INSUFFICIENT_INFORMATION"}
 SPLITS = ("TRAIN", "VALIDATION", "TEST")
+DATASET_STATUSES = frozenset({"DRAFT", "VALIDATING", "READY", "FROZEN", "ARCHIVED"})
+EXPECTED_CATEGORY_CODES = tuple(item[0] for item in CATEGORIES)
 LABEL_SCHEMA_VERSION = "stnlp-11-categories-v1"
 
 
@@ -38,11 +43,29 @@ class DatasetCreate(BaseModel):
     split_config_json: dict[str, object] | None = None
     provenance_summary: dict[str, object] | None = None
 
+    @field_validator("dataset_name", "version_label", "label_schema_version")
+    @classmethod
+    def required_text_must_be_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value must not be blank.")
+        return value
+
 
 class DatasetPatch(BaseModel):
     dataset_name: str | None = Field(default=None, min_length=1, max_length=150)
     split_config_json: dict[str, object] | None = None
     provenance_summary: dict[str, object] | None = None
+
+    @field_validator("dataset_name")
+    @classmethod
+    def dataset_name_must_be_nonblank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Dataset name must not be blank.")
+        return value
 
 
 class SampleCreate(BaseModel):
@@ -56,6 +79,19 @@ class SampleCreate(BaseModel):
     source_report_id: UUID | None = None
     source_review_id: UUID | None = None
     label_guideline_version: str | None = Field(default=None, max_length=40)
+
+    @field_validator("text_content", "source_type")
+    @classmethod
+    def required_sample_text_must_be_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Value must not be blank.")
+        return value
+
+    @field_validator("category_code")
+    @classmethod
+    def trim_category_code(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
 
     @model_validator(mode="after")
     def validate_source_pair(self):
@@ -73,9 +109,32 @@ class SamplePatch(BaseModel):
     split: Literal["TRAIN", "VALIDATION", "TEST"] | None = None
     label_guideline_version: str | None = Field(default=None, max_length=40)
 
+    @field_validator("text_content")
+    @classmethod
+    def optional_sample_text_must_be_nonblank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Sample text must not be blank.")
+        return value
+
+    @field_validator("category_code")
+    @classmethod
+    def trim_optional_category_code(cls, value: str | None) -> str | None:
+        return value.strip() if value is not None else None
+
 
 class NewDatasetVersion(BaseModel):
     version_label: str = Field(min_length=1, max_length=60)
+
+    @field_validator("version_label")
+    @classmethod
+    def version_label_must_be_nonblank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Version label must not be blank.")
+        return value
 
 
 def _audit(
@@ -110,9 +169,18 @@ def _audit(
 
 
 def _commit_or_rollback(session: Session) -> None:
-    """Keep a failed write transaction from leaking into later request work."""
+    """Commit one atomic Dataset write or leave the session rolled back."""
     try:
         session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        constraint_name = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint_name == "uq_datasets_name_version":
+            raise HTTPException(
+                status_code=409,
+                detail="A dataset with this name and version already exists.",
+            ) from exc
+        raise
     except Exception:
         session.rollback()
         raise
@@ -172,6 +240,28 @@ def _dataset_for_update(session: Session, dataset_id: UUID) -> Dataset:
     if dataset.dataset_status in {"FROZEN", "ARCHIVED"}:
         raise HTTPException(status_code=409, detail="Frozen or archived datasets are read-only.")
     return dataset
+
+
+def _dataset_sample_for_update(
+    session: Session,
+    sample_id: UUID,
+) -> tuple[Dataset, DatasetSample]:
+    """Lock the parent Dataset first, then the sample, for every sample mutation."""
+    dataset_id = session.scalar(
+        select(DatasetSample.dataset_id).where(DatasetSample.id == sample_id)
+    )
+    if dataset_id is None:
+        raise HTTPException(status_code=404, detail="Dataset sample not found.")
+
+    dataset = _dataset_for_update(session, dataset_id)
+    sample = session.scalar(
+        select(DatasetSample)
+        .where(DatasetSample.id == sample_id, DatasetSample.dataset_id == dataset.id)
+        .with_for_update()
+    )
+    if sample is None:
+        raise HTTPException(status_code=404, detail="Dataset sample not found.")
+    return dataset, sample
 
 
 def _resolve_label(
@@ -274,12 +364,19 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
         .order_by(IncidentCategory.sort_order, IncidentCategory.category_code, IncidentCategory.id)
     ).all()
     issues: list[str] = []
-    expected_codes = {item.category_code for item in active_categories}
+    actual_codes = tuple(item.category_code for item in active_categories)
+    expected_codes = set(EXPECTED_CATEGORY_CODES)
     active_category_ids = {item.id for item in active_categories}
     id_to_code = {item.id: item.category_code for item in active_categories}
 
     if len(active_categories) != 11:
         issues.append("The active category catalog must contain exactly 11 categories.")
+    if actual_codes != EXPECTED_CATEGORY_CODES:
+        issues.append("The active category codes and order must match the canonical 11-category catalog.")
+    if dataset.label_schema_version != LABEL_SCHEMA_VERSION:
+        issues.append("Dataset label_schema_version does not match the canonical 11-category schema.")
+    if not dataset.dataset_name.strip() or not dataset.version_label.strip():
+        issues.append("Dataset name and version label must not be blank.")
     if not samples:
         issues.append("Dataset has no samples.")
 
@@ -315,6 +412,10 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
             "category_code": id_to_code.get(sample.category_id),
             "labeling_status": sample.labeling_status,
             "split": sample.split,
+            "source_type": sample.source_type,
+            "source_report_id": str(sample.source_report_id) if sample.source_report_id else None,
+            "source_review_id": str(sample.source_review_id) if sample.source_review_id else None,
+            "label_guideline_version": sample.label_guideline_version,
         })
 
         if sample.labeling_status != "LABELED":
@@ -342,12 +443,15 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
         )
 
     snapshot = {
+        "validation_rule_version": "dataset-validation-v2",
         "dataset_id": str(dataset.id),
+        "dataset_name": dataset.dataset_name,
         "version_label": dataset.version_label,
         "label_schema_version": dataset.label_schema_version,
         "fingerprint_policy": PREPROCESSING_VERSION,
         "split_config": dataset.split_config_json,
-        "active_category_codes": sorted(expected_codes),
+        "provenance_summary": dataset.provenance_summary,
+        "active_category_codes": list(actual_codes),
         "samples": snapshot_samples,
     }
     snapshot_fingerprint = hashlib.sha256(
@@ -380,24 +484,18 @@ def _class_distribution(
     session: Session,
     samples: list[DatasetSample],
 ) -> dict[str, int]:
-    category_ids = {sample.category_id for sample in samples if sample.category_id}
-    if not category_ids:
-        return {}
-
-    distribution_rows = session.execute(
-        select(IncidentCategory.category_code, func.count(DatasetSample.id))
-        .join(IncidentCategory, DatasetSample.category_id == IncidentCategory.id)
-        .where(
-            DatasetSample.id.in_([sample.id for sample in samples]),
-            IncidentCategory.id.in_(category_ids),
-        )
-        .group_by(IncidentCategory.id, IncidentCategory.category_code, IncidentCategory.sort_order)
+    categories = session.scalars(
+        select(IncidentCategory)
+        .where(IncidentCategory.is_active.is_(True))
         .order_by(IncidentCategory.sort_order, IncidentCategory.category_code)
     ).all()
-    return {
-        str(category_code): int(count)
-        for category_code, count in distribution_rows
-    }
+    distribution = {category.category_code: 0 for category in categories}
+    id_to_code = {category.id: category.category_code for category in categories}
+    for sample in samples:
+        category_code = id_to_code.get(sample.category_id)
+        if category_code is not None:
+            distribution[category_code] += 1
+    return distribution
 
 
 @router.get("")
@@ -406,14 +504,17 @@ def list_datasets(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     session: Session = Depends(get_db),
-    staff: User = Depends(require_roles("ADMIN")),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     query = select(Dataset)
-    if dataset_status:
-        query = query.where(Dataset.dataset_status == dataset_status.upper())
+    if dataset_status is not None:
+        normalized_status = dataset_status.upper()
+        if normalized_status not in DATASET_STATUSES:
+            raise HTTPException(status_code=422, detail="Invalid dataset status.")
+        query = query.where(Dataset.dataset_status == normalized_status)
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = session.scalars(
-        query.order_by(desc(Dataset.created_at))
+        query.order_by(desc(Dataset.created_at), Dataset.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
     ).all()
@@ -469,14 +570,21 @@ def update_dataset(
     staff: User = Depends(require_roles("ADMIN")),
 ):
     dataset = _dataset_for_update(session, dataset_id)
+    validation_inputs_changed = False
     if "dataset_name" in payload.model_fields_set and payload.dataset_name is not None:
-        dataset.dataset_name = payload.dataset_name.strip()
+        if dataset.dataset_name != payload.dataset_name:
+            dataset.dataset_name = payload.dataset_name
+            validation_inputs_changed = True
     if "split_config_json" in payload.model_fields_set:
         if dataset.split_config_json != payload.split_config_json:
             dataset.split_config_json = payload.split_config_json
-            dataset.dataset_status = "DRAFT"
+            validation_inputs_changed = True
     if "provenance_summary" in payload.model_fields_set:
-        dataset.provenance_summary = payload.provenance_summary
+        if dataset.provenance_summary != payload.provenance_summary:
+            dataset.provenance_summary = payload.provenance_summary
+            validation_inputs_changed = True
+    if validation_inputs_changed:
+        dataset.dataset_status = "DRAFT"
     _commit_or_rollback(session)
     session.refresh(dataset)
     recorded = _audit(request, staff, "dataset.updated", "dataset", dataset.id)
@@ -596,15 +704,10 @@ def update_dataset_sample(
     session: Session = Depends(get_db),
     staff: User = Depends(require_roles("ADMIN")),
 ):
-    sample = session.scalar(
-        select(DatasetSample).where(DatasetSample.id == sample_id).with_for_update()
-    )
-    if sample is None:
-        raise HTTPException(status_code=404, detail="Dataset sample not found.")
-    dataset = _dataset_for_update(session, sample.dataset_id)
+    dataset, sample = _dataset_sample_for_update(session, sample_id)
 
-    text_content = payload.text_content.strip() if payload.text_content is not None else sample.text_content
-    if not text_content:
+    text_content = payload.text_content if payload.text_content is not None else sample.text_content
+    if not text_content.strip():
         raise HTTPException(status_code=422, detail="Sample text must not be blank.")
     category_code = payload.category_code
     if category_code is None and sample.category_id:
@@ -615,17 +718,7 @@ def update_dataset_sample(
 
     label_state_input = payload.labeling_status
     category, label_state = _resolve_label(session, category_code, label_state_input)
-    if payload.text_content is not None:
-        sample.text_content = text_content
-        sample.text_fingerprint = _fingerprint(text_content)
-    if "category_code" in payload.model_fields_set or "labeling_status" in payload.model_fields_set:
-        sample.category_id = category.id if category else None
-        sample.labeling_status = label_state
-    if "split" in payload.model_fields_set:
-        sample.split = payload.split
-    if "label_guideline_version" in payload.model_fields_set:
-        sample.label_guideline_version = payload.label_guideline_version
-
+    candidate_fingerprint = _fingerprint(text_content)
     existing_samples = session.scalars(
         select(DatasetSample).where(
             DatasetSample.dataset_id == dataset.id,
@@ -633,7 +726,7 @@ def update_dataset_sample(
         )
     ).all()
     if any(
-        _existing_fingerprint(item.text_content) == _fingerprint(sample.text_content)
+        _existing_fingerprint(item.text_content) == candidate_fingerprint
         for item in existing_samples
     ):
         raise HTTPException(status_code=409, detail="This normalized text already exists in the dataset.")
@@ -642,8 +735,20 @@ def update_dataset_sample(
         source_report_id=sample.source_report_id,
         source_review_id=sample.source_review_id,
         category=category,
-        text_content=sample.text_content,
+        text_content=text_content,
     )
+
+    # Apply the candidate only after all validation checks pass.
+    sample.text_content = text_content
+    sample.text_fingerprint = candidate_fingerprint
+    if "category_code" in payload.model_fields_set or "labeling_status" in payload.model_fields_set:
+        sample.category_id = category.id if category else None
+        sample.labeling_status = label_state
+    if "split" in payload.model_fields_set:
+        sample.split = payload.split
+    if "label_guideline_version" in payload.model_fields_set:
+        sample.label_guideline_version = payload.label_guideline_version
+
     _refresh_dataset_stats(session, dataset)
     _commit_or_rollback(session)
     session.refresh(sample)
@@ -668,12 +773,7 @@ def delete_dataset_sample(
     session: Session = Depends(get_db),
     staff: User = Depends(require_roles("ADMIN")),
 ):
-    sample = session.scalar(
-        select(DatasetSample).where(DatasetSample.id == sample_id).with_for_update()
-    )
-    if sample is None:
-        raise HTTPException(status_code=404, detail="Dataset sample not found.")
-    dataset = _dataset_for_update(session, sample.dataset_id)
+    dataset, sample = _dataset_sample_for_update(session, sample_id)
     deleted_sample_id = sample.id
     session.delete(sample)
     _refresh_dataset_stats(session, dataset)
@@ -791,6 +891,7 @@ def create_dataset_version(
             "from_status": "READY",
             "to_status": "FROZEN",
             "child_dataset_id": str(child.id),
+            "snapshot_fingerprint": result["snapshot_fingerprint"],
         },
     )
     version_recorded = _audit(

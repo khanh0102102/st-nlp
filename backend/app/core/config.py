@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from uuid import UUID
 
 from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     uploads_dir: Path = Path("/data/uploads")
     model_artifacts_dir: Path = Path("/data/model-artifacts")
     audit_log_path: Path = Path("/data/audit/audit-events.jsonl")
+    dataset_manager_user_ids_csv: str = ""
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None
@@ -35,6 +37,28 @@ class Settings(BaseSettings):
         if not value.is_absolute():
             raise ValueError("UPLOADS_DIR must be an absolute private filesystem path")
         return value
+
+    @field_validator("dataset_manager_user_ids_csv")
+    @classmethod
+    def validate_dataset_manager_user_ids(cls, value: str) -> str:
+        identifiers: list[str] = []
+        for item in value.split(","):
+            candidate = item.strip()
+            if not candidate:
+                continue
+            try:
+                identifiers.append(str(UUID(candidate)))
+            except ValueError as exc:
+                raise ValueError("DATASET_MANAGER_USER_IDS_CSV must contain comma-separated UUIDs") from exc
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError("DATASET_MANAGER_USER_IDS_CSV must not contain duplicate UUIDs")
+        return ",".join(identifiers)
+
+    @property
+    def dataset_manager_user_ids(self) -> frozenset[UUID]:
+        return frozenset(
+            UUID(item) for item in self.dataset_manager_user_ids_csv.split(",") if item
+        )
 
     @property
     def cors_origins(self) -> list[str]:
