@@ -445,6 +445,10 @@ def test_version_freeze_is_atomic_and_frozen_samples_are_read_only(
         with TestClient(app) as client:
             validation = client.post(f"/api/v1/admin/datasets/{dataset.id}/validate")
             assert validation.json()["meta"]["dataset_status"] == "READY"
+            # Simulate a READY row whose denormalized statistics predate the fix.
+            dataset.sample_count = 0
+            dataset.class_distribution_json = {}
+            db_session.flush()
 
             version = client.post(
                 f"/api/v1/admin/datasets/{dataset.id}/versions",
@@ -455,6 +459,9 @@ def test_version_freeze_is_atomic_and_frozen_samples_are_read_only(
             child = version.json()["data"]["new_version"]
             assert frozen_parent["dataset_status"] == "FROZEN"
             assert frozen_parent["sample_count"] == 33
+            assert len(frozen_parent["class_distribution"]) == 11
+            assert child["sample_count"] == 33
+            assert len(child["class_distribution"]) == 11
             assert child["dataset_status"] == "DRAFT"
             assert child["parent_dataset_id"] == str(dataset.id)
 

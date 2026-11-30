@@ -22,7 +22,7 @@ from app.db.models import (
     User,
 )
 from app.infrastructure.audit import append_audit_event
-from app.ml.preprocessing import text_fingerprint
+from app.ml.preprocessing import PREPROCESSING_VERSION, text_fingerprint
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin/datasets", tags=["dataset management"])
@@ -225,6 +225,11 @@ def _fingerprint(text_content: str) -> str:
     return text_fingerprint(text_content)
 
 
+def _existing_fingerprint(text_content: str) -> str | None:
+    """Ignore invalid legacy blank rows here; validation reports them explicitly."""
+    return _fingerprint(text_content) if text_content.strip() else None
+
+
 def _refresh_dataset_stats(session: Session, dataset: Dataset) -> None:
     """Recalculate persisted counters after flushing the current sample mutation."""
     # SessionLocal deliberately uses autoflush=False. Without this explicit flush,
@@ -306,6 +311,7 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
         snapshot_samples.append({
             "sample_id": str(sample.id),
             "fingerprint": fingerprint,
+            "category_id": str(sample.category_id) if sample.category_id else None,
             "category_code": id_to_code.get(sample.category_id),
             "labeling_status": sample.labeling_status,
             "split": sample.split,
@@ -339,6 +345,7 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
         "dataset_id": str(dataset.id),
         "version_label": dataset.version_label,
         "label_schema_version": dataset.label_schema_version,
+        "fingerprint_policy": PREPROCESSING_VERSION,
         "split_config": dataset.split_config_json,
         "active_category_codes": sorted(expected_codes),
         "samples": snapshot_samples,
@@ -543,7 +550,7 @@ def create_dataset_sample(
     existing_samples = session.scalars(
         select(DatasetSample).where(DatasetSample.dataset_id == dataset.id)
     ).all()
-    if any(_fingerprint(item.text_content) == fingerprint for item in existing_samples):
+    if any(_existing_fingerprint(item.text_content) == fingerprint for item in existing_samples):
         raise HTTPException(status_code=409, detail="This normalized text already exists in the dataset.")
 
     sample = DatasetSample(
@@ -625,7 +632,7 @@ def update_dataset_sample(
         )
     ).all()
     if any(
-        _fingerprint(item.text_content) == _fingerprint(sample.text_content)
+        _existing_fingerprint(item.text_content) == _fingerprint(sample.text_content)
         for item in existing_samples
     ):
         raise HTTPException(status_code=409, detail="This normalized text already exists in the dataset.")
@@ -727,6 +734,10 @@ def create_dataset_version(
     if not result["valid"]:
         raise HTTPException(status_code=409, detail={"message": "Dataset validation failed.", "issues": result["issues"]})
 
+    # Reconcile denormalized counters for READY datasets created before the
+    # statistics-flush fix; the frozen parent and child must describe this snapshot.
+    parent.sample_count = int(result["sample_count"])
+    parent.class_distribution_json = result["class_distribution"]
     parent.dataset_status = "FROZEN"
     parent.frozen_at = datetime.now(UTC)
     child = Dataset(
