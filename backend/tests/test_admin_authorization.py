@@ -79,6 +79,7 @@ def test_admin_api_role_matrix_is_enforced_by_backend(db_session: Session) -> No
         "/api/v1/admin/dashboard/categories",
         "/api/v1/admin/categories",
         "/api/v1/admin/reports?page=1&page_size=1",
+        "/api/v1/admin/map/reports?page=1&page_size=1",
     ]
     admin_only_routes = [
         "/api/v1/admin/datasets?page=1&page_size=1",
@@ -111,6 +112,7 @@ def test_admin_api_requires_a_valid_active_session(db_session: Session) -> None:
         with _client_for() as anonymous:
             assert anonymous.get("/api/v1/admin/dashboard/summary").status_code == 401
             assert anonymous.get("/api/v1/admin/dashboard/categories").status_code == 401
+            assert anonymous.get("/api/v1/admin/map/reports").status_code == 401
 
         client = _client_for(admin)
         admin.session_version += 1

@@ -1389,35 +1389,95 @@ def change_report_status(
 def admin_map_reports(
     status_filter: str | None = Query(default=None, alias="status"),
     category_code: str | None = None,
-    page_size: int = Query(default=1000, ge=1, le=5000),
+    created_from: date | None = None,
+    created_to: date | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=1, le=MAX_PAGE_SIZE),
     session: Session = Depends(get_db),
     staff: User = Depends(require_roles("RECEIVER", "ADMIN")),
 ):
+    """Return a bounded, privacy-minimized page of reports with valid WGS84 points."""
     query = select(Report).where(
-        Report.latitude.is_not(None), Report.longitude.is_not(None)
+        Report.latitude.is_not(None),
+        Report.longitude.is_not(None),
+        Report.latitude >= -90,
+        Report.latitude <= 90,
+        Report.longitude >= -180,
+        Report.longitude <= 180,
     )
+
     if status_filter:
         if status_filter not in VALID_WORKFLOW:
             raise HTTPException(status_code=422, detail="Invalid report status filter.")
         query = query.where(Report.status == status_filter)
+
     if category_code:
         category = session.scalar(
-            select(IncidentCategory).where(IncidentCategory.category_code == category_code)
+            select(IncidentCategory).where(
+                IncidentCategory.category_code == category_code,
+                IncidentCategory.is_active.is_(True),
+            )
         )
         if category is None:
             raise HTTPException(status_code=422, detail="Unknown category code.")
         query = query.where(Report.final_category_id == category.id)
-    rows = session.scalars(
-        query.order_by(desc(Report.created_at)).limit(page_size)
+
+    if created_from and created_to and created_from > created_to:
+        raise HTTPException(
+            status_code=422,
+            detail="created_from must be on or before created_to.",
+        )
+    if created_from:
+        start_utc = datetime.combine(created_from, time.min, tzinfo=timezone.utc)
+        query = query.where(Report.created_at >= start_utc)
+    if created_to:
+        end_exclusive_utc = datetime.combine(
+            created_to + timedelta(days=1), time.min, tzinfo=timezone.utc
+        )
+        query = query.where(Report.created_at < end_exclusive_utc)
+
+    total = session.scalar(
+        select(func.count()).select_from(query.subquery())
+    ) or 0
+    reports = session.scalars(
+        query.order_by(desc(Report.created_at), desc(Report.id))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     ).all()
+
+    category_ids = [
+        report.final_category_id for report in reports
+        if report.final_category_id is not None
+    ]
+    categories = {}
+    if category_ids:
+        categories = {
+            item.id: item
+            for item in session.scalars(
+                select(IncidentCategory).where(
+                    IncidentCategory.id.in_(category_ids)
+                )
+            ).all()
+        }
+
+    data = []
+    for report in reports:
+        summary = " ".join(report.raw_content.split())
+        if len(summary) > 180:
+            summary = summary[:177].rstrip() + "…"
+        data.append({
+            "id": str(report.id),
+            "summary": summary,
+            "category": _category_payload(
+                categories.get(report.final_category_id)
+            ),
+            "status": report.status,
+            "submitted_at": report.submitted_at.isoformat(),
+            "latitude": float(report.latitude),
+            "longitude": float(report.longitude),
+        })
+
     return {
-        "data": [
-            {
-                "id": str(row.id), "latitude": float(row.latitude),
-                "longitude": float(row.longitude), "status": row.status,
-                "final_category_id": str(row.final_category_id) if row.final_category_id else None,
-                "submitted_at": row.submitted_at.isoformat(),
-            } for row in rows
-        ],
-        "meta": {"count": len(rows), "limit": page_size},
+        "data": data,
+        "meta": {"page": page, "page_size": page_size, "total": total},
     }
