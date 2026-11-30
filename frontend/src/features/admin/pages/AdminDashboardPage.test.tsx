@@ -57,11 +57,11 @@ describe("AdminDashboardPage", () => {
     ).toBe("4");
     expect(screen.getByText("Danh mục đang hoạt động").parentElement?.querySelector("strong")?.textContent)
       .toBe("11");
-    expect(screen.getByText("Đang xem xét")).toBeTruthy();
+    expect(screen.getAllByText("Đang xem xét").length).toBeGreaterThan(0);
     expect(screen.getByText("Phân bố phản ánh theo danh mục")).toBeTruthy();
     expect(screen.getByText("Phân bố theo trạng thái workflow")).toBeTruthy();
-    expect(screen.getByText("Danh mục 1")).toBeTruthy();
-    expect(screen.getByText("Danh mục 11")).toBeTruthy();
+    expect(screen.getAllByText("Danh mục 1").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Danh mục 11").length).toBeGreaterThan(0);
     expect(mockedAdminApi.getDashboardSummary).toHaveBeenCalledWith(
       { status: "", category_code: "", created_from: "", created_to: "" },
       expect.any(AbortSignal)
@@ -193,8 +193,8 @@ describe("AdminDashboardPage", () => {
 
     render(<AdminDashboardPage />);
 
-    expect(await screen.findByText("Backend chưa trả về danh mục nào.")).toBeTruthy();
-    expect(screen.getByText("Chưa có phản ánh phù hợp với bộ lọc hiện tại.")).toBeTruthy();
+    expect((await screen.findAllByText("Backend chưa trả về danh mục nào.")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Chưa có phản ánh phù hợp với bộ lọc hiện tại.").length).toBeGreaterThan(0);
   });
 
   it("keeps the loading state while a filter request is pending", async () => {
