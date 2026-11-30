@@ -483,6 +483,42 @@ def test_freeze_creates_next_version_and_parent_is_read_only(
     assert dataset.dataset_status == "FROZEN"
 
 
+def test_freeze_revalidates_snapshot_and_invalidates_stale_ready(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    dataset = _dataset(db_session, admin)
+    samples = _populate_valid_dataset(db_session, dataset)
+    previous = _override(db_session, admin)
+    try:
+        with TestClient(app) as client:
+            validated = _validate(client, dataset.id)["data"]
+            assert validated["valid"] is True
+
+            # Simulate a legacy/direct database writer that changed content
+            # without participating in the API's READY invalidation protocol.
+            samples[0].text_content = "out-of-band edit after validation"
+            db_session.flush()
+
+            response = client.post(
+                f"/api/v1/admin/datasets/{dataset.id}/versions",
+                json={"version_label": "v2"},
+            )
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 409
+    assert "Dataset validation failed." in response.json()["detail"]["message"]
+    db_session.refresh(dataset)
+    assert dataset.dataset_status == "DRAFT"
+    children = db_session.scalar(
+        select(func.count()).select_from(Dataset).where(
+            Dataset.parent_dataset_id == dataset.id
+        )
+    )
+    assert children == 0
+
+
 def test_failed_version_commit_rolls_back_parent_freeze_and_child_insert(
     db_session: Session,
 ) -> None:
