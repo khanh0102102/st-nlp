@@ -820,7 +820,10 @@ def create_dataset_version(
     staff: User = Depends(require_roles("ADMIN")),
 ):
     parent = session.scalar(
-        select(Dataset).where(Dataset.id == dataset_id).with_for_update()
+        select(Dataset)
+        .where(Dataset.id == dataset_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if parent is None:
         raise HTTPException(status_code=404, detail="Dataset not found.")
