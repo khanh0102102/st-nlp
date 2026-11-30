@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, toErrorMessage } from "../../../shared/api/apiError";
 import { DataTable, type DataTableColumn } from "../../../shared/components/DataTable";
 import { ErrorState } from "../../../shared/components/ErrorState";
@@ -120,7 +120,7 @@ export function AdminDashboardPage() {
     return () => controller.abort();
   }, [filters, filterKey, reloadKey]);
 
-  const applyFilters = (event: React.FormEvent<HTMLFormElement>) => {
+  const applyFilters = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (
       draftFilters.created_from &&
@@ -153,7 +153,7 @@ export function AdminDashboardPage() {
   const isStale = state.status !== "loading" && state.filterKey !== filterKey;
   const isLoading = state.status === "loading" || isStale;
   const ready = !isLoading && state.status === "ready" ? state : null;
-  const error = !isLoading && state.status === "error" ? state.error : null;
+  const hasError = !isLoading && state.status === "error";
 
   const activeFilterLabels: string[] = [];
   if (filters.created_from) activeFilterLabels.push(`Từ ngày ${filters.created_from}`);
@@ -256,12 +256,12 @@ export function AdminDashboardPage() {
         <LoadingState label="Đang tải số liệu dashboard theo bộ lọc..." />
       )}
 
-      {error !== null && (
+      {hasError && state.status === "error" && (
         <ErrorState
           title={
-            error instanceof ApiError && error.status === 403
+            state.error instanceof ApiError && state.error.status === 403
               ? "Backend từ chối quyền truy cập"
-              : error instanceof ApiError && error.status === 401
+              : state.error instanceof ApiError && state.error.status === 401
                 ? "Phiên đăng nhập đã hết hạn"
                 : "Không thể tải dashboard"
           }
@@ -270,7 +270,7 @@ export function AdminDashboardPage() {
               ? "Tài khoản hiện tại không có quyền xem số liệu quản trị này."
               : error instanceof ApiError && error.status === 401
                 ? "Vui lòng đăng nhập lại để tiếp tục xem số liệu quản trị."
-                : toErrorMessage(error)
+                : toErrorMessage(state.error)
           }
           onRetry={refresh}
         />
