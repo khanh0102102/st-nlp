@@ -5,7 +5,7 @@
 | Module | Admin Dashboard |
 | Branch triển khai | `feature/prompt-15-admin-dashboard` |
 | Base | `main` tại `ecc5334ee48f34ab8e62085e63ad8255827eb8e5` |
-| Trạng thái | Implementation in progress — chờ Docker CI và review |
+| Trạng thái | Implementation verified — Docker CI PASS; chờ owner review/merge PR |
 | Database migration | Không yêu cầu |
 | Phạm vi | Dashboard summary, categories, filters, pending review aggregate và charts |
 | Ngoài phạm vi | Admin map, marker, clustering (Prompt 16) |
@@ -102,6 +102,23 @@ Test file tồn tại không được xem là test pass. Chỉ cập nhật acce
 - Chưa có workload production, execution plan benchmark hoặc SLA được duyệt; không tuyên bố latency/SLA.
 - Không áp dụng cache aggregate để tránh số liệu stale sau khi report/review thay đổi.
 
-## 8. Acceptance state
+## 8. Acceptance evidence
 
-Implementation được đề xuất trong branch riêng và PR draft. Chờ GitHub Actions Docker build, PostgreSQL migration/test, frontend typecheck/lint/Vitest và review. Prompt 15 chưa nghiệm thu cho tới khi các checks đạt; Prompt 16 không thuộc branch/phạm vi này.
+GitHub Actions [run #379](https://github.com/khanh0102102/st-nlp/actions/runs/46416148249) chạy trên commit `a9c291b9dacd44925705d5fb138f848733890ba2` của PR #19 và kết thúc `SUCCESS`.
+
+| Check | Kết quả thực tế |
+|---|---|
+| Docker Compose config | PASS |
+| Lockfile generation trong container | PASS |
+| Build application/test images | PASS |
+| Frontend typecheck + lint + Vitest | PASS — 19 test files, 136 tests |
+| PostgreSQL migration/seed/backend tests | PASS — 177 passed, 1 skipped, 10 warnings |
+| Neural model tests | PASS — 8 passed |
+| ML trainer CLI smoke test | PASS |
+| Compose stack startup | PASS |
+| Frontend/API liveness/readiness health checks | PASS |
+| Compose volume cleanup | PASS |
+
+Không có migration mới. CI seed xác minh đúng 11 category trên baseline 12 bảng. Không có SLA/performance benchmark hoặc execution-plan benchmark; index hiện hữu được tái sử dụng và không có claim về latency.
+
+Prompt 15 implementation và test acceptance đã được xác minh trên branch/PR này. PR vẫn ở trạng thái draft để chủ dự án review; chưa merge và `main` không bị thay đổi. Prompt 16 không thuộc branch/phạm vi này.
