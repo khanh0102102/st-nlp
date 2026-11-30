@@ -826,7 +826,17 @@ def create_dataset_version(
 
     result = _validation_result(session, parent)
     if not result["valid"]:
-        raise HTTPException(status_code=409, detail={"message": "Dataset validation failed.", "issues": result["issues"]})
+        # READY may have become stale after an out-of-band write. Persist the
+        # invalidation before returning the conflict so READY never survives a
+        # failed freeze revalidation.
+        _invalidate_dataset_validation(parent)
+        parent.sample_count = int(result["sample_count"])
+        parent.class_distribution_json = result["class_distribution"]
+        _commit_or_conflict(session, "Dataset revalidation failed; the dataset was returned to DRAFT.")
+        raise HTTPException(
+            status_code=409,
+            detail={"message": "Dataset validation failed.", "issues": result["issues"]},
+        )
 
     # Reconcile cached totals with the exact snapshot being frozen.
     parent.sample_count = int(result["sample_count"])
