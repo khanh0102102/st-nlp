@@ -75,6 +75,19 @@
 | TC-DASH-001 | Dashboard không có dữ liệu | Empty state, số liệu bằng 0 hoặc biểu diễn rõ |
 | TC-DASH-002 | Thống kê 11 category | Tổng và phân bố khớp dữ liệu nguồn theo định nghĩa |
 | TC-DASH-003 | Thay đổi date filter | Chart/list/map đồng bộ filter |
+| TC-DASH-004 | Pending review theo prediction mới nhất | Chỉ đếm latest prediction có needs_review và chưa có review đúng prediction/report; prediction cũ đã review không làm giảm pending của prediction mới |
+| TC-DASH-005 | Latest prediction không cần review | Prediction cũ needs_review nhưng latest prediction không cần review thì report không được tính pending |
+| TC-DASH-006 | Một prediction có nhiều review | Report chỉ được đếm một lần và không còn pending khi latest prediction có ít nhất một review |
+| TC-DASH-007 | Hai endpoint dùng filter đồng nhất | Summary và categories nhận cùng status/category/date; total/status/category counts phản ánh cùng report scope |
+| TC-DASH-008 | Filter cùng ngày UTC | created_from = created_to vẫn bao trọn ngày UTC đã chọn |
+| TC-DASH-009 | Ranh giới UTC | 00:00 đầu ngày được tính; 00:00 ngày sau không được tính; timestamp cuối ngày có microsecond vẫn được tính |
+| TC-DASH-010 | Filter status/category/date đồng thời | Kết quả thỏa tất cả điều kiện, không phải một trong các điều kiện |
+| TC-DASH-011 | Filter không hợp lệ | Status sai, category không active/không tồn tại, date sai định dạng hoặc range đảo ngược đều trả 422 |
+| TC-DASH-012 | Zero category | Categories trả đủ active catalog rows, count 0 vẫn tồn tại sau khi lọc |
+| TC-DASH-013 | Authorization dashboard | Anonymous 401; CITIZEN 403; RECEIVER và ADMIN 200 trên cả hai endpoint |
+| TC-DASH-014 | Append-only regression | Dashboard read không update/delete Prediction hoặc PredictionReview |
+| TC-DASH-015 | Frontend filter state | Apply/reset gửi query đồng nhất; loading/error không hiển thị stale data; retry/refresh hoạt động |
+| TC-DASH-016 | Dashboard charts | Hiển thị đủ categories/statuses từ API, tooltip/count/zero/empty states đúng và không dùng mock data |
 | TC-MAP-001 | Report có tọa độ hợp lệ | Marker xuất hiện đúng vị trí |
 | TC-MAP-002 | Report không có tọa độ | Không tạo marker giả |
 | TC-MAP-003 | Người không có quyền xem chi tiết marker | Không lộ PII |

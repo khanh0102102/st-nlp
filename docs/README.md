@@ -53,6 +53,7 @@
 ## 10 — Governance và implementation tracking
 
 - REPOSITORY_AUDIT, REQUIREMENTS_TRACEABILITY_MATRIX, IMPLEMENTATION_PLAN.
+- PROMPT_15_ADMIN_DASHBOARD — implementation details and Docker CI evidence.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.

@@ -172,6 +172,26 @@ Không có malware-scanning provider hoặc production object storage được c
 
 Mọi filter phải được whitelist; response map không được trả dữ liệu cá nhân không cần thiết.
 
+### Admin dashboard aggregation and filter contract
+
+Hai endpoint dashboard hiện hữu được giữ nguyên và cùng nhận bốn query parameters tùy chọn:
+
+| Parameter | Quy tắc |
+|---|---|
+| `status` | Chỉ nhận một trong sáu workflow status đang được khai báo tại `VALID_WORKFLOW`: `SUBMITTED`, `UNDER_REVIEW`, `IN_PROGRESS`, `RESOLVED`, `REJECTED`, `CLOSED`. |
+| `category_code` | Phải khớp một `incident_categories.category_code` đang active. |
+| `created_from` | Ngày ISO `YYYY-MM-DD`; inclusive từ 00:00:00 UTC của ngày chọn. |
+| `created_to` | Ngày ISO `YYYY-MM-DD`; inclusive hết ngày UTC đã chọn, triển khai bằng exclusive upper bound tại 00:00:00 UTC ngày kế tiếp. |
+
+Hai endpoint phải xây dựng cùng một report scope và áp dụng đồng thời mọi filter. Ngày được hiểu theo lịch UTC, không theo timezone trình duyệt. Khoảng ngày có `created_from > created_to`, ngày sai định dạng, status không thuộc allow-list hoặc category không tồn tại/không active đều trả HTTP 422; filter không hợp lệ không được bỏ qua âm thầm. Query date dùng khoảng nửa mở `[start_utc, end_exclusive_utc)`, không dùng timestamp cuối ngày.
+
+- `GET /api/v1/admin/dashboard/summary`: `total_reports` là số report trong report scope; `status_counts` trả đủ sáu workflow status và count 0 cho status không có kết quả. Tổng sáu status counts phải bằng `total_reports`.
+- `pending_reviews` đếm tối đa một prediction cho mỗi report: prediction mới nhất theo `created_at DESC, id DESC`, có `needs_review = true`, và chưa tồn tại `prediction_reviews` gắn với đúng cặp `prediction_id + report_id`. Review của prediction cũ không hoàn tất review của prediction mới. Prediction và review lịch sử là append-only và không bị thay đổi bởi aggregate.
+- `GET /api/v1/admin/dashboard/categories`: trả toàn bộ category active trong catalog, kể cả count 0. `report_count` đếm report thuộc cùng report scope có `reports.final_category_id` trỏ tới category đó; nhãn AI trong `predictions` không thay cho nhãn cuối cùng đã được cán bộ xác nhận. Khi lọc theo category, API vẫn trả đầy đủ catalog; những category không khớp có count 0.
+- Cả hai endpoint yêu cầu session hợp lệ và role `RECEIVER` hoặc `ADMIN`; anonymous trả 401, CITIZEN trả 403.
+
+Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không gửi parameter rỗng. Khi tải bộ lọc mới, không hiển thị kết quả của bộ lọc trước như thể đó là kết quả mới.
+
 ## 8. AI & Data Management API dự kiến
 
 | Method | Endpoint | Mục đích |

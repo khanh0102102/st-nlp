@@ -104,11 +104,15 @@ Hành vi:
 ## 4. Admin Portal — màn hình
 
 ### 4.1. Dashboard
-- KPI tổng quan.
-- Biểu đồ theo 11 category.
-- Bộ lọc thời gian/trạng thái.
-- Biểu đồ chỉ dùng dữ liệu có quyền.
-- Không gán ý nghĩa cho số liệu khi filter chưa được áp dụng đồng bộ.
+- KPI tổng phản ánh, pending review và số danh mục active; KPI danh mục phải ghi rõ đây là số category, không phải số phản ánh.
+- Biểu đồ phân bố theo đủ category active trong catalog và biểu đồ theo sáu workflow status; count 0 vẫn có nhãn và số đếm.
+- Bộ lọc ngày bắt đầu, ngày kết thúc (UTC), workflow status và category; các filter được áp dụng đồng thời và có thao tác đặt lại.
+- Cả summary và category aggregates phải nhận cùng một bộ query parameters; chart và KPI chỉ hiển thị dữ liệu thuộc cùng filter scope.
+- Pending review là prediction mới nhất của mỗi report có needs_review và chưa có review cho đúng prediction đó; không suy ra từ workflow status.
+- Category chart đếm nhãn cuối cùng đã được cán bộ xác nhận. Report chưa có final category không được gán ngầm vào một nhóm.
+- Workflow chart chỉ biểu diễn trạng thái report; không trộn với inference status của AI.
+- Chart phải có nhãn, số đếm, tooltip, loading/empty/error state; dữ liệu lấy từ Backend, không dùng mock.
+- Trong khi filter mới đang tải hoặc lỗi, không trình bày kết quả cũ như kết quả của filter mới.
 
 ### 4.2. Danh sách phản ánh
 - Search theo mã/nội dung nếu quyền cho phép.
@@ -214,6 +218,9 @@ Dataset UI hiển thị Dataset name + version label; version FROZEN là read-on
 - Menu mobile có control mở/đóng, hỗ trợ keyboard và responsive layout.
 - DataTable, Pagination, FilterControls, SearchInput, ConfirmationDialog và Notification là shared components. LoadingState/ErrorState/EmptyState tái sử dụng từ foundation.
 - Dashboard đọc summary và category metrics trực tiếp từ Backend. Không có số liệu hoặc danh mục giả.
+- Hai dashboard API nhận chung status/category/date filters; ngày dùng UTC calendar day và khoảng nửa mở. Chỉ render khi cả hai response của cùng filter hoàn tất.
+- Category chart dùng catalog từ Backend và thống kê final category; workflow chart dùng sáu report statuses từ summary. Prediction inference status không được hiển thị như report workflow.
+- Pending review chỉ tính prediction mới nhất chưa có review tương ứng; KPI danh mục active đếm số danh mục, không phải số report.
 - Reports, Dataset và Model screens trong Prompt 12 chỉ là route landing cho navigation; chưa phải giao diện review/editor/lifecycle. Training Runs và User Administration không hiển thị vì Backend chưa mount các API tương ứng.
 - Staff login dùng endpoint hiện tại; session, role và CSRF tiếp tục do Backend xác minh. 401 làm AuthContext về anonymous; 403 không xóa phiên hợp lệ.
 

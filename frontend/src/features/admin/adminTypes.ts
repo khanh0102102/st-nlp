@@ -1,3 +1,10 @@
+export interface AdminDashboardFilters {
+  status: string;
+  category_code: string;
+  created_from: string;
+  created_to: string;
+}
+
 export interface AdminDashboardSummary {
   total_reports: number;
   pending_reviews: number;
