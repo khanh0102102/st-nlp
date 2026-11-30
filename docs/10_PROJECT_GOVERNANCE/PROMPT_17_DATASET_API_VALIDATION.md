@@ -14,7 +14,7 @@
 - Existing routes already implement Dataset CRUD, Sample CRUD, category/source consistency, validation, and READY → FROZEN parent + DRAFT child version creation.
 - All dataset APIs use Backend \`require_roles("ADMIN")\`; no frontend-only authorization dependency.
 - Existing \`Dataset\` version unique constraint and status check; Sample status/category/split check constraints, source-review composite FK, and query indexes remain unchanged.
-- No Dataset-specific DB trigger protects frozen rows; the supported API write path uses a parent row lock. No DB schema changes are made in this prompt.
+- Migration `0001_initial_schema.py` already installs PostgreSQL triggers `trg_datasets_frozen_immutable` and `trg_dataset_samples_frozen_immutable`; they reject UPDATE/DELETE of FROZEN Dataset rows and INSERT/UPDATE/DELETE of their samples. These existing guards remain unchanged. Backend operations also serialize on the parent Dataset row lock. No DB schema changes are made in this prompt.
 
 ## 2. Changes
 
@@ -56,7 +56,7 @@ All current Dataset and Sample routes still require ACTIVE ADMIN. CITIZEN/RECEIV
 
 ## 4. Database/schema impact
 
-None. No migration, new table, column, index, trigger, dependency, role, category or status was added. Existing fingerprint index remains non-unique because legacy values may be null/stale; normalized duplicates are guarded by a consistent parent-row lock across API writes. A future direct SQL/ETL write path must reuse that protocol or be protected by a separately approved DB constraint/trigger.
+None. No migration, new table, column, index, trigger, dependency, role, category or status was added. Existing frozen Dataset/Sample triggers from migration 0001 remain active, as does the non-unique fingerprint index. Normalized duplicates are guarded by a consistent parent-row lock across API writes. Future direct SQL/ETL writers must honor the same locking protocol and remain subject to the frozen triggers.
 
 ## 5. Tests
 
@@ -79,4 +79,4 @@ CI commands/results: pending Docker CI on the final feature head. Synthetic Post
 
 - Direct SQL/ETL updates are outside this API lock boundary. Do not add another writer unless it implements the same lock protocol or an approved DB guard.
 - Source license/consent, privacy/PII review, guideline adjudication and split policy for real datasets remain open under TBD-010.
-- A frozen dataset is immutable through supported API routes; no PostgreSQL trigger/constraint was added in this prompt.
+- A frozen dataset is immutable through supported API routes and existing PostgreSQL triggers from migration 0001; this prompt adds no new trigger or constraint.
