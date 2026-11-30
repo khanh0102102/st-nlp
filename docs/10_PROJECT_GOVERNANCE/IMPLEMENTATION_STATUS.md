@@ -1,6 +1,6 @@
 # IMPLEMENTATION STATUS — ST-NLP
 
-Ngày cập nhật: 2026-11-29
+Ngày cập nhật: 2026-11-30
 
 ## Repository và bằng chứng
 
@@ -283,3 +283,17 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - CI results: frontend 21 test files / 145 tests passed; backend PostgreSQL/API 182 passed, 1 skipped, 10 warnings; neural tests 8 passed. Docker Compose validation/build, ML trainer CLI smoke, stack startup, frontend/API health, liveness/readiness and ephemeral volume cleanup all passed.
 - PR #20: https://github.com/khanh0102102/st-nlp/pull/20. PR is open and not merged; no production deployment performed.
 - Remaining manual verification: browser/device interaction with the actual tile provider and tile quota/terms. Production provider remains TBD-017; no performance workload/latency benchmark was run, so NFR-PERF-01/02 remain BLOCKED. No production deployment or real-time update mechanism is claimed.
+
+
+## PROMPT 17 — Dataset API, validation và authorization (IMPLEMENTED + TESTED; PR OPEN)
+
+- Working branch: feature/prompt-17-dataset-validation-hardening; PR #22. PR #21 vẫn mở trong thời gian đối chiếu permission policy; không merge branch và không tạo PR thứ ba.
+- Validation/CRUD/fingerprint/concurrency/freeze baseline tiếp tục lấy từ PR #22. Permission dataset.manage được tích hợp bằng policy tập trung: account ACTIVE + role RECEIVER/ADMIN + UUID trong DATASET_MANAGER_USER_IDS_CSV. Allow-list rỗng mặc định deny-all.
+- Tất cả 10 Dataset routes dùng require_permissions(DATASET_MANAGE). Quyền này không mở rộng sang training/model operations.
+- Verified PR #22 head: `2f9f2b32c87f20b3192090954493f8ef5572f61c`. GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252): Frontend 21 files/145 tests; Backend/PostgreSQL 210 passed, 1 skipped; Neural 8 passed; ML trainer CLI, Docker startup, health/liveness/readiness and cleanup PASS.
+- Known limitation: API-level parent-row locking chỉ tuần tự hóa writer dùng Dataset API. Direct SQL/ETL phải tuân thủ Dataset → DatasetSample lock protocol; DB-level unique fingerprint index và parent-locking trigger chưa được phê duyệt/triển khai.
+- Database schema/migration không đổi; 12 bảng nghiệp vụ và 11 category code được giữ nguyên.
+- Prompt 17 API implementation/test acceptance: MET on the stated PR head. PR #22 remains OPEN and unmerged pending owner review; PR #21 remains OPEN pending decision after permission integration. This is not production deployment or real-Dataset acceptance.
+
+
+Prompt 17 account-state mapping: database accepts ACTIVE/SUSPENDED/DISABLED, not INACTIVE. A non-ACTIVE persisted account is 403; ACTIVE with stale/revoked session_version is 401. Direct SQL/ETL writers are not universally database-serialized and remain subject to the documented parent lock protocol; the database-level migration proposal is approval-gated.

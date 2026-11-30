@@ -140,3 +140,23 @@ Dataset chỉ được đánh dấu Ready khi:
 Mỗi sample được lưu trong dataset_samples và liên kết datasets.id (một hàng là một version), incident_categories.id nếu đã có nhãn, source_report_id/source_review_id nếu lấy từ phản ánh đã được phép tái sử dụng. Nội dung text_content là snapshot có provenance và phải tuân thủ privacy/retention. Version FROZEN không được sửa; thay đổi tạo version datasets mới.
 
 Training_runs phải tham chiếu đúng datasets.id của version đã validate/freeze theo policy. Lưu label_schema_version, split config, seed và class distribution để tái lập.
+
+
+## 13. Quyền truy cập Dataset Management
+
+Endpoint quản lý Dataset yêu cầu permission dataset.manage tại Backend. Chỉ principal ACTIVE có role RECEIVER hoặc ADMIN và UUID được khai báo trong DATASET_MANAGER_USER_IDS_CSV mới được phép thao tác. Allow-list rỗng là deny-all. Giá trị account_status không ACTIVE (SUSPENDED/DISABLED trong catalog hiện tại) bị từ chối; không có literal INACTIVE trong database enum. Không có quyền ngầm định cho mọi ADMIN hoặc RECEIVER. Quyền này chỉ bao phủ Dataset/DatasetSample CRUD, validation và freeze/version; training/model governance sử dụng permissions riêng.
+
+
+### Prompt 17 — final Docker CI evidence (2026-11-30)
+
+- Verified PR-head commit: `2f9f2b32c87f20b3192090954493f8ef5572f61c`.
+- GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252).
+- Frontend: TypeScript/type-check + lint; 21 test files, 145 tests passed.
+- PostgreSQL/backend: migrations + seed exact 11 category codes; 210 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- ML trainer CLI smoke test: PASS.
+- Docker application startup and frontend/API health, liveness and readiness: PASS.
+- Ephemeral CI volume cleanup: PASS.
+- This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
+
+Việc CI xanh xác minh API/validation mechanics trên PostgreSQL fixtures, không chứng minh đã có Dataset thật được chủ dự án duyệt, provenance/license đã được xác minh, hoặc mô hình đạt chất lượng nghiệp vụ.

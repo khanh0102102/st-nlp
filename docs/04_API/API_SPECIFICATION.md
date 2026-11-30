@@ -216,7 +216,7 @@ Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không g
 | GET/POST | /api/v1/admin/datasets | Danh sách/tạo Dataset |
 | GET/PATCH | /api/v1/admin/datasets/{dataset_id} | Chi tiết/cập nhật metadata |
 | GET/POST | /api/v1/admin/datasets/{dataset_id}/samples | Danh sách/thêm samples |
-| PATCH/DELETE | /api/v1/admin/dataset-samples/{sample_id} | Sửa/loại sample theo policy |
+| PATCH/DELETE | /api/v1/admin/datasets/samples/{sample_id} | Sửa/loại sample theo policy |
 | POST | /api/v1/admin/datasets/{dataset_id}/validate | Validate dataset |
 | POST | /api/v1/admin/datasets/{dataset_id}/versions | Đóng băng/tạo version |
 | GET/POST | /api/v1/admin/training-runs | Danh sách/tạo training run |
@@ -228,6 +228,36 @@ Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không g
 | POST | /api/v1/admin/models/{model_id}/rollback | Rollback theo policy |
 
 Training nên được điều phối bất đồng bộ; API trả 202 và run ID khi phù hợp.
+
+### Dataset API — contract triển khai và vòng đời (Prompt 17)
+
+Tất cả route Dataset dưới đây yêu cầu session hợp lệ và permission tập trung `dataset.manage`, được kiểm tra ở Backend. Permission chỉ được cấp cho user `ACTIVE`, có role `RECEIVER` hoặc `ADMIN`, đồng thời UUID nằm trong `DATASET_MANAGER_USER_IDS_CSV`. Allow-list rỗng mặc định deny-all; CITIZEN và staff không nằm trong allow-list nhận 403. Account có trạng thái `SUSPENDED` hoặc `DISABLED` nhận 403; session của account ACTIVE nhưng đã revoke/không khớp session_version nhận 401; anonymous nhận 401. Frontend không thể tự khai báo quyền. Permission này không bao hàm training, model approval, activation hoặc rollback.
+
+| Method | Endpoint | Quy tắc chính |
+|---|---|---|
+| GET | `/api/v1/admin/datasets` | `page` từ 1, `page_size` 1–100; `status` phải thuộc DRAFT/VALIDATING/READY/FROZEN/ARCHIVED nếu được gửi |
+| POST | `/api/v1/admin/datasets` | Tạo DRAFT; `dataset_name` + `version_label` không được blank; cặp tên/version là duy nhất |
+| GET/PATCH | `/api/v1/admin/datasets/{dataset_id}` | Metadata chỉ sửa khi Dataset chưa FROZEN/ARCHIVED; sửa metadata làm kết quả READY cũ mất hiệu lực |
+| GET/POST | `/api/v1/admin/datasets/{dataset_id}/samples` | Phân trang mẫu; POST tuần tự hóa bằng row lock trên Dataset và từ chối normalized fingerprint đã tồn tại trong cùng Dataset |
+| PATCH/DELETE | `/api/v1/admin/datasets/samples/{sample_id}` | Khóa Dataset trước, sau đó mới khóa Sample; chỉ sửa/xóa khi parent chưa FROZEN/ARCHIVED |
+| POST | `/api/v1/admin/datasets/{dataset_id}/validate` | Khóa Dataset, validate snapshot thuộc đúng hàng Dataset/version và trả kết quả cùng SHA-256 fingerprint |
+| POST | `/api/v1/admin/datasets/{dataset_id}/versions` | Chỉ nhận parent READY; validate lại dưới row lock, đóng băng parent và tạo child DRAFT + clone samples trong cùng transaction |
+
+Validation cần thỏa mãn tất cả điều kiện sau:
+
+- Active category code set phải bằng chính xác 11 mã chuẩn trong `CLASSIFICATION_SPECIFICATION.md`, không chỉ có số lượng bằng 11.
+- Dataset có samples và có labeled samples; mỗi split TRAIN, VALIDATION, TEST có ít nhất một sample LABELED.
+- Không có normalized text fingerprint trùng trong Dataset (cùng split hoặc khác split); fingerprint lưu trên sample phải khớp nội dung sau normalize.
+- Mọi sample LABELED phải tham chiếu category active; TRAIN phải có đủ cả 11 category code.
+- Sample chưa gán nhãn không được gán vào split.
+
+Response validate có `data.dataset_id`, `version_label`, `label_schema_version`, `dataset_fingerprint`, `valid`, `issues`, `sample_count`, `labeled_sample_count`, `split_counts`, `class_distribution`; `meta.dataset_status` trả READY nếu hợp lệ, DRAFT nếu không. Fingerprint là SHA-256 trên canonical JSON đã sắp xếp, gồm Dataset ID/version metadata, split/provenance, catalog active và snapshot các sample (normalized text fingerprint, category, label status, split và provenance fields). Cùng một snapshot trên cùng Dataset ID tạo cùng fingerprint; đổi sample hoặc metadata validation sẽ đổi fingerprint.
+
+Fingerprint là giá trị xác định được tính lại khi validate, không phải một bản ghi validation history được lưu riêng. Baseline không có bảng validation-run; không tạo bảng thứ 13. Freeze luôn chạy validation lại dưới khóa Dataset trước khi commit để tránh tin vào trạng thái READY cũ.
+
+Các endpoint mutation thống nhất lock order Dataset → DatasetSample. Sau khi sample hoặc validation-input metadata thay đổi, Dataset trở về DRAFT và không thể freeze cho tới khi validate lại. Sample statistics được flush trong transaction trước khi đếm để phù hợp với cấu hình SQLAlchemy `autoflush=False`. Các lỗi duplicate/unique constraint và trạng thái frozen trả 409; payload/enum không hợp lệ trả 422; tài nguyên không tồn tại trả 404.
+
+Database hiện có unique constraint `(dataset_name, version_label)`, frozen-row/sample triggers và các index theo dataset/split, dataset/category, source report, fingerprint. API-level locking bảo vệ các writer đi qua Dataset API; rủi ro với SQL writer ngoài API và đề xuất database backstop được ghi tại [DATABASE_DESIGN](../03_DATABASE/DATABASE_DESIGN.md) và [PROMPT 17](../10_PROJECT_GOVERNANCE/PROMPT_17_DATASET_API_VALIDATION.md).
 
 ## 9. Query và pagination
 
@@ -458,3 +488,10 @@ Sau khi lock report, Backend query latest persisted review và so sánh cả hai
 - Sau khi operation thành công, frontend re-fetch report detail, prediction/review history và timeline. Khi 409, frontend hiển thị conflict và refresh; không tự gửi lại với token cũ.
 - Mọi request thay đổi dữ liệu tiếp tục dùng session cookie và CSRF proof hiện hữu.
 
+
+Dataset authorization: mọi endpoint trong bảng sử dụng duy nhất dependency require_permissions(DATASET_MANAGE). Danh sách route được bảo vệ gồm list/create/detail/patch Dataset, list/create DatasetSample, patch/delete sample, validate và create version/freeze. Cấu hình được truyền vào API container qua DATASET_MANAGER_USER_IDS_CSV; không commit UUID tài khoản thật.
+
+Lock limitation: Dataset API khóa parent Dataset trước các sample operations và tuân thủ lock order Dataset → DatasetSample. Quy tắc này chỉ bảo vệ writer đi qua API. Direct SQL/ETL writer phải tự tuân thủ cùng protocol; DB hiện chưa có unique fingerprint constraint/trigger parent-locking để bảo đảm mọi writer. Đề xuất DB-level hardening cần phê duyệt và migration riêng.
+
+
+Prompt 17 Docker CI evidence: PR #22 head `2f9f2b32c87f20b3192090954493f8ef5572f61c`, pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252). Frontend 145 passed; Backend/PostgreSQL 210 passed / 1 skipped; Neural 8 passed; trainer CLI, Docker startup and frontend/API health checks passed.

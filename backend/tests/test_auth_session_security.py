@@ -464,7 +464,7 @@ def test_disabled_account_is_rejected_and_revokes_session(
         _restore_overrides(app, previous)
 
     assert user.session_version == 2
-    assert response.status_code == 401
+    assert response.status_code == 403
 
 
 def test_session_and_csrf_cookie_flags(
