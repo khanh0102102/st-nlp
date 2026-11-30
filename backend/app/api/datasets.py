@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Literal
@@ -25,7 +27,7 @@ from app.ml.preprocessing import text_fingerprint
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin/datasets", tags=["dataset management"])
 LABEL_STATUSES = {"LABELED", "UNLABELED", "NEEDS_REVIEW", "INSUFFICIENT_INFORMATION"}
-SPLITS = {"TRAIN", "VALIDATION", "TEST"}
+SPLITS = ("TRAIN", "VALIDATION", "TEST")
 LABEL_SCHEMA_VERSION = "stnlp-11-categories-v1"
 
 
@@ -105,6 +107,15 @@ def _audit(
             request_id,
         )
         return False
+
+
+def _commit_or_rollback(session: Session) -> None:
+    """Keep a failed write transaction from leaking into later request work."""
+    try:
+        _commit_or_rollback(session)
+    except Exception:
+        session.rollback()
+        raise
 
 
 def _dataset_payload(dataset: Dataset) -> dict[str, object]:
@@ -215,35 +226,52 @@ def _fingerprint(text_content: str) -> str:
 
 
 def _refresh_dataset_stats(session: Session, dataset: Dataset) -> None:
-    samples = session.scalars(
-        select(DatasetSample).where(DatasetSample.dataset_id == dataset.id)
+    """Recalculate persisted counters after flushing the current sample mutation."""
+    # SessionLocal deliberately uses autoflush=False. Without this explicit flush,
+    # INSERT/UPDATE/DELETE changes are invisible to the aggregate queries below.
+    session.flush()
+
+    dataset.sample_count = int(
+        session.scalar(
+            select(func.count())
+            .select_from(DatasetSample)
+            .where(DatasetSample.dataset_id == dataset.id)
+        )
+        or 0
+    )
+    distribution_rows = session.execute(
+        select(IncidentCategory.category_code, func.count(DatasetSample.id))
+        .join(IncidentCategory, DatasetSample.category_id == IncidentCategory.id)
+        .where(DatasetSample.dataset_id == dataset.id)
+        .group_by(IncidentCategory.id, IncidentCategory.category_code, IncidentCategory.sort_order)
+        .order_by(IncidentCategory.sort_order, IncidentCategory.category_code)
     ).all()
-    dataset.sample_count = len(samples)
-    distribution: dict[str, int] = {}
-    if samples:
-        ids = {item.category_id for item in samples if item.category_id}
-        categories = session.scalars(
-            select(IncidentCategory).where(IncidentCategory.id.in_(ids))
-        ).all() if ids else []
-        id_to_code = {item.id: item.category_code for item in categories}
-        for sample in samples:
-            if sample.category_id and sample.category_id in id_to_code:
-                code = id_to_code[sample.category_id]
-                distribution[code] = distribution.get(code, 0) + 1
-    dataset.class_distribution_json = distribution
+    dataset.class_distribution_json = {
+        str(category_code): int(count)
+        for category_code, count in distribution_rows
+    }
+
+    # READY only describes the exact sample snapshot that was validated.
+    # Any sample mutation invalidates that result; freeze requires re-validation.
+    dataset.dataset_status = "DRAFT"
 
 
 def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
+    """Validate one locked dataset version and emit a stable snapshot fingerprint."""
     samples = session.scalars(
-        select(DatasetSample).where(DatasetSample.dataset_id == dataset.id)
+        select(DatasetSample)
+        .where(DatasetSample.dataset_id == dataset.id)
+        .order_by(DatasetSample.created_at, DatasetSample.id)
     ).all()
     active_categories = session.scalars(
         select(IncidentCategory)
         .where(IncidentCategory.is_active.is_(True))
-        .order_by(IncidentCategory.sort_order)
+        .order_by(IncidentCategory.sort_order, IncidentCategory.category_code, IncidentCategory.id)
     ).all()
     issues: list[str] = []
     expected_codes = {item.category_code for item in active_categories}
+    active_category_ids = {item.id for item in active_categories}
+    id_to_code = {item.id: item.category_code for item in active_categories}
 
     if len(active_categories) != 11:
         issues.append("The active category catalog must contain exactly 11 categories.")
@@ -254,40 +282,83 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
     if not labeled:
         issues.append("Dataset has no labeled samples.")
 
-    by_split = {split: [] for split in SPLITS}
-    seen_fingerprints: dict[str, str] = {}
-    for sample in labeled:
-        if sample.split not in by_split:
-            issues.append(f"Sample {sample.id} has no valid data split.")
-            continue
-        by_split[sample.split].append(sample)
+    by_split: dict[str, list[DatasetSample]] = {
+        split: [] for split in SPLITS
+    }
+    seen_fingerprints: dict[str, str | None] = {}
+    snapshot_samples: list[dict[str, str | None]] = []
+
+    for sample in samples:
         fingerprint = _fingerprint(sample.text_content)
         previous_split = seen_fingerprints.get(fingerprint)
-        if previous_split is not None:
+        if previous_split is not None or fingerprint in seen_fingerprints:
             if previous_split != sample.split:
                 issues.append("Duplicate text appears in more than one data split.")
             else:
                 issues.append("Duplicate text appears more than once in the same data split.")
         seen_fingerprints[fingerprint] = sample.split
 
-    for split, rows in by_split.items():
-        if not rows:
+        snapshot_samples.append({
+            "sample_id": str(sample.id),
+            "fingerprint": fingerprint,
+            "category_code": id_to_code.get(sample.category_id),
+            "labeling_status": sample.labeling_status,
+            "split": sample.split,
+        })
+
+        if sample.labeling_status != "LABELED":
+            continue
+        if sample.category_id not in active_category_ids:
+            issues.append(f"Sample {sample.id} has an inactive or unknown category.")
+        if sample.split not in by_split:
+            issues.append(f"Sample {sample.id} has no valid data split.")
+            continue
+        by_split[sample.split].append(sample)
+
+    for split in SPLITS:
+        if not by_split[split]:
             issues.append(f"Split {split} has no labeled samples.")
 
     train_codes = {
-        next((category.category_code for category in active_categories if category.id == row.category_id), "")
-        for row in by_split["TRAIN"]
+        id_to_code[sample.category_id]
+        for sample in by_split["TRAIN"]
+        if sample.category_id in id_to_code
     }
     missing_train = expected_codes - train_codes
     if missing_train:
-        issues.append("TRAIN split is missing categories: " + ", ".join(sorted(missing_train)))
+        issues.append(
+            "TRAIN split is missing categories: " + ", ".join(sorted(missing_train))
+        )
+
+    snapshot = {
+        "dataset_id": str(dataset.id),
+        "version_label": dataset.version_label,
+        "label_schema_version": dataset.label_schema_version,
+        "split_config": dataset.split_config_json,
+        "active_category_codes": sorted(expected_codes),
+        "samples": snapshot_samples,
+    }
+    snapshot_fingerprint = hashlib.sha256(
+        json.dumps(
+            snapshot,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
 
     return {
+        "dataset_id": str(dataset.id),
+        "version_label": dataset.version_label,
+        "label_schema_version": dataset.label_schema_version,
+        "snapshot_fingerprint": snapshot_fingerprint,
         "valid": not issues,
         "issues": issues,
         "sample_count": len(samples),
         "labeled_sample_count": len(labeled),
-        "split_counts": {split: len(rows) for split, rows in by_split.items()},
+        "split_counts": {
+            split: len(by_split[split]) for split in SPLITS
+        },
         "class_distribution": _class_distribution(session, labeled),
     }
 
@@ -297,16 +368,23 @@ def _class_distribution(
     samples: list[DatasetSample],
 ) -> dict[str, int]:
     category_ids = {sample.category_id for sample in samples if sample.category_id}
-    categories = session.scalars(
-        select(IncidentCategory).where(IncidentCategory.id.in_(category_ids))
-    ).all() if category_ids else []
-    id_to_code = {item.id: item.category_code for item in categories}
-    distribution: dict[str, int] = {}
-    for sample in samples:
-        if sample.category_id in id_to_code:
-            code = id_to_code[sample.category_id]
-            distribution[code] = distribution.get(code, 0) + 1
-    return distribution
+    if not category_ids:
+        return {}
+
+    distribution_rows = session.execute(
+        select(IncidentCategory.category_code, func.count(DatasetSample.id))
+        .join(IncidentCategory, DatasetSample.category_id == IncidentCategory.id)
+        .where(
+            DatasetSample.id.in_([sample.id for sample in samples]),
+            IncidentCategory.id.in_(category_ids),
+        )
+        .group_by(IncidentCategory.id, IncidentCategory.category_code, IncidentCategory.sort_order)
+        .order_by(IncidentCategory.sort_order, IncidentCategory.category_code)
+    ).all()
+    return {
+        str(category_code): int(count)
+        for category_code, count in distribution_rows
+    }
 
 
 @router.get("")
@@ -351,7 +429,7 @@ def create_dataset(
         created_by=staff.id,
     )
     session.add(dataset)
-    session.commit()
+    _commit_or_rollback(session)
     session.refresh(dataset)
     recorded = _audit(request, staff, "dataset.created", "dataset", dataset.id)
     return {"data": _dataset_payload(dataset), "meta": {"audit_event_recorded": recorded}}
@@ -381,10 +459,12 @@ def update_dataset(
     if "dataset_name" in payload.model_fields_set and payload.dataset_name is not None:
         dataset.dataset_name = payload.dataset_name.strip()
     if "split_config_json" in payload.model_fields_set:
-        dataset.split_config_json = payload.split_config_json
+        if dataset.split_config_json != payload.split_config_json:
+            dataset.split_config_json = payload.split_config_json
+            dataset.dataset_status = "DRAFT"
     if "provenance_summary" in payload.model_fields_set:
         dataset.provenance_summary = payload.provenance_summary
-    session.commit()
+    _commit_or_rollback(session)
     session.refresh(dataset)
     recorded = _audit(request, staff, "dataset.updated", "dataset", dataset.id)
     return {"data": _dataset_payload(dataset), "meta": {"audit_event_recorded": recorded}}
@@ -475,7 +555,7 @@ def create_dataset_sample(
     )
     session.add(sample)
     _refresh_dataset_stats(session, dataset)
-    session.commit()
+    _commit_or_rollback(session)
     session.refresh(sample)
     recorded = _audit(
         request,
@@ -552,7 +632,7 @@ def update_dataset_sample(
         text_content=sample.text_content,
     )
     _refresh_dataset_stats(session, dataset)
-    session.commit()
+    _commit_or_rollback(session)
     session.refresh(sample)
     recorded = _audit(
         request,
@@ -584,7 +664,7 @@ def delete_dataset_sample(
     deleted_sample_id = sample.id
     session.delete(sample)
     _refresh_dataset_stats(session, dataset)
-    session.commit()
+    _commit_or_rollback(session)
     recorded = _audit(
         request,
         staff,
@@ -611,7 +691,7 @@ def validate_dataset(
     dataset.sample_count = int(result["sample_count"])
     dataset.class_distribution_json = result["class_distribution"]
     dataset.dataset_status = "READY" if result["valid"] else "DRAFT"
-    session.commit()
+    _commit_or_rollback(session)
     recorded = _audit(request, staff, "dataset.validated", "dataset", dataset.id)
     return {
         "data": result,
@@ -681,7 +761,7 @@ def create_dataset_version(
             )
         )
 
-    session.commit()
+    _commit_or_rollback(session)
     session.refresh(parent)
     session.refresh(child)
     frozen_recorded = _audit(
