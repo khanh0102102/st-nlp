@@ -266,9 +266,9 @@ export function AdminDashboardPage() {
                 : "Không thể tải dashboard"
           }
           message={
-            error instanceof ApiError && error.status === 403
+            state.error instanceof ApiError && state.error.status === 403
               ? "Tài khoản hiện tại không có quyền xem số liệu quản trị này."
-              : error instanceof ApiError && error.status === 401
+              : state.error instanceof ApiError && state.error.status === 401
                 ? "Vui lòng đăng nhập lại để tiếp tục xem số liệu quản trị."
                 : toErrorMessage(state.error)
           }
