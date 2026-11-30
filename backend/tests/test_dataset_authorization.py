@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.core.permissions as permission_policy
-from app.api.dependencies import get_current_user, get_db
+from app.api.dependencies import get_db
+from app.core.sessions import SESSION_COOKIE_NAME, create_session_token
 from app.core.config import Settings
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
 from app.db.seed import CATEGORIES
@@ -109,15 +110,13 @@ def _dataset(session: Session, owner: User, *, populate: bool = False) -> tuple[
     return dataset, sample
 
 
-def _override(session: Session, principal: User | None, allowlist: set[UUID]) -> tuple[dict, object]:
+def _override(session: Session, allowlist: set[UUID]) -> tuple[dict, object]:
     previous_overrides = app.dependency_overrides.copy()
     previous_settings = permission_policy.get_settings
     permission_policy.get_settings = lambda: SimpleNamespace(dataset_manager_user_ids=frozenset(allowlist))
     def override_db():
         yield session
     app.dependency_overrides[get_db] = override_db
-    if principal is not None:
-        app.dependency_overrides[get_current_user] = lambda: principal
     return previous_overrides, previous_settings
 
 
@@ -163,9 +162,10 @@ def test_dataset_permission_denies_entire_route_matrix(
     actor = _user(db_session, role, account_status=account_status)
     dataset, sample = _dataset(db_session, actor)
     allowlist = {actor.id} if is_allowlisted else set()
-    previous = _override(db_session, actor, allowlist)
+    previous = _override(db_session, allowlist)
     try:
         with TestClient(app) as client:
+            client.cookies.set(SESSION_COOKIE_NAME, create_session_token(actor.id, actor.session_version))
             for method, path, payload in _requests(dataset.id, sample.id):
                 response = client.request(method, path, json=payload)
                 assert response.status_code == 403, (
@@ -182,10 +182,11 @@ def test_allowlisted_active_staff_can_use_all_dataset_routes(
 ) -> None:
     actor = _user(db_session, role)
     dataset, _ = _dataset(db_session, actor, populate=True)
-    previous = _override(db_session, actor, {actor.id})
+    previous = _override(db_session, {actor.id})
     base = "/api/v1/admin/datasets"
     try:
         with TestClient(app) as client:
+            client.cookies.set(SESSION_COOKIE_NAME, create_session_token(actor.id, actor.session_version))
             assert client.get(base).status_code == 200
 
             created = client.post(base, json={
@@ -237,7 +238,7 @@ def test_allowlisted_active_staff_can_use_all_dataset_routes(
 def test_anonymous_dataset_read_and_write_return_401(db_session: Session) -> None:
     actor = _user(db_session, "ADMIN")
     _dataset(db_session, actor)
-    previous = _override(db_session, None, set())
+    previous = _override(db_session, set())
     try:
         with TestClient(app) as client:
             read = client.get("/api/v1/admin/datasets")

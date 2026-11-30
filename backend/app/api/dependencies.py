@@ -37,14 +37,15 @@ def get_current_user(
 
     user_id, token_version = identity
     user = session.get(User, user_id)
-    if (
-        user is None
-        or user.account_status != "ACTIVE"
-        or user.session_version != token_version
-    ):
+    if user is None or user.session_version != token_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
+        )
+    if user.account_status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is not active.",
         )
     return user
 

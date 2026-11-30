@@ -668,3 +668,21 @@ def test_google_login_redirects_to_a_safe_frontend_error_when_provider_is_unavai
     assert "private provider configuration detail" not in response.headers["location"]
     assert events[-1]["action"] == "auth.google.login.started"
     assert events[-1]["outcome"] == "FAILED"
+
+
+def test_disabled_account_with_current_session_is_forbidden_not_unauthenticated(
+    db_session: Session,
+) -> None:
+    user = _user(db_session, "ADMIN")
+    previous = _override_database(db_session)
+    try:
+        client = _client_for(user)
+        user.account_status = "DISABLED"
+        db_session.flush()
+        try:
+            response = client.get("/api/v1/admin/datasets")
+        finally:
+            client.close()
+    finally:
+        _restore_overrides(previous)
+    assert response.status_code == 403
