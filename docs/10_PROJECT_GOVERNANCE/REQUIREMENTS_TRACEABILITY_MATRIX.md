@@ -182,3 +182,18 @@ Kết quả thực thi các test trên phải được ghi bằng Docker CI run/
 - Docker backend/PostgreSQL: 61 passed, 1 skipped; CPU neural: 8 passed.
 - Fresh/upgrade/downgrade/re-upgrade migrations, seed 11 categories, exact 12 business tables, model rollback, trainer CLI, startup and health checks: PASS.
 - Evidence scope is M1 critical report/review/database/model-registry invariants, not all SRS requirements.
+
+
+## 17. Dataset API & Validation — Prompt 17
+
+| Requirement scope | Implementation mapping | Database tables | PostgreSQL tests |
+|---|---|---|---|
+| Dataset CRUD/version | `backend/app/api/datasets.py`; row per version; unique dataset_name/version_label | datasets | TC-DATA-007, TC-DATA-018, TC-DATA-021 |
+| Sample CRUD/provenance | Same API module; category/source pair checks and normalized fingerprint | dataset_samples, incident_categories, reports, prediction_reviews | TC-DATA-012, TC-DATA-016, TC-DATA-017 |
+| Validation | Exact canonical 11-code set, nonempty data, 3 splits, no duplicate normalized fingerprint, TRAIN coverage | datasets, dataset_samples, incident_categories | TC-DATA-007..015 |
+| Authorization | Server-side `require_roles("ADMIN")` on every Dataset route | users | TC-DATA-022 |
+| Freeze/concurrency/rollback | Dataset-first row lock, validation invalidation, transaction-safe parent freeze + child clone | datasets, dataset_samples | TC-DATA-013, TC-DATA-018..023 |
+
+Schema remains the approved 12 business tables; no Dataset validation-history table or dataset_versions table is introduced. Existing database uniqueness and frozen triggers remain unchanged. API-level concurrency is covered; direct SQL writer protection remains a proposed migration and is explicitly not marked verified.
+
+Execution status must remain pending until the PR-head Docker Compose CI run reports PostgreSQL migrations and this test module successful. Source changes or test definitions alone are not PASS evidence.
