@@ -44,8 +44,14 @@ class DatasetCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_nonblank_identifiers(self):
-        if not self.dataset_name.strip() or not self.version_label.strip():
-            raise ValueError("dataset_name and version_label must not be blank.")
+        if (
+            not self.dataset_name.strip()
+            or not self.version_label.strip()
+            or not self.label_schema_version.strip()
+        ):
+            raise ValueError(
+                "dataset_name, version_label and label_schema_version must not be blank."
+            )
         return self
 
 
@@ -75,6 +81,8 @@ class SampleCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_source_pair(self):
+        if not self.source_type.strip():
+            raise ValueError("source_type must not be blank.")
         if (self.source_report_id is None) != (self.source_review_id is None):
             raise ValueError("source_report_id and source_review_id must be supplied together.")
         return self
@@ -779,7 +787,18 @@ def validate_dataset(
     dataset.class_distribution_json = result["class_distribution"]
     dataset.dataset_status = "READY" if result["valid"] else "DRAFT"
     _commit_or_conflict(session, "Dataset validation could not be committed.")
-    recorded = _audit(request, staff, "dataset.validated", "dataset", dataset.id)
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.validated",
+        "dataset",
+        dataset.id,
+        details={
+            "valid": bool(result["valid"]),
+            "dataset_fingerprint": result["dataset_fingerprint"],
+            "sample_count": result["sample_count"],
+        },
+    )
     return {
         "data": result,
         "meta": {
@@ -865,6 +884,7 @@ def create_dataset_version(
             "from_status": "READY",
             "to_status": "FROZEN",
             "child_dataset_id": str(child.id),
+            "dataset_fingerprint": result["dataset_fingerprint"],
         },
     )
     version_recorded = _audit(
@@ -876,6 +896,7 @@ def create_dataset_version(
         details={
             "parent_dataset_id": str(parent.id),
             "dataset_status": child.dataset_status,
+            "source_dataset_fingerprint": result["dataset_fingerprint"],
         },
     )
     return {
