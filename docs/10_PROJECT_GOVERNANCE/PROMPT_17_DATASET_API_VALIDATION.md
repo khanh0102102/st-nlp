@@ -2,7 +2,7 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Trạng thái | Implementation branch — Docker CI pending |
+| Trạng thái | Implemented — Docker CI PASS; PR open |
 | Branch | \`feature/prompt-17-dataset-api-validation\` |
 | Base | \`a6734c8becf901107516cbdf69c02d9fed90c73a\` |
 | Cập nhật | 2026-11-30 |
