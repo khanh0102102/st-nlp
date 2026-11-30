@@ -186,7 +186,10 @@ def _sample_payload(sample: DatasetSample, category: IncidentCategory | None) ->
 
 def _dataset_for_update(session: Session, dataset_id: UUID) -> Dataset:
     dataset = session.scalar(
-        select(Dataset).where(Dataset.id == dataset_id).with_for_update()
+        select(Dataset)
+        .where(Dataset.id == dataset_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if dataset is None:
         raise HTTPException(status_code=404, detail="Dataset not found.")
