@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../shared/api/apiError";
 import { useAuth } from "../../auth/AuthContext";
 import { adminApi } from "../adminApi";
 import { AdminReportDetailPage } from "./AdminReportDetailPage";
@@ -235,6 +236,46 @@ describe("AdminReportDetailPage", () => {
       );
     });
   });
+
+
+  it("surfaces review conflict and refreshes report and review history", async () => {
+    const user = userEvent.setup();
+    mockedApi.createReview.mockRejectedValue(
+      new ApiError("Review state changed since it was loaded.", { status: 409 })
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.click(screen.getByRole("button", { name: "Lưu kết quả kiểm duyệt" }));
+
+    expect(await screen.findByText("Phản ánh vừa được cập nhật")).toBeTruthy();
+    await waitFor(() => {
+      expect(mockedApi.getReport).toHaveBeenCalledTimes(2);
+      expect(mockedApi.getReportReviews).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("surfaces status conflict, refreshes the detail and prevents stale retry", async () => {
+    const user = userEvent.setup();
+    mockedApi.changeReportStatus.mockRejectedValue(
+      new ApiError("Report status changed since it was loaded.", { status: 409 })
+    );
+    renderPage();
+
+    await screen.findByText("Cán bộ kiểm duyệt");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái tiếp theo" }), "IN_PROGRESS");
+    await user.click(screen.getByRole("button", { name: "Tiếp tục" }));
+    await user.click(screen.getByRole("button", { name: "Xác nhận chuyển" }));
+
+    expect(await screen.findByText("Trạng thái đã thay đổi")).toBeTruthy();
+    await waitFor(() => {
+      expect(mockedApi.getReport).toHaveBeenCalledTimes(2);
+    });
+    expect(mockedApi.changeReportStatus).toHaveBeenCalledWith(
+      "report-1", "IN_PROGRESS", "UNDER_REVIEW", "csrf-token"
+    );
+  });
+
 
   it("does not expose the ADMIN-only reopen transition to RECEIVER", async () => {
     mockedApi.getReport.mockResolvedValue({

@@ -468,8 +468,8 @@ def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> No
     cleanup_ids: tuple[object, object, object] | None = None
     previous = app.dependency_overrides.copy()
     try:
-        _, receiver, report, prediction, categories = _scenario(setup)
-        cleanup_ids = (receiver.id, report.id, prediction.id)
+        citizen, receiver, report, prediction, categories = _scenario(setup)
+        cleanup_ids = (citizen.id, receiver.id, report.id, prediction.id)
         principal = receiver
         report_id = report.id
         prediction_id = prediction.id
@@ -519,7 +519,7 @@ def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> No
         app.dependency_overrides.update(previous)
         setup.close()
         if cleanup_ids is not None:
-            staff_id, report_id_to_delete, prediction_id_to_delete = cleanup_ids
+            citizen_id, staff_id, report_id_to_delete, prediction_id_to_delete = cleanup_ids
             with Session(engine) as cleanup:
                 report_row = cleanup.get(Report, report_id_to_delete)
                 if report_row is not None:
@@ -542,6 +542,5 @@ def test_concurrent_review_requests_use_report_lock_and_optimistic_token() -> No
                         )
                     )
                     cleanup.delete(report_row)
-                # The paired citizen is discovered through no remaining reports.
-                cleanup.execute(delete(User).where(User.id == staff_id))
+                cleanup.execute(delete(User).where(User.id.in_([staff_id, citizen_id])))
                 cleanup.commit()
