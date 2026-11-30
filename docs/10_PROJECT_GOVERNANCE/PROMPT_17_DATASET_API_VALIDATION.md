@@ -49,7 +49,7 @@ POST validate trả kết quả chi tiết và fingerprint. Không có bảng va
 
 API writer khóa hàng Dataset trước khi đọc/sửa Sample. Validate và freeze giữ lock Dataset trong khi đọc snapshot. Vì tất cả mutation API cùng tuân theo một lock order, một insert/update/delete cạnh tranh sẽ chờ hoặc trả conflict sau khi parent frozen; validation không thể commit READY trên nội dung cũ rồi để một API update đi sau mà không invalidate.
 
-Freeze kiểm tra lại trạng thái READY và chạy validation lần nữa dưới parent lock. Parent FROZEN, child DRAFT và toàn bộ clone sample được ghi trong một transaction. Database unique constraint trên (dataset_name, version_label) được xử lý bằng rollback toàn giao dịch nếu version bị trùng.
+Freeze kiểm tra lại trạng thái READY và chạy validation lần nữa dưới parent lock. Nếu snapshot không còn hợp lệ, API commit trạng thái DRAFT trước khi trả 409 để không giữ READY cũ. Nếu hợp lệ, parent FROZEN, child DRAFT và toàn bộ clone sample được ghi trong một transaction. Database unique constraint trên (dataset_name, version_label) được xử lý bằng rollback toàn giao dịch nếu version bị trùng.
 
 ## 5. Database audit — giới hạn và đề xuất
 
