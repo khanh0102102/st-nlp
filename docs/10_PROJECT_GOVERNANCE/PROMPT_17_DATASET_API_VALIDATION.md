@@ -5,7 +5,7 @@
 | Repository | https://github.com/khanh0102102/st-nlp |
 | Ngày audit/triển khai | 2026-11-30 |
 | Branch | feature/prompt-17-dataset-validation-hardening |
-| Trạng thái | Implementation and PostgreSQL integration tests committed; awaiting Docker CI verification |
+| Trạng thái | IMPLEMENTED + TESTED on PR #22 head; PR remains OPEN and unmerged |
 
 ## 1. Audit hiện trạng
 
@@ -63,7 +63,7 @@ API-level locking đảm bảo các writer đi qua Dataset API. Tuy nhiên, migr
 - Dataset hợp lệ/empty, catalog exact 11 categories, thiếu category TRAIN, thiếu split, duplicate fingerprint, deterministic version-bound digest.
 - Sample create duplicate, category clear, thống kê sau insert/update/delete.
 - Freeze/version clone, sửa frozen bị 409, rollback khi version collision.
-- Authorization Citizen/Receiver/anonymous.
+- Authorization matrix for anonymous, active CITIZEN (including allow-listed), unlisted active RECEIVER/ADMIN, allow-listed active RECEIVER/ADMIN, and allow-listed SUSPENDED/DISABLED staff across all 10 Dataset endpoints.
 - Hai request sample insert đồng thời trên các PostgreSQL Session riêng.
 - Validation đồng thời với sample update trên các PostgreSQL Session riêng, kiểm tra không còn stale READY.
 
@@ -85,7 +85,7 @@ Các test transaction/locking phải chạy với PostgreSQL. Kết quả thực
 - Không thực hiện migration/database trigger/index mới.
 - Không thêm permission role/table mới. dataset.manage được cấp theo permission policy tập trung và UUID allow-list; không mặc định mọi ADMIN/RECEIVER có quyền.
 - Không triển khai production/deploy.
-- CI, kiểm tra toàn bộ test suite và review PR vẫn đang chờ.
+- Final Docker CI on PR head is SUCCESS (evidence below); owner review/merge remains pending. No production deployment.
 
 
 ## 9. Final permission integration (implementation on PR #22; CI pending)
@@ -96,4 +96,20 @@ The PR #21 FK failures are addressed in the PR #22 test suite by keeping test-cr
 
 No migration or database invariant change is included. Database-level protection from arbitrary direct SQL/ETL writers remains approval-gated; non-API writers must observe the parent Dataset lock protocol (Dataset → DatasetSample). No claim is made that current triggers/indexes enforce that protocol for every writer.
 
-**Verification state:** permission code and tests are committed on PR #22 head; final Docker CI is pending. Do not accept Prompt 17 until CI succeeds on the new PR head.
+**Verification state:** IMPLEMENTED + TESTED on PR #22 head `2f9f2b32c87f20b3192090954493f8ef5572f61c`; pull_request Docker CI run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252). Frontend 21 files/145 tests; Backend/PostgreSQL 210 passed, 1 skipped; Neural 8 passed; trainer CLI, stack startup, health checks and cleanup PASS. PR #22 is still OPEN/unmerged; PR #21 remains OPEN. Direct-SQL writer protection remains a documented limitation and approval-gated work.
+
+
+### Prompt 17 — final Docker CI evidence (2026-11-30)
+
+- Verified PR-head commit: `2f9f2b32c87f20b3192090954493f8ef5572f61c`.
+- GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252).
+- Frontend: TypeScript/type-check + lint; 21 test files, 145 tests passed.
+- PostgreSQL/backend: migrations + seed exact 11 category codes; 210 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- ML trainer CLI smoke test: PASS.
+- Docker application startup and frontend/API health, liveness and readiness: PASS.
+- Ephemeral CI volume cleanup: PASS.
+- This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
+
+
+No schema migration, new table, model/schema change, or category catalog change was part of the finalization. The existing 12 business tables and 11 category codes remain unchanged. No Prompt 18 work was started.

@@ -325,3 +325,18 @@ Không được xem hai đề xuất này là constraint đang tồn tại; khô
 Quyền quản lý Dataset được cấp bằng permission policy tập trung dataset.manage, không phải mặc định cho mọi ADMIN/RECEIVER. Backend yêu cầu account ACTIVE, role RECEIVER hoặc ADMIN, đồng thời user UUID nằm trong DATASET_MANAGER_USER_IDS_CSV. Allow-list rỗng mặc định deny-all. Không tạo bảng permission mới.
 
 Dataset API tuần tự hóa mutation bằng cách khóa hàng parent Dataset trước, sau đó khóa DatasetSample khi cần; các thao tác phải giữ lock order Dataset → DatasetSample. Validation và freeze đọc snapshot sau khi lấy parent lock; sample/config mutation làm mất hiệu lực READY trong cùng transaction. Đây là application-level protocol cho các writer đi qua Dataset API. Direct SQL/ETL writers không được trigger/index hiện tại bảo vệ toàn diện khỏi race duplicate/freeze; mọi writer ngoài API phải được yêu cầu tuân thủ cùng parent-row lock protocol và lock order. Đây là giới hạn đã biết, không được xem là database-enforced guarantee. Migration bổ sung parent-locking trigger và unique fingerprint index vẫn là đề xuất approval-gated, chưa triển khai trong Prompt 17.
+
+
+### Prompt 17 — final Docker CI evidence (2026-11-30)
+
+- Verified PR-head commit: `2f9f2b32c87f20b3192090954493f8ef5572f61c`.
+- GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252).
+- Frontend: TypeScript/type-check + lint; 21 test files, 145 tests passed.
+- PostgreSQL/backend: migrations + seed exact 11 category codes; 210 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- ML trainer CLI smoke test: PASS.
+- Docker application startup and frontend/API health, liveness and readiness: PASS.
+- Ephemeral CI volume cleanup: PASS.
+- This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
+
+Database writer limitation remains unchanged: this CI proves API-level lock coordination and PostgreSQL triggers currently implemented; it does not prove arbitrary direct SQL/ETL writer serialization. Non-API writers must use the documented Dataset parent-row lock protocol; parent-locking trigger and unique (dataset_id, text_fingerprint) index remain approval-gated and unimplemented.

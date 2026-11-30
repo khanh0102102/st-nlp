@@ -182,3 +182,8 @@ prediction_reviews vẫn là lịch sử kiểm duyệt nghiệp vụ trong Data
 Baseline giữ nguyên 12 bảng và không tạo roles/permissions table. Quyền dataset.manage được thực thi qua permission policy tập trung ở Backend, không suy ra mặc định từ role. Một principal chỉ được cấp quyền khi đồng thời: (1) account_status = ACTIVE; (2) có ít nhất một role RECEIVER hoặc ADMIN; và (3) UUID nằm trong DATASET_MANAGER_USER_IDS_CSV được cấu hình cho Backend. Giá trị rỗng mặc định là deny-all. Configuration chỉ chứa UUID, không chứa thông tin tài khoản khác; UUID không hợp lệ hoặc trùng bị từ chối khi khởi tạo settings.
 
 dataset.manage chỉ áp dụng cho Dataset và DatasetSample CRUD, validation, freeze/version. Không dùng permission này thay cho các quyền training, model registration/approval, activation hoặc rollback; các quyền đó phải được xác định riêng theo security review. Tất cả route Dataset gọi dependency require_permissions(DATASET_MANAGE); client không thể tự khai báo role hoặc allow-list.
+
+
+### Prompt 17 account-state response semantics
+
+The physical users.account_status allow-list is ACTIVE, SUSPENDED and DISABLED; there is no literal INACTIVE value. get_current_user returns 401 for a missing/unknown principal or an ACTIVE principal with an invalid/revoked session version. A persisted SUSPENDED/DISABLED account returns 403 before session-version comparison. Dataset permission dataset.manage additionally requires ACTIVE, role RECEIVER or ADMIN, and UUID allow-list membership.

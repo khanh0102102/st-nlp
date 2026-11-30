@@ -196,7 +196,10 @@ Kết quả thực thi các test trên phải được ghi bằng Docker CI run/
 
 Schema remains the approved 12 business tables; no Dataset validation-history table or dataset_versions table is introduced. Existing database uniqueness and frozen triggers remain unchanged. API-level concurrency is covered; direct SQL writer protection remains a proposed migration and is explicitly not marked verified.
 
-Execution status must remain pending until the PR-head Docker Compose CI run reports PostgreSQL migrations and this test module successful. Source changes or test definitions alone are not PASS evidence.
+Execution evidence: PR #22 head `2f9f2b32c87f20b3192090954493f8ef5572f61c`, GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252). Frontend 21 files/145 tests PASS; PostgreSQL/backend 210 passed, 1 skipped; neural 8 passed; trainer CLI, Docker startup and frontend/API health checks PASS. This verifies the mapped Prompt 17 API test scope on this head; arbitrary direct SQL writer protection remains unverified/approval-gated.
 
 
 Authorization acceptance: dataset.manage is deny-by-default and does not imply training/model approval/activation/rollback. Empty allow-list denies all. Account state and role are checked by Backend permission policy.
+
+
+Prompt 17 account-state interpretation: the users table permits ACTIVE, SUSPENDED and DISABLED (not INACTIVE). Non-ACTIVE account returns 403; ACTIVE with revoked session version returns 401.

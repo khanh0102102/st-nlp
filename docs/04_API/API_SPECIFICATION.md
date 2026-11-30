@@ -231,7 +231,7 @@ Training nên được điều phối bất đồng bộ; API trả 202 và run 
 
 ### Dataset API — contract triển khai và vòng đời (Prompt 17)
 
-Tất cả route Dataset dưới đây yêu cầu session hợp lệ và permission tập trung `dataset.manage`, được kiểm tra ở Backend. Permission chỉ được cấp cho user `ACTIVE`, có role `RECEIVER` hoặc `ADMIN`, đồng thời UUID nằm trong `DATASET_MANAGER_USER_IDS_CSV`. Allow-list rỗng mặc định deny-all; CITIZEN, staff không nằm trong allow-list và account INACTIVE nhận 403; anonymous nhận 401. Frontend không thể tự khai báo quyền. Permission này không bao hàm training, model approval, activation hoặc rollback.
+Tất cả route Dataset dưới đây yêu cầu session hợp lệ và permission tập trung `dataset.manage`, được kiểm tra ở Backend. Permission chỉ được cấp cho user `ACTIVE`, có role `RECEIVER` hoặc `ADMIN`, đồng thời UUID nằm trong `DATASET_MANAGER_USER_IDS_CSV`. Allow-list rỗng mặc định deny-all; CITIZEN và staff không nằm trong allow-list nhận 403. Account có trạng thái `SUSPENDED` hoặc `DISABLED` nhận 403; session của account ACTIVE nhưng đã revoke/không khớp session_version nhận 401; anonymous nhận 401. Frontend không thể tự khai báo quyền. Permission này không bao hàm training, model approval, activation hoặc rollback.
 
 | Method | Endpoint | Quy tắc chính |
 |---|---|---|
@@ -492,3 +492,6 @@ Sau khi lock report, Backend query latest persisted review và so sánh cả hai
 Dataset authorization: mọi endpoint trong bảng sử dụng duy nhất dependency require_permissions(DATASET_MANAGE). Danh sách route được bảo vệ gồm list/create/detail/patch Dataset, list/create DatasetSample, patch/delete sample, validate và create version/freeze. Cấu hình được truyền vào API container qua DATASET_MANAGER_USER_IDS_CSV; không commit UUID tài khoản thật.
 
 Lock limitation: Dataset API khóa parent Dataset trước các sample operations và tuân thủ lock order Dataset → DatasetSample. Quy tắc này chỉ bảo vệ writer đi qua API. Direct SQL/ETL writer phải tự tuân thủ cùng protocol; DB hiện chưa có unique fingerprint constraint/trigger parent-locking để bảo đảm mọi writer. Đề xuất DB-level hardening cần phê duyệt và migration riêng.
+
+
+Prompt 17 Docker CI evidence: PR #22 head `2f9f2b32c87f20b3192090954493f8ef5572f61c`, pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252). Frontend 145 passed; Backend/PostgreSQL 210 passed / 1 skipped; Neural 8 passed; trainer CLI, Docker startup and frontend/API health checks passed.

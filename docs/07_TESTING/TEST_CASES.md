@@ -427,3 +427,18 @@ Ghi chú: TC-DATA-013 và TC-DATA-020 dùng các Session/connection PostgreSQL r
 
 
 Authorization test note: TC-DATA-022 và TC-DATA-025..028 phải chạy trong Docker PostgreSQL. Test phải tạo row users thật; không mock/bỏ FK. Permission test có thể override principal và Settings allow-list, nhưng Database dependency của route phải dùng cùng fixture Session để xác minh transaction/foreign-key semantics.
+
+
+### Prompt 17 — final Docker CI evidence (2026-11-30)
+
+- Verified PR-head commit: `2f9f2b32c87f20b3192090954493f8ef5572f61c`.
+- GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252).
+- Frontend: TypeScript/type-check + lint; 21 test files, 145 tests passed.
+- PostgreSQL/backend: migrations + seed exact 11 category codes; 210 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- ML trainer CLI smoke test: PASS.
+- Docker application startup and frontend/API health, liveness and readiness: PASS.
+- Ephemeral CI volume cleanup: PASS.
+- This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
+
+Additional auth semantics verified in the same backend suite: SUSPENDED/DISABLED account is rejected with 403; an ACTIVE account whose session_version was revoked remains 401. Database enum does not contain an INACTIVE literal.
