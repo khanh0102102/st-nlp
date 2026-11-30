@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 import app.api.datasets as datasets_api
+import app.core.permissions as permission_policy
 from app.api.dependencies import get_current_user, get_db
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
 from app.infrastructure.database import SessionLocal, engine
@@ -128,8 +129,20 @@ def _populate_valid_dataset(
     return rows
 
 
-def _override(session: Session, principal: User) -> dict:
+def _override(
+    session: Session,
+    principal: User,
+    *,
+    dataset_manager_ids: set[UUID] | None = None,
+) -> tuple[dict, object]:
     previous = app.dependency_overrides.copy()
+    previous_get_settings = permission_policy.get_settings
+    granted_ids = dataset_manager_ids
+    if granted_ids is None:
+        granted_ids = {principal.id} if set(principal.role_codes or []).intersection({"RECEIVER", "ADMIN"}) else set()
+    permission_policy.get_settings = lambda: SimpleNamespace(
+        dataset_manager_user_ids=frozenset(granted_ids)
+    )
 
     def override_db():
         try:
@@ -140,12 +153,14 @@ def _override(session: Session, principal: User) -> dict:
 
     app.dependency_overrides[get_db] = override_db
     app.dependency_overrides[get_current_user] = lambda: principal
-    return previous
+    return previous, previous_get_settings
 
 
-def _restore(previous: dict) -> None:
+def _restore(previous: tuple[dict, object]) -> None:
+    overrides, previous_get_settings = previous
     app.dependency_overrides.clear()
-    app.dependency_overrides.update(previous)
+    app.dependency_overrides.update(overrides)
+    permission_policy.get_settings = previous_get_settings
 
 
 def _request() -> SimpleNamespace:
@@ -313,6 +328,33 @@ def test_validation_rejects_missing_active_category_and_split_leakage(
     assert response.status_code == 200
     assert any("more than one data split" in issue for issue in issues)
     assert any("TRAIN split is missing categories:" in issue for issue in issues)
+    assert response.json()["meta"]["dataset_status"] == "DRAFT"
+
+
+def test_validation_rejects_noncanonical_category_codes_and_label_schema(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = _user(db_session)
+    categories = _categories(db_session)
+    dataset = _dataset(db_session, admin)
+    _populate_valid_dataset(db_session, dataset, categories)
+    categories[0].category_code = "UNEXPECTED_CATEGORY_CODE"
+    dataset.label_schema_version = "legacy-unknown-schema"
+    db_session.flush()
+
+    monkeypatch.setattr(datasets_api, "_audit", lambda *args, **kwargs: True)
+    previous = _override(db_session, admin)
+    try:
+        with TestClient(app) as client:
+            response = client.post(f"/api/v1/admin/datasets/{dataset.id}/validate")
+    finally:
+        _restore(previous)
+
+    assert response.status_code == 200
+    issues = response.json()["data"]["issues"]
+    assert "The active category codes and order must match the canonical 11-category catalog." in issues
+    assert "Dataset label_schema_version does not match the canonical 11-category schema." in issues
     assert response.json()["meta"]["dataset_status"] == "DRAFT"
 
 
@@ -497,7 +539,7 @@ def test_version_freeze_is_atomic_and_frozen_samples_are_read_only(
         _restore(previous)
 
 
-def test_dataset_crud_and_mutations_are_admin_only(
+def test_dataset_permission_is_explicit_and_backend_enforced(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -538,8 +580,74 @@ def test_dataset_crud_and_mutations_are_admin_only(
     finally:
         _restore(previous)
 
+    # ADMIN alone is not a blanket AI/Data permission.
+    unlisted_admin = _user(db_session, "ADMIN")
+    previous = _override(db_session, unlisted_admin, dataset_manager_ids=set())
+    try:
+        with TestClient(app) as client:
+            assert client.get("/api/v1/admin/datasets").status_code == 403
+            assert client.get(f"/api/v1/admin/datasets/{dataset.id}").status_code == 403
+    finally:
+        _restore(previous)
+
+    # Only the explicitly configured principal receives dataset.manage.
+    previous = _override(db_session, admin, dataset_manager_ids={admin.id})
+    try:
+        with TestClient(app) as client:
+            assert client.get("/api/v1/admin/datasets").status_code == 200
+            created = client.post(
+                "/api/v1/admin/datasets",
+                json={"dataset_name": "authorized-manager-dataset", "version_label": "v1"},
+            )
+            assert created.status_code == 201
+    finally:
+        _restore(previous)
+
     with TestClient(app) as anonymous:
         assert anonymous.get("/api/v1/admin/datasets").status_code == 401
+
+
+def test_dataset_api_rejects_blank_required_fields_invalid_status_and_duplicate_version(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    admin = _user(db_session)
+    monkeypatch.setattr(datasets_api, "_audit", lambda *args, **kwargs: True)
+    previous = _override(db_session, admin)
+    try:
+        with TestClient(app) as client:
+            assert client.post(
+                "/api/v1/admin/datasets",
+                json={"dataset_name": "   ", "version_label": "v1"},
+            ).status_code == 422
+            created = client.post(
+                "/api/v1/admin/datasets",
+                json={"dataset_name": "dataset-contract", "version_label": "v1"},
+            )
+            assert created.status_code == 201
+            dataset_id = created.json()["data"]["id"]
+            assert client.post(
+                "/api/v1/admin/datasets",
+                json={"dataset_name": "dataset-contract", "version_label": "v1"},
+            ).status_code == 409
+            assert client.patch(
+                f"/api/v1/admin/datasets/{dataset_id}", json={"dataset_name": "   "}
+            ).status_code == 422
+            assert client.get("/api/v1/admin/datasets?status=UNKNOWN").status_code == 422
+            assert client.post(
+                f"/api/v1/admin/datasets/{dataset_id}/samples",
+                json={"text_content": " \t ", "source_type": "MANUAL"},
+            ).status_code == 422
+            assert client.post(
+                f"/api/v1/admin/datasets/{dataset_id}/samples",
+                json={"text_content": "nonblank source text", "source_type": "  "},
+            ).status_code == 422
+            assert client.post(
+                f"/api/v1/admin/datasets/{dataset_id}/versions",
+                json={"version_label": "  "},
+            ).status_code == 422
+    finally:
+        _restore(previous)
 
 
 def test_sample_write_rolls_back_when_database_commit_fails(
