@@ -1344,6 +1344,7 @@ def change_report_status(
 ):
     report = session.scalar(
         select(Report).where(Report.id == report_id).with_for_update()
+            .execution_options(populate_existing=True)
     )
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
