@@ -297,3 +297,24 @@ Nếu chủ dự án yêu cầu audit phải truy vấn trực tiếp bằng SQL
 - Audit sink production, retention và tính chống sửa/xóa.
 - Dataset privacy, split ratio, source approval và deletion propagation.
 - Production model deployment target và artifact storage; local registry policy là một global ACTIVE model.
+
+
+## 13. Dataset API concurrency audit (Prompt 17)
+
+Prompt 17 không thay đổi schema và không thêm bảng/cột/index/trigger. Baseline vật lý hiện có:
+
+- `datasets`: unique constraint `uq_datasets_name_version(dataset_name, version_label)`; CHECK cho status; index `ix_datasets_status`.
+- `dataset_samples`: FK tới datasets/categories/reports; CHECK cho labeling status/category pairing/split; các index `ix_dataset_samples_dataset_split`, `ix_dataset_samples_dataset_category`, `ix_dataset_samples_source_report`, `ix_dataset_samples_fingerprint`.
+- Migration 0001 có trigger chặn sửa/xóa Dataset FROZEN và chặn insert/update/delete sample khi parent được đọc là FROZEN. Trigger hiện kiểm tra status bằng SELECT thông thường, không khóa parent row `FOR UPDATE`.
+
+API hardening sử dụng một thứ tự khóa thống nhất: khóa hàng `datasets` trước, sau đó mới khóa `dataset_samples`. Create sample, update/delete sample, validate và freeze đều khóa Dataset; freeze validate lại snapshot trước khi đổi parent sang FROZEN và clone child trong cùng transaction. Việc validate/metadata/sample thay đổi được tuần tự hóa qua cùng parent row lock. Không dùng trạng thái READY cũ như bằng chứng freeze nếu nội dung đã đổi. Derived sample_count/class_distribution được tính sau flush trong cùng transaction.
+
+**Giới hạn còn lại ngoài API:** một SQL client/service ghi trực tiếp vào `dataset_samples` không thực hiện protocol khóa Dataset có thể không được tuần tự hóa với freeze. Index fingerprint hiện tại là non-unique và riêng `text_fingerprint`, nên không ngăn được hai SQL writer trực tiếp chèn cùng fingerprint vào một Dataset. API xử lý concurrent requests bằng parent-row lock và kiểm tra fingerprint; đây không phải cam kết database-wide đối với writer bỏ qua API.
+
+**Đề xuất database hardening cho migration riêng, chưa triển khai và cần duyệt:**
+
+1. Preflight dữ liệu cũ, tính/backfill fingerprint còn NULL hoặc sai, báo cáo và xử lý duplicate trước khi tạo partial unique index `UNIQUE(dataset_id, text_fingerprint) WHERE text_fingerprint IS NOT NULL`.
+2. Nâng cấp trigger dataset-sample để khóa parent Dataset `SELECT ... FOR UPDATE` trước khi xác minh trạng thái; xử lý UPDATE chuyển sample giữa hai dataset theo thứ tự khóa UUID nhất quán để tránh deadlock.
+3. Thử nghiệm migration trên dữ liệu hiện có và test hai transaction SQL trực tiếp (insert-vs-insert, insert-vs-freeze, update/delete-vs-freeze).
+
+Không được xem hai đề xuất này là constraint đang tồn tại; không thay đổi schema trong Prompt 17 vì application API có thể được gia cố mà không cần migration và chủ dự án chưa phê duyệt phần database-level hardening.
