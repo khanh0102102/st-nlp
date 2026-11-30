@@ -512,6 +512,10 @@ def test_freeze_creates_next_version_and_parent_is_read_only(
             body = frozen.json()["data"]
             parent_id = body["frozen_parent"]["id"]
             child_id = body["new_version"]["id"]
+            child_validation = _validate(client, UUID(child_id))["data"]
+            assert child_validation["valid"] is True
+            assert child_validation["dataset_fingerprint"] != validated["dataset_fingerprint"]
+            assert child_validation["dataset_id"] == child_id
 
             create_sample = client.post(
                 f"/api/v1/admin/datasets/{parent_id}/samples",
