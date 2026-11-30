@@ -141,7 +141,9 @@ Acceptance:
 Công việc:
 - KPI/summary.
 - Aggregates theo 11 categories/status/time.
-- Shared filter semantics.
+- Shared filter semantics cho summary và categories: status, category_code, created_from, created_to; date-only UTC inclusive-day dùng khoảng nửa mở.
+- Pending review aggregate lấy prediction mới nhất theo created_at DESC, id DESC và anti-join review đúng prediction_id + report_id.
+- Dashboard charts dùng catalog/status aggregates từ Backend, không tạo nhãn ở Frontend.
 - Marker/cluster/detail navigation.
 - Pagination, query optimization và privacy-safe map payload.
 
