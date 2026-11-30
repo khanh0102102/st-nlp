@@ -150,8 +150,8 @@ def _requests(dataset_id: UUID, sample_id: UUID) -> list[tuple[str, str, dict | 
         ("CITIZEN", "ACTIVE", True),
         ("RECEIVER", "ACTIVE", False),
         ("ADMIN", "ACTIVE", False),
-        ("RECEIVER", "INACTIVE", True),
-        ("ADMIN", "INACTIVE", True),
+        ("RECEIVER", "DISABLED", True),
+        ("ADMIN", "DISABLED", True),
     ],
 )
 def test_dataset_permission_denies_entire_route_matrix(
