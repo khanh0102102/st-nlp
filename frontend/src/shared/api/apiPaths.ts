@@ -25,6 +25,7 @@ export const API_PATHS = {
     dashboardSummary: "/api/v1/admin/dashboard/summary",
     dashboardCategories: "/api/v1/admin/dashboard/categories",
     categories: "/api/v1/admin/categories",
+    mapReports: "/api/v1/admin/map/reports",
     reports: "/api/v1/admin/reports",
     reportDetail: (reportId: string) =>
       `/api/v1/admin/reports/${encodeURIComponent(reportId)}`,

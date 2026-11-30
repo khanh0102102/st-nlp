@@ -5,6 +5,8 @@ import type {
   AdminDashboardFilters,
   AdminDataResponse,
   AdminDashboardSummary,
+  AdminMapReportFilters,
+  AdminMapReportResponse,
   AdminReportCategory,
   AdminReportDetail,
   AdminReportFilters,
@@ -26,6 +28,28 @@ function dashboardPath(path: string, filters: AdminDashboardFilters): string {
 }
 
 export const adminApi = {
+  listMapReports(
+    filters: AdminMapReportFilters,
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal
+  ): Promise<AdminMapReportResponse> {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize)
+    });
+    if (filters.status) query.set("status", filters.status);
+    if (filters.category_code) query.set("category_code", filters.category_code);
+    if (filters.created_from) query.set("created_from", filters.created_from);
+    if (filters.created_to) query.set("created_to", filters.created_to);
+
+    return apiClient.get<AdminMapReportResponse>(
+      API_PATHS.admin.mapReports + "?" + query.toString(),
+      { signal }
+    );
+  },
+
+
   getDashboardSummary(
     filters: AdminDashboardFilters,
     signal?: AbortSignal
