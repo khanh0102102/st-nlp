@@ -673,7 +673,7 @@ def test_google_login_redirects_to_a_safe_frontend_error_when_provider_is_unavai
 def test_disabled_account_with_current_session_is_forbidden_not_unauthenticated(
     db_session: Session,
 ) -> None:
-    user = _user(db_session, "ADMIN")
+    user = _user(db_session, roles=["ADMIN"])
     previous = _override_database(db_session)
     try:
         client = _client_for(user)
