@@ -363,6 +363,7 @@ def _validation_result(session: Session, dataset: Dataset) -> dict[str, object]:
         "dataset_id": str(dataset.id),
         "version_label": dataset.version_label,
         "label_schema_version": dataset.label_schema_version,
+        "fingerprint_policy": PREPROCESSING_VERSION,
         "snapshot_fingerprint": snapshot_fingerprint,
         "valid": not issues,
         "issues": issues,
@@ -536,7 +537,7 @@ def create_dataset_sample(
 ):
     dataset = _dataset_for_update(session, dataset_id)
     text_content = payload.text_content.strip()
-    if not text_content:
+    if not text_content.strip():
         raise HTTPException(status_code=422, detail="Sample text must not be blank.")
     category, label_state = _resolve_label(session, payload.category_code, payload.labeling_status)
     _validate_sample_source(
