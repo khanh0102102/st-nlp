@@ -113,6 +113,8 @@ def test_receiver_review_updates_final_category_and_history_in_one_transaction(
                     "prediction_id": str(prediction.id),
                     "category_code": categories[7].category_code,
                     "note": "Đã kiểm tra thực tế.",
+                    "expected_latest_review_id": None,
+                    "expected_final_category_id": None,
                 },
             )
     finally:
@@ -147,6 +149,8 @@ def test_citizen_cannot_call_review_endpoint(
                 json={
                     "prediction_id": str(prediction.id),
                     "category_code": categories[0].category_code,
+                    "expected_latest_review_id": None,
+                    "expected_final_category_id": None,
                 },
             )
     finally:

@@ -47,11 +47,14 @@ class ReportCreate(BaseModel):
 class ReviewCreate(BaseModel):
     category_code: str = Field(min_length=1, max_length=50)
     prediction_id: UUID | None = None
+    expected_latest_review_id: UUID | None
+    expected_final_category_id: UUID | None
     note: str | None = Field(default=None, max_length=2000)
 
 
 class StatusPatch(BaseModel):
     status: str = Field(min_length=1, max_length=40)
+    expected_status: str = Field(min_length=1, max_length=40)
 
 
 def _category_payload(category: IncidentCategory | None):
@@ -1203,6 +1206,26 @@ def create_review(
     )
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
+
+    latest_review = session.scalar(
+        select(PredictionReview)
+        .where(PredictionReview.report_id == report.id)
+        .order_by(desc(PredictionReview.reviewed_at), desc(PredictionReview.id))
+        .limit(1)
+    )
+    latest_review_id = latest_review.id if latest_review else None
+    if (
+        latest_review_id != payload.expected_latest_review_id
+        or report.final_category_id != payload.expected_final_category_id
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Review state changed since it was loaded. "
+                "Refresh the report and review history before submitting again."
+            ),
+        )
+
     category = session.scalar(
         select(IncidentCategory).where(
             IncidentCategory.category_code == payload.category_code,
@@ -1269,6 +1292,11 @@ def create_review(
             "id": str(review.id), "action_code": action_code,
             "selected_category": _category_payload(category),
             "previous_category_id": str(previous_category_id) if previous_category_id else None,
+            "previous_category": _category_payload(
+                session.get(IncidentCategory, previous_category_id)
+                if previous_category_id else None
+            ),
+            "reviewed_at": review.reviewed_at.isoformat(),
         },
         "meta": {"audit_event_recorded": recorded},
     }
@@ -1284,15 +1312,20 @@ def list_reviews(
         raise HTTPException(status_code=404, detail="Report not found.")
     rows = session.scalars(
         select(PredictionReview).where(PredictionReview.report_id == report_id)
-        .order_by(PredictionReview.reviewed_at, PredictionReview.created_at)
+        .order_by(PredictionReview.reviewed_at, PredictionReview.id)
     ).all()
     data = []
     for row in rows:
         category = session.get(IncidentCategory, row.selected_category_id)
+        previous_category = (
+            session.get(IncidentCategory, row.previous_category_id)
+            if row.previous_category_id else None
+        )
         reviewer = session.get(User, row.reviewer_id)
         data.append({
             "id": str(row.id), "prediction_id": str(row.prediction_id),
             "reviewer": reviewer.display_name if reviewer else None,
+            "previous_category": _category_payload(previous_category),
             "selected_category": _category_payload(category),
             "action_code": row.action_code, "note": row.note,
             "reviewed_at": row.reviewed_at.isoformat(),
@@ -1313,6 +1346,14 @@ def change_report_status(
     )
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found.")
+    if report.status != payload.expected_status:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Report status changed since it was loaded. "
+                "Refresh the report before applying another transition."
+            ),
+        )
     allowed = set(VALID_WORKFLOW.get(report.status, set()))
     if report.status == "RESOLVED" and payload.status == "IN_PROGRESS":
         if "ADMIN" not in set(staff.role_codes or []):
@@ -1325,7 +1366,11 @@ def change_report_status(
         )
     previous = report.status
     report.status = payload.status
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        session.rollback()
+        raise
 
     recorded = _audit(
         request, actor_id=staff.id, action="report.status.changed",
