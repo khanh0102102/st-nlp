@@ -12,7 +12,7 @@
 - Existing API module: \`backend/app/api/datasets.py\`.
 - Existing entities: \`datasets\` (one row per version) and \`dataset_samples\`; exact 12-table baseline preserved.
 - Existing routes already implement Dataset CRUD, Sample CRUD, category/source consistency, validation, and READY → FROZEN parent + DRAFT child version creation.
-- All dataset APIs use Backend \`require_roles("ADMIN")\`; no frontend-only authorization dependency.
+- All dataset APIs use Backend permission `dataset.manage`; only explicitly allow-listed ACTIVE RECEIVER/ADMIN accounts can access them. ADMIN alone is insufficient.
 - Existing \`Dataset\` version unique constraint and status check; Sample status/category/split check constraints, source-review composite FK, and query indexes remain unchanged.
 - Migration `0001_initial_schema.py` already installs PostgreSQL triggers `trg_datasets_frozen_immutable` and `trg_dataset_samples_frozen_immutable`; they reject UPDATE/DELETE of FROZEN Dataset rows and INSERT/UPDATE/DELETE of their samples. These existing guards remain unchanged. Backend operations also serialize on the parent Dataset row lock. No DB schema changes are made in this prompt.
 
@@ -24,7 +24,7 @@
 
 ### Validation semantics
 
-- Exactly 11 active category codes.
+- Exactly the canonical 11 active category codes and order, plus matching canonical label_schema_version.
 - At least one sample and one labeled sample.
 - Whitespace-only sample text is an explicit validation issue.
 - All TRAIN, VALIDATION and TEST splits contain labeled samples.
@@ -36,7 +36,7 @@
 
 ### State and concurrency
 
-- Sample insert/update/delete obtains \`SELECT FOR UPDATE\` on the parent Dataset before the write is committed. Existing sample row lock remains for update/delete.
+- Sample insert/update/delete obtains `SELECT FOR UPDATE` on the parent Dataset before acquiring the sample row lock, using a consistent parent-first lock order.
 - Any sample mutation recalculates statistics and returns READY to DRAFT. split_config changes also invalidate READY.
 - Validation runs while holding the Dataset row lock and records READY only for that snapshot.
 - Version creation locks the parent, requires READY, revalidates the same version, then freezes the parent and copies all samples into child DRAFT in one transaction.
@@ -46,7 +46,7 @@
 
 ## 3. API/authorization contract retained
 
-All current Dataset and Sample routes still require ACTIVE ADMIN. CITIZEN/RECEIVER receive 403; anonymous receives 401. Existing route paths are unchanged:
+All current Dataset and Sample routes require an ACTIVE staff principal with explicit `dataset.manage` permission from `DATASET_MANAGER_USER_IDS_CSV`; an unlisted ADMIN is denied. Anonymous receives 401; other unauthorized accounts receive 403. Existing route paths are unchanged:
 - \`GET/POST /api/v1/admin/datasets\`
 - \`GET/PATCH /api/v1/admin/datasets/{dataset_id}\`
 - \`GET/POST /api/v1/admin/datasets/{dataset_id}/samples\`
@@ -73,7 +73,7 @@ PostgreSQL integration tests added in \`backend/tests/test_dataset_api.py\`:
 - Concurrent sample insertion vs freeze.
 - Concurrent validation vs sample insertion.
 
-CI commands/results: pending Docker CI on the final feature head. Synthetic PostgreSQL fixtures test API mechanics, not model quality or real-data licensing.
+CI commands/results: run #413 passed on the previous feature head; this follow-up adds explicit permission and canonical-code/lock-order tests, so CI on the updated PR head is required. Synthetic PostgreSQL fixtures test API mechanics, not model quality or real-data licensing.
 
 ## 6. Remaining limitations
 

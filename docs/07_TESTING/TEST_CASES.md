@@ -102,7 +102,7 @@
 | TC-DATA-004 | Sample rỗng/duplicate | Được cảnh báo hoặc loại theo policy |
 | TC-DATA-005 | Freeze dataset version | Version không bị sửa âm thầm |
 | TC-DATA-006 | Sample trùng giữa train/test | Validation cảnh báo leakage |
-| TC-DATA-007 | Catalog active thiếu hoặc thừa category | Validation không READY khi số category active khác 11 |
+| TC-DATA-007 | Catalog active thiếu/thừa hoặc category_code/order lệch catalog chuẩn | Validation không READY |
 | TC-DATA-008 | Sample text chỉ có whitespace (kể cả dữ liệu legacy ghi trực tiếp) | Validation trả issue rõ ràng; không ném exception |
 | TC-DATA-009 | Dataset thiếu TRAIN, VALIDATION hoặc TEST | Validation không READY và trả split_counts/issues chính xác |
 | TC-DATA-010 | TRAIN thiếu một category active | Validation liệt kê category code còn thiếu |
@@ -114,7 +114,8 @@
 | TC-DATA-016 | Validation chạy đồng thời với sample write | Row lock cho phép validation thấy trước hoặc sau mutation, không thấy trạng thái giữa chừng; READY chỉ còn hiệu lực nếu validation bao gồm mutation |
 | TC-DATA-017 | Update/delete/sample insert trên FROZEN hoặc ARCHIVED version | API trả 409; parent samples không đổi |
 | TC-DATA-018 | Commit sample write thất bại | Rollback sample và counter; transaction có thể tiếp tục sau rollback |
-| TC-DATA-019 | Dataset CRUD/validate/freeze bởi CITIZEN hoặc RECEIVER | Backend trả 403; anonymous trả 401; ADMIN mới được phép |
+| TC-DATA-019 | Dataset CRUD/validate/freeze bởi người không nằm trong allow-list | Backend trả 403 nếu thiếu allow-list; anonymous trả 401; chỉ ACTIVE RECEIVER/ADMIN được cấp `dataset.manage` mới được phép |
+| TC-DATA-020 | Dataset name/version/schema/source_type chỉ chứa whitespace hoặc status filter không hợp lệ | API trả 422; không persist dữ liệu rỗng |
 | TC-TRAIN-001 | Tạo training run với dataset ready | Run được tạo và có trạng thái |
 | TC-TRAIN-002 | Huấn luyện thành công | Metrics và artifact reference được lưu |
 | TC-TRAIN-003 | Worker thất bại | Run chuyển failed, có error metadata |

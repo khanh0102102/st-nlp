@@ -231,7 +231,7 @@ Training nên được điều phối bất đồng bộ; API trả 202 và run 
 
 ### 8.1. Dataset API — quyền, validation snapshot và freeze
 
-Tất cả endpoint dưới \`/api/v1/admin/datasets\` yêu cầu session ACTIVE và role \`ADMIN\`; \`CITIZEN\`/ \`RECEIVER\` nhận 403, anonymous nhận 401. Backend là nơi quyết định quyền; không dựa vào ẩn/hiện chức năng trên Frontend.
+Tất cả endpoint dưới \`/api/v1/admin/datasets\` yêu cầu session ACTIVE và permission \`dataset.manage\`. Quyền này chỉ được cấp cho tài khoản role \`RECEIVER\`/\`ADMIN\` nằm trong allow-list Backend \`DATASET_MANAGER_USER_IDS_CSV\`; chỉ có role ADMIN không tự động đủ quyền. \`CITIZEN\`, staff không nằm trong allow-list và anonymous đều bị từ chối (anonymous 401, các trường hợp còn lại 403). Backend là nơi quyết định quyền; không dựa vào ẩn/hiện chức năng trên Frontend.
 
 | Endpoint | Pagination | Nội dung |
 |---|---|---|
@@ -243,22 +243,22 @@ Tất cả endpoint dưới \`/api/v1/admin/datasets\` yêu cầu session ACTIVE
 | \`POST /api/v1/admin/datasets/{dataset_id}/versions\` | — | Chỉ nhận parent READY; validate lại, freeze parent và copy samples thành child DRAFT trong cùng transaction |
 
 Validation baseline:
-- Catalog phải có chính xác 11 category active từ bảng \`incident_categories\`; không tạo, đổi code hoặc diễn giải lại category.
+- Catalog phải có đúng 11 category active với code và thứ tự khớp catalog chuẩn trong seed/CLASSIFICATION_SPECIFICATION; không tạo, đổi code hoặc diễn giải lại category.
 - Dataset phải có samples và có labeled samples; text whitespace-only, category inactive/unknown và split không hợp lệ bị báo lỗi.
 - Cả TRAIN, VALIDATION, TEST đều phải có labeled samples.
 - TRAIN phải chứa sample thuộc tất cả 11 category active.
 - Fingerprint SHA-256 dùng chung \`text_fingerprint()\` với NLP preprocessing (NFC, lowercase, whitespace collapse). Duplicate được kiểm tra trên toàn bộ samples của version, bao gồm cả sample chưa gán nhãn; cùng split và khác split đều bị báo.
-- Result chứa \`dataset_id\`, \`version_label\`, \`label_schema_version\`, \`snapshot_fingerprint\`, issues, sample/split counts và class distribution. Snapshot fingerprint là SHA-256 trên payload canonical đã sort, gắn chặt với version được validate; cùng state trả cùng fingerprint. Không ghi kết quả vào bảng phụ.
+- Result chứa \`dataset_id\`, \`version_label\`, \`label_schema_version\`, \`snapshot_fingerprint\`, issues, sample/split counts và class distribution. Chỉ \`label_schema_version\` canonical mới READY. Snapshot fingerprint là SHA-256 trên payload canonical đã sort, gồm thông tin version, samples và provenance, gắn chặt với version được validate; cùng state trả cùng fingerprint. Không ghi kết quả vào bảng phụ.
 - Dataset mutation cập nhật \`sample_count\` và \`class_distribution_json\` sau flush; mọi sample mutation hoặc thay split_config làm trạng thái READY quay lại DRAFT. Cần validate lại trước khi freeze.
 - \`FROZEN\` và \`ARCHIVED\` read-only qua mọi Dataset/Sample mutation API.
 
 Concurrency contract:
 - Create sample, sample update/delete, validation và freeze đều serialize qua row lock trên parent \`datasets\`; sample update/delete khóa sample trước, sau đó khóa dataset trước khi thay đổi.
-- Create sample khóa version trước khi kiểm tra fingerprint và commit; hai request đồng thời cùng normalized text không thể cùng thành công qua API.
+- Create sample khóa version trước khi kiểm tra fingerprint và commit; sample update/delete lấy dataset_id, khóa parent trước rồi mới khóa sample. Hai request đồng thời cùng normalized text không thể cùng thành công qua API.
 - Version freeze khóa parent, revalidates cùng version và copy samples trong một transaction. Sample writer chờ lock sẽ thấy trạng thái FROZEN và nhận 409; writer thắng trước sẽ khiến READY trở lại DRAFT, do đó freeze phải trả 409 đến khi validate lại.
 - Failed commit gọi rollback. Không thêm unique index hoặc trigger mới: fingerprint index hiện có vẫn non-unique; ứng dụng hiện chỉ có một write path Dataset API được bảo vệ bằng row lock. Bất kỳ future direct-DB/ETL writer nào cũng phải dùng cùng lock protocol hoặc được thiết kế DB guard riêng trước khi được bật.
 
-HTTP errors: 401 unauthenticated; 403 insufficient role; 404 unknown dataset/sample; 409 duplicate, frozen/archived write hoặc stale READY state; 422 invalid payload/category/split/source pair.
+HTTP errors: 401 unauthenticated; 403 missing `dataset.manage`; 404 unknown dataset/sample; 409 duplicate sample/version, frozen/archived write hoặc stale READY state; 422 invalid payload/category/split/source pair.
 
 
 ## 9. Query và pagination
