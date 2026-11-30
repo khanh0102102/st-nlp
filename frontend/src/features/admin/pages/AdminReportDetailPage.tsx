@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { ROUTE_PATHS } from "../../../app/routePaths";
 import { useAuth } from "../../auth/AuthContext";
@@ -98,6 +98,8 @@ export function AdminReportDetailPage() {
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const [confirmStatusOpen, setConfirmStatusOpen] = useState(false);
   const [notification, setNotification] = useState<{ tone: "success" | "error"; title: string; message: string } | null>(null);
+  const reviewSubmitLockRef = useRef(false);
+  const statusSubmitLockRef = useRef(false);
 
   const refresh = useCallback(() => {
     setReloadKey((current) => current + 1);
@@ -190,41 +192,57 @@ export function AdminReportDetailPage() {
 
   async function submitReview(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!reportId || !csrfToken || !latestPrediction || !selectedCategory) return;
+    if (
+      !reportId ||
+      !csrfToken ||
+      !latestPrediction ||
+      !selectedCategory ||
+      reviewSubmitLockRef.current
+    ) return;
+
+    reviewSubmitLockRef.current = true;
     setIsSavingReview(true);
     setNotification(null);
     try {
       await adminApi.createReview(reportId, {
         category_code: selectedCategory,
         prediction_id: latestPrediction.id,
+        expected_latest_review_id: reviews.length > 0 ? reviews[reviews.length - 1].id : null,
+        expected_final_category_id: report.final_category?.id ?? null,
         note: reviewNote.trim() || undefined
       }, csrfToken);
       setReviewNote("");
       setNotification({
         tone: "success",
         title: "Đã ghi nhận kiểm duyệt",
-        message: "Backend đã lưu kết quả human review và danh mục cuối cùng."
+        message: "Review và danh mục cuối cùng đã được lưu trong cùng transaction. Lịch sử được làm mới."
       });
       refresh();
     } catch (error) {
+      const isConflict = error instanceof ApiError && error.status === 409;
       setNotification({
         tone: "error",
-        title: "Không thể lưu kiểm duyệt",
-        message: error instanceof ApiError && error.status === 403
-          ? "Backend từ chối thao tác với tài khoản hiện tại."
-          : toErrorMessage(error)
+        title: isConflict ? "Phản ánh vừa được cập nhật" : "Không thể lưu kiểm duyệt",
+        message: isConflict
+          ? "Một cán bộ khác đã đánh giá phản ánh này. Hệ thống đang tải lại review mới nhất; hãy kiểm tra lịch sử trước khi gửi lại."
+          : error instanceof ApiError && error.status === 403
+            ? "Backend từ chối thao tác với tài khoản hiện tại."
+            : toErrorMessage(error)
       });
+      if (isConflict) refresh();
     } finally {
+      reviewSubmitLockRef.current = false;
       setIsSavingReview(false);
     }
   }
 
   async function confirmStatusChange(): Promise<void> {
-    if (!reportId || !csrfToken || !selectedStatus) return;
+    if (!reportId || !csrfToken || !selectedStatus || statusSubmitLockRef.current) return;
+    statusSubmitLockRef.current = true;
     setIsSavingStatus(true);
     setNotification(null);
     try {
-      await adminApi.changeReportStatus(reportId, selectedStatus, csrfToken);
+      await adminApi.changeReportStatus(reportId, selectedStatus, report.status, csrfToken);
       setNotification({
         tone: "success",
         title: "Đã cập nhật trạng thái",
@@ -233,14 +251,22 @@ export function AdminReportDetailPage() {
       setConfirmStatusOpen(false);
       refresh();
     } catch (error) {
+      const isConflict = error instanceof ApiError && error.status === 409;
       setNotification({
         tone: "error",
-        title: "Không thể chuyển trạng thái",
-        message: error instanceof ApiError && error.status === 403
-          ? "Backend từ chối quyền thực hiện chuyển trạng thái này."
-          : toErrorMessage(error)
+        title: isConflict ? "Trạng thái đã thay đổi" : "Không thể chuyển trạng thái",
+        message: isConflict
+          ? "Một người dùng khác đã cập nhật trạng thái trước thao tác này. Hệ thống đang tải lại trạng thái mới nhất."
+          : error instanceof ApiError && error.status === 403
+            ? "Backend từ chối quyền thực hiện chuyển trạng thái này."
+            : toErrorMessage(error)
       });
+      if (isConflict) {
+        setConfirmStatusOpen(false);
+        refresh();
+      }
     } finally {
+      statusSubmitLockRef.current = false;
       setIsSavingStatus(false);
     }
   }
@@ -409,7 +435,23 @@ export function AdminReportDetailPage() {
                   <time dateTime={review.reviewed_at}>{formatDate(review.reviewed_at)}</time>
                 </div>
                 <InfoField label="Người kiểm duyệt" value={review.reviewer ?? "Không xác định"} />
+                <InfoField
+                  label="Kết quả đánh giá"
+                  value={review.action_code === "CONFIRMED" ? "Xác nhận nhãn AI" : "Điều chỉnh nhãn AI"}
+                />
+                <InfoField label="Danh mục trước đánh giá" value={categoryLabel(review.previous_category)} />
                 <InfoField label="Danh mục đã chọn" value={categoryLabel(review.selected_category)} />
+                {(() => {
+                  const reviewedPrediction = detail.predictions.find(
+                    (prediction) => prediction.id === review.prediction_id
+                  );
+                  return reviewedPrediction ? (
+                    <InfoField
+                      label="Prediction được đánh giá"
+                      value={`${INFERENCE_LABELS[reviewedPrediction.inference_status] ?? reviewedPrediction.inference_status} · ${categoryLabel(reviewedPrediction.predicted_category)}`}
+                    />
+                  ) : null;
+                })()}
                 {review.note ? (
                   <div className="admin-report-review-note">
                     <strong>Ghi chú nội bộ:</strong>
@@ -530,6 +572,7 @@ export function AdminReportDetailPage() {
         message={`Bạn đang chuyển hồ sơ sang trạng thái “${STATUS_LABELS[selectedStatus] ?? selectedStatus}”. Backend sẽ kiểm tra lại transition và quyền của tài khoản.`}
         confirmLabel={isSavingStatus ? "Đang cập nhật..." : "Xác nhận chuyển"}
         cancelLabel="Hủy"
+        busy={isSavingStatus}
         onConfirm={() => void confirmStatusChange()}
         onCancel={() => setConfirmStatusOpen(false)}
       />

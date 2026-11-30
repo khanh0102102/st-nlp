@@ -103,11 +103,12 @@ export const adminApi = {
   changeReportStatus(
     reportId: string,
     status: string,
+    expectedStatus: string,
     csrfToken: string
   ): Promise<AdminStatusChangeResponse> {
     return apiClient.patch<AdminStatusChangeResponse>(
       API_PATHS.admin.reportStatus(reportId),
-      { status },
+      { status, expected_status: expectedStatus },
       { csrfToken }
     );
   }

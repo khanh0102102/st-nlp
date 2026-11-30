@@ -62,19 +62,31 @@ describe("adminApi report management", () => {
 
     await adminApi.createReview(
       "report-1",
-      { category_code: "ROAD_DAMAGE", prediction_id: "prediction-1", note: "Đã kiểm tra" },
+      {
+        category_code: "ROAD_DAMAGE",
+        prediction_id: "prediction-1",
+        expected_latest_review_id: "review-0",
+        expected_final_category_id: "category-0",
+        note: "Đã kiểm tra"
+      },
       "csrf-token"
     );
-    await adminApi.changeReportStatus("report-1", "IN_PROGRESS", "csrf-token");
+    await adminApi.changeReportStatus("report-1", "IN_PROGRESS", "UNDER_REVIEW", "csrf-token");
 
     expect(mockedClient.post).toHaveBeenCalledWith(
       "/api/v1/admin/reports/report-1/reviews",
-      { category_code: "ROAD_DAMAGE", prediction_id: "prediction-1", note: "Đã kiểm tra" },
+      {
+        category_code: "ROAD_DAMAGE",
+        prediction_id: "prediction-1",
+        expected_latest_review_id: "review-0",
+        expected_final_category_id: "category-0",
+        note: "Đã kiểm tra"
+      },
       { csrfToken: "csrf-token" }
     );
     expect(mockedClient.patch).toHaveBeenCalledWith(
       "/api/v1/admin/reports/report-1/status",
-      { status: "IN_PROGRESS" },
+      { status: "IN_PROGRESS", expected_status: "UNDER_REVIEW" },
       { csrfToken: "csrf-token" }
     );
   });

@@ -74,6 +74,7 @@ const reviewResponse = {
     id: "review-1",
     prediction_id: "prediction-1",
     reviewer: "Cán bộ kiểm duyệt",
+    previous_category: null,
     selected_category: category,
     action_code: "CORRECTED",
     note: "Đã đối chiếu vị trí thực tế.",
@@ -209,6 +210,8 @@ describe("AdminReportDetailPage", () => {
         {
           category_code: "ROAD_DAMAGE",
           prediction_id: "prediction-1",
+          expected_latest_review_id: "review-1",
+          expected_final_category_id: "category-1",
           note: "Đã xác minh hiện trường."
         },
         "csrf-token"
@@ -228,7 +231,7 @@ describe("AdminReportDetailPage", () => {
 
     await waitFor(() => {
       expect(mockedApi.changeReportStatus).toHaveBeenCalledWith(
-        "report-1", "IN_PROGRESS", "csrf-token"
+        "report-1", "IN_PROGRESS", "UNDER_REVIEW", "csrf-token"
       );
     });
   });
