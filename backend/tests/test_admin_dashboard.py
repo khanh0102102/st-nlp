@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -462,3 +462,39 @@ def test_prediction_review_composite_foreign_key_rejects_cross_report_pair(
             PredictionReview.report_id == first_report.id
         )
     ) is None
+
+
+
+def test_dashboard_keeps_prediction_and_review_history_append_only(
+    db_session: Session,
+) -> None:
+    citizen = _user(db_session, "CITIZEN")
+    receiver = _user(db_session, "RECEIVER")
+    category = db_session.scalar(
+        select(IncidentCategory).where(IncidentCategory.is_active.is_(True))
+    )
+    assert category is not None
+    report = _report(
+        db_session, citizen, created_at=datetime(2026, 11, 12, tzinfo=timezone.utc)
+    )
+    prediction = _prediction(
+        db_session, report, created_at=datetime(2026, 11, 12, 1, tzinfo=timezone.utc)
+    )
+    review = _append_review(db_session, report, prediction, receiver, category)
+
+    for statement in (
+        update(Prediction)
+        .where(Prediction.id == prediction.id)
+        .values(needs_review=False),
+        delete(Prediction).where(Prediction.id == prediction.id),
+        update(PredictionReview)
+        .where(PredictionReview.id == review.id)
+        .values(note="attempted mutation"),
+        delete(PredictionReview).where(PredictionReview.id == review.id),
+    ):
+        with pytest.raises(DBAPIError):
+            with db_session.begin_nested():
+                db_session.execute(statement)
+
+    assert db_session.get(Prediction, prediction.id) is not None
+    assert db_session.get(PredictionReview, review.id) is not None
