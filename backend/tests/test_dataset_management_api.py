@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +10,6 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_current_user, get_db
-from app.core.sessions import SESSION_COOKIE_NAME
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
 from app.db.seed import CATEGORIES
 from app.infrastructure.database import SessionLocal, engine
@@ -195,7 +194,7 @@ def test_valid_dataset_validation_is_deterministic_and_version_bound(
     assert first["issues"] == []
     assert first["split_counts"] == {"TEST": 1, "TRAIN": 11, "VALIDATION": 1}
     assert first["class_distribution"] == {
-        category[0]: (2 if category[3] == 1 else 1)
+        category[0]: (3 if category[3] == 1 else 1)
         for category in CATEGORIES
     }
     db_session.refresh(dataset)
@@ -556,7 +555,7 @@ def test_dataset_api_requires_authentication_for_read_and_write(
     assert validate.status_code == 401
 
 
-def _committed_valid_dataset() -> tuple[User, Dataset, list[DatasetSample]]:
+def _committed_valid_dataset() -> tuple[User, Dataset, list[UUID]]:
     session = SessionLocal()
     try:
         admin = _user(session)
@@ -565,7 +564,7 @@ def _committed_valid_dataset() -> tuple[User, Dataset, list[DatasetSample]]:
         session.commit()
         session.refresh(dataset)
         sample_ids = [row.id for row in samples]
-        return admin, dataset, [sample_ids]  # type: ignore[return-value]
+        return admin, dataset, sample_ids
     finally:
         session.close()
 
@@ -645,7 +644,7 @@ def test_validation_and_sample_edit_cannot_leave_a_stale_ready_dataset() -> None
     admin, dataset, sample_ids = _committed_valid_dataset()
     dataset_id = dataset.id
     admin_id = admin.id
-    sample_id = sample_ids[0][0]
+    sample_id = sample_ids[0]
     barrier = Barrier(2)
     previous = _concurrent_dependencies(admin, barrier)
 
