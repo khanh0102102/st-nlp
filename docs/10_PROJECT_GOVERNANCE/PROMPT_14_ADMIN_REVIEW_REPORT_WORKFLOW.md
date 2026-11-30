@@ -53,5 +53,17 @@ No migration was required. PostgreSQL trigger/constraint guards continue to requ
 
 PostgreSQL integration coverage includes valid review, Citizen denial, invalid category, cross-report prediction, stale review snapshot, concurrent requests, rollback, review history, append-only persistence, complete workflow state/role matrix, stale status and status rollback. Frontend tests cover precondition payloads, CSRF, confirmation and conflict refresh.
 
-**CI status:** pending final push and pull-request workflows on this branch.
+## 5. Final Docker CI evidence
+
+Final tested code/test commit: `98822cea187695c18d890150193039794d10137c`.
+
+- Push workflow [#348](https://github.com/khanh0102102/st-nlp/actions/runs/46370758006): SUCCESS.
+- Pull-request workflow [#349](https://github.com/khanh0102102/st-nlp/actions/runs/46370765028): SUCCESS.
+- Frontend Docker image: strict type-check and ESLint PASS; 19 test files / 128 tests passed.
+- Backend PostgreSQL/API suite: 172 passed, 1 skipped, 10 warnings.
+- CPU neural test image: 8 passed.
+- Fresh Alembic upgrade, downgrade and re-upgrade, exact 11-category seed verification, ML trainer CLI smoke, Docker Compose startup and frontend/API health, liveness and readiness checks: PASS.
+- Tests verify one concurrent review wins (201) while the stale request gets 409; failed review/status transactions roll back; existing Prediction and append-only history remain unchanged.
+
+Automated CI validates the application and PostgreSQL test environment. Manual acceptance with an active production model and real staff accounts remains a separate deployment-level activity. FR-ADM-03 therefore remains PARTIAL until a successful real-model prediction is reviewed in the deployed environment.
 
