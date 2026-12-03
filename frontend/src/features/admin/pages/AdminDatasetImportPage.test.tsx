@@ -75,6 +75,7 @@ const importResponse = {
       imported_sample_count: 1,
       source_type_counts: { CSV_IMPORT: 1 },
       result: "COMMITTED",
+      validation_result: "PASSED",
       format_version: "stnlp-dataset-csv-v1"
     },
     dataset_status: "DRAFT",
