@@ -160,3 +160,57 @@ Endpoint quản lý Dataset yêu cầu permission dataset.manage tại Backend. 
 - This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
 
 Việc CI xanh xác minh API/validation mechanics trên PostgreSQL fixtures, không chứng minh đã có Dataset thật được chủ dự án duyệt, provenance/license đã được xác minh, hoặc mô hình đạt chất lượng nghiệp vụ.
+
+
+## 14. CSV import contract và provenance (Prompt 18)
+
+CSV import thêm dữ liệu vào một Dataset version hiện có; không tạo Dataset/version mới, không tự gán nhãn, không chuyển split và không thay thế Dataset CRUD/validation của Prompt 17.
+
+### 14.1. Header và encoding
+
+text_content là header bắt buộc. Các header tùy chọn, nếu có, phải dùng đúng tên và đúng chữ hoa/thường:
+
+| Header CSV | Ánh xạ DatasetSample | Quy tắc |
+|---|---|---|
+| text_content | text_content | Bắt buộc; không rỗng/whitespace-only; tối đa theo cấu hình (mặc định 20.000 ký tự) |
+| category_code | Tra incident_categories.category_code rồi lưu category_id | Chỉ category active; không nhận category_id từ CSV |
+| split | split | Chỉ TRAIN, VALIDATION, TEST; không tự phân chia |
+| labeling_status | labeling_status | LABELED, UNLABELED, NEEDS_REVIEW, INSUFFICIENT_INFORMATION |
+| source_type | source_type | Tối đa 40 ký tự; mặc định CSV_IMPORT nếu thiếu/rỗng |
+| source_report_id | source_report_id | UUID; phải đi cùng source_review_id |
+| source_review_id | source_review_id | UUID; phải đi cùng source_report_id |
+| label_guideline_version | label_guideline_version | Tối đa 40 ký tự; được lưu nguyên giá trị, không tự xác nhận guideline đã được phê duyệt |
+
+Không hỗ trợ header khác, header trùng, header rỗng hoặc header thiếu trường bắt buộc; tổng số cột tối đa 8. CSV dùng dấu phẩy, tuân theo quoting của CSV reader; mỗi record phải có số cột khớp header. Hệ thống chỉ hỗ trợ UTF-8 và UTF-8 có BOM; không tự đoán encoding.
+
+Giá trị null của trường tùy chọn: ô trống hoặc đúng chuỗi \N. Ô chỉ có whitespace được xem là null. Giá trị không rỗng của category/status/split/source identifiers không được trim hoặc sửa tự động; giá trị khác quy ước bị từ chối. text_content được xử lý theo semantics đã có của DatasetSample API (trim whitespace biên trước khi lưu/fingerprint). Dòng vật lý trống được bỏ qua; dòng record sai số cột bị báo lỗi theo dòng.
+
+### 14.2. Quy tắc label, split và provenance nguồn
+
+- Nếu labeling_status bị bỏ trống: dùng đúng quy tắc Prompt 17 — có category active thì LABELED; không có category thì UNLABELED.
+- LABELED bắt buộc có category active và split. Các trạng thái không phải LABELED không được có category và không được gán split; không tự đổi split hoặc nhãn.
+- Category code được tra chính xác trong catalog active gồm 11 mã chuẩn. Không đoán category.
+- source_report_id và source_review_id phải cùng được cung cấp hoặc cùng null. Khi có cả hai, Backend tái sử dụng validation của Prompt 17: report/review phải tồn tại, review phải thuộc report, selected category của review phải khớp category sample, và text phải bằng reports.raw_content bất biến. Mọi sai lệch bị báo theo dòng/cột.
+- Fingerprint dùng duy nhất app.ml.preprocessing.text_fingerprint / normalize_text hiện hữu. Duplicate giữa file hoặc với sample trong cùng Dataset bị từ chối, không xóa âm thầm.
+- Các kiểm tra này không xác nhận license, consent, quyền tái sử dụng, PII/anonymization hoặc chất lượng adjudication. TBD-010 phải được giải quyết trước khi dùng dữ liệu thật hoặc huấn luyện.
+
+### 14.3. Giới hạn và giao thức preview/import
+
+Mặc định: file tối đa 5 MiB, tối đa 10.000 data records, text_content tối đa 20.000 ký tự, preview tối đa 20 dòng, preview token sống 30 phút. Các giới hạn được cấu hình qua DATASET_CSV_* và được kiểm tra tại Backend. File phải có extension .csv, payload phải là UTF-8 CSV hợp lệ và không chứa NUL/control character không hỗ trợ. MIME do client khai báo không được xem là bằng chứng nội dung. Ô CSV được xử lý như text; không thực thi công thức/macro.
+
+1. Chọn Dataset DRAFT/READY/VALIDATING và file.
+2. Preview chỉ parse/validate, không insert sample. Lỗi trả line_number, column, code, message; API trả tối đa 500 lỗi đầu và tổng số lỗi.
+3. Chỉ confirm khi preview không có dòng bị từ chối. Confirm yêu cầu upload lại cùng byte file và signed token.
+4. Token HMAC gắn với user, Dataset ID/version, label schema, SHA-256 file và row count; hết hạn hoặc file/version/user khác trả 409.
+5. Confirm khóa hàng Dataset trước (cùng lock order Dataset → DatasetSample Prompt 17), kiểm tra frozen state, chạy lại toàn bộ validation và commit tất cả sample + statistics + invalidate READY + import receipt trong một transaction. Bất kỳ lỗi nào rollback toàn bộ.
+6. Retry cùng file/Dataset dùng idempotency key từ Dataset ID + file SHA-256. Receipt đã tồn tại được trả lại; request đồng thời được tuần tự hóa bằng parent Dataset row lock.
+
+Import vào Dataset READY làm Dataset quay về DRAFT; cần validate lại trước freeze. Dataset FROZEN/ARCHIVED không nhận import. HTTP request được giới hạn cho file nhỏ theo cấu hình; file lớn hơn cần quyết định worker/orchestration có durable queue riêng, không dùng BackgroundTasks và không nằm trong Prompt 18.
+
+### 14.4. Receipt và giới hạn provenance hiện tại
+
+Không có schema migration, import-history table hay cột mới. Receipt của import thành công được thêm vào datasets.provenance_summary.csv_imports (giữ tối đa 100 receipt gần nhất), gồm import ID, idempotency key, người import, thời gian, Dataset/version, filename, encoding, file SHA-256, tổng/hợp lệ/từ chối, số sample ghi nhận, phân bố source_type và kết quả commit. dataset_samples vẫn giữ các provenance field sẵn có.
+
+Receipt không tạo liên kết import_id trên từng DatasetSample vì schema hiện tại không có cột này; không thể chứng minh một sample riêng thuộc receipt nào chỉ từ row sample. Preview/reject events đi qua audit JSONL local hiện hữu, không phải durable production audit; không có lịch sử từ chối bền vững sau khi log local bị mất. Không lưu file CSV trong public/permanent storage; chỉ lưu receipt metadata và SHA-256. Nếu cần truy xuất file gốc, per-row import_id, retention bền vững hay rejected-import history, cần quyết định/phê duyệt riêng và đánh giá schema/audit sink, không tự thêm bảng thứ 13.
+
+CSV import không đánh dấu sample/Dataset là approved. Dataset acceptance vẫn cần provenance/quyền sử dụng được con người xác nhận theo Dataset Specification và TBD-010.

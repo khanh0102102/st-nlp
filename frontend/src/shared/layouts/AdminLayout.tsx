@@ -38,7 +38,7 @@ const ADMIN_NAVIGATION: readonly AdminNavItem[] = [
     label: "Bộ dữ liệu",
     path: ROUTE_PATHS.adminDatasets,
     description: "Quản lý dữ liệu huấn luyện",
-    roles: ["ADMIN"],
+    roles: ["RECEIVER", "ADMIN"],
     icon: "▦"
   },
   {

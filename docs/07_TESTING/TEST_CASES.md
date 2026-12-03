@@ -442,3 +442,44 @@ Authorization test note: TC-DATA-022 và TC-DATA-025..028 phải chạy trong Do
 - This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
 
 Additional auth semantics verified in the same backend suite: SUSPENDED/DISABLED account is rejected with 403; an ACTIVE account whose session_version was revoked remains 401. Database enum does not contain an INACTIVE literal.
+
+
+## Prompt 18 — Dataset CSV Import test inventory
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-DATA-CSV-001 | CSV UTF-8 và UTF-8 BOM | Parse đúng, SHA-256 theo đúng byte file |
+| TC-DATA-CSV-002 | File rỗng, NUL/binary, encoding sai/control character | Từ chối an toàn |
+| TC-DATA-CSV-003 | Thiếu header, header trùng/blank/unknown/whitespace sai | Từ chối kèm lỗi file/header |
+| TC-DATA-CSV-004 | Sai số cột hoặc sai quoting | Lỗi theo physical line, không import |
+| TC-DATA-CSV-005 | File vượt byte limit hoặc row limit | 413, không ghi dữ liệu |
+| TC-DATA-CSV-006 | Text rỗng/quá dài, header field sai giới hạn | Báo dòng/cột, không commit |
+| TC-DATA-CSV-007 | Category sai/inactive hoặc labeling_status sai | Báo category/status; không đoán nhãn |
+| TC-DATA-CSV-008 | Split sai, LABELED thiếu split, non-LABELED có split | Từ chối; không tự sửa split |
+| TC-DATA-CSV-009 | Duplicate normalized fingerprint trong file hoặc đã tồn tại | Báo lỗi duplicate; không âm thầm bỏ sample |
+| TC-DATA-CSV-010 | source_report/source_review sai, không tồn tại hoặc không khớp | Từ chối source provenance |
+| TC-DATA-CSV-011 | Preview hợp lệ | Trả preview/errors/token; không insert DatasetSample |
+| TC-DATA-CSV-012 | Confirm thành công | Tất cả sample + statistics + receipt commit trong transaction |
+| TC-DATA-CSV-013 | Lỗi giữa transaction | Rollback toàn bộ sample và receipt |
+| TC-DATA-CSV-014 | Retry cùng file/Dataset | Trả receipt hiện có, không insert duplicate |
+| TC-DATA-CSV-015 | Hai request import cùng lúc | Parent Dataset lock tuần tự hóa; chỉ một commit/receipt |
+| TC-DATA-CSV-016 | Dataset FROZEN/ARCHIVED | 409, không ghi sample |
+| TC-DATA-CSV-017 | Anonymous/không có dataset.manage | 401/403; không xử lý import |
+| TC-DATA-CSV-018 | READY Dataset nhận import | Commit làm READY invalidated về DRAFT |
+
+Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollback, statistics, provenance JSONB và concurrent idempotency. Frontend tests phải xác minh chọn file không upload, preview phải do người dùng gọi rõ ràng và confirm không hiện nếu có row errors.
+
+
+### Prompt 18 — final Docker CI evidence
+
+- Exact code/test PR head: `0fd610dbb59cc8814ad1b0cc001650eab4f49885`.
+- GitHub Actions pull_request run [#597 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47086717520); push run [#596 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47086710331).
+- Frontend type-check/lint; 22 test files and 147 tests passed.
+- PostgreSQL/backend integration + full backend suite: 233 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- Docker Compose validation and all application/test images built; migrations/seed verified exactly 11 category codes.
+- ML trainer CLI smoke, stack startup, frontend/API health, API liveness/readiness and CI cleanup passed.
+- This validates code against synthetic fixtures; it does not prove real-data licensing, consent, PII/privacy review, adjudication, or model quality.
+
+
+| TC-DATA-CSV-019 | Multipart request không có Content-Length | 411 trước multipart parsing; body không được spool vào temporary upload file |

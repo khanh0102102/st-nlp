@@ -5,15 +5,17 @@ import json
 import logging
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api.dependencies import get_db, require_permissions
+from app.core.config import get_settings
 from app.core.permissions import DATASET_MANAGE
 from app.db.models import (
     Dataset,
@@ -26,6 +28,14 @@ from app.db.models import (
 from app.db.seed import CATEGORIES
 from app.infrastructure.audit import append_audit_event
 from app.ml.preprocessing import text_fingerprint
+from app.services.dataset_csv import (
+    DatasetCsvInputError,
+    ParsedDatasetCsv,
+    create_dataset_csv_preview_token,
+    dataset_csv_idempotency_key,
+    parse_dataset_csv,
+    verify_dataset_csv_preview_token,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin/datasets", tags=["dataset management"])
@@ -524,6 +534,11 @@ def create_dataset(
     session: Session = Depends(get_db),
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
+    if payload.provenance_summary and "csv_imports" in payload.provenance_summary:
+        raise HTTPException(
+            status_code=422,
+            detail="csv_imports is server-managed import provenance and cannot be supplied by clients.",
+        )
     dataset = Dataset(
         dataset_name=payload.dataset_name.strip(),
         version_label=payload.version_label.strip(),
@@ -568,7 +583,22 @@ def update_dataset(
     if "split_config_json" in payload.model_fields_set:
         dataset.split_config_json = payload.split_config_json
     if "provenance_summary" in payload.model_fields_set:
-        dataset.provenance_summary = payload.provenance_summary
+        submitted_summary = payload.provenance_summary or {}
+        if "csv_imports" in submitted_summary:
+            raise HTTPException(
+                status_code=422,
+                detail="csv_imports is server-managed import provenance and cannot be overwritten.",
+            )
+        current_summary = dataset.provenance_summary or {}
+        preserved_imports = (
+            current_summary.get("csv_imports", [])
+            if isinstance(current_summary, dict)
+            else []
+        )
+        dataset.provenance_summary = {
+            **submitted_summary,
+            **({"csv_imports": preserved_imports} if preserved_imports else {}),
+        }
     if payload.model_fields_set & {"dataset_name", "split_config_json", "provenance_summary"}:
         _invalidate_dataset_validation(dataset)
     _commit_or_conflict(session, "Dataset metadata conflicts with an existing version.")
@@ -923,4 +953,777 @@ def create_dataset_version(
             "freeze_audit_event_recorded": frozen_recorded,
             "version_audit_event_recorded": version_recorded,
         },
+    }
+
+
+# CSV import contract: text_content is required; all other DatasetSample
+# provenance columns are optional and remain mapped to the existing schema.
+CSV_FIELD_MAX_LENGTHS = {
+    "category_code": 50,
+    "split": 20,
+    "labeling_status": 40,
+    "source_type": 40,
+    "source_report_id": 36,
+    "source_review_id": 36,
+    "label_guideline_version": 40,
+}
+
+
+def _csv_optional_value(value: str | None) -> str | None:
+    if value is None or value == "" or value == r"\N":
+        return None
+    if not value.strip():
+        return None
+    # Keep nonblank values exact so padded category/status/split values fail
+    # validation instead of being silently corrected.
+    return value
+
+
+def _validate_dataset_csv_rows(
+    session: Session,
+    dataset: Dataset,
+    parsed: ParsedDatasetCsv,
+    *,
+    max_field_chars: int,
+) -> tuple[list[dict[str, object]], list[dict[str, object]], int]:
+    """Validate CSV rows using the same Prompt 17 label/source/fingerprint rules."""
+    errors: list[dict[str, object]] = [
+        dict(item) for item in parsed.structural_errors
+    ]
+    errors_by_line: dict[int, list[dict[str, object]]] = {}
+    for item in errors:
+        line = item.get("line_number")
+        if isinstance(line, int):
+            errors_by_line.setdefault(line, []).append(item)
+
+    existing_texts = session.scalars(
+        select(DatasetSample.text_content).where(
+            DatasetSample.dataset_id == dataset.id
+        )
+    ).all()
+    existing_fingerprints: set[str] = set()
+    for existing_text in existing_texts:
+        try:
+            existing_fingerprints.add(_fingerprint(existing_text))
+        except ValueError:
+            continue
+
+    prepared: list[dict[str, object]] = []
+    incoming_fingerprints: dict[str, list[int]] = {}
+
+    def add_error(
+        line_number: int,
+        column: str | None,
+        code: str,
+        message: str,
+    ) -> None:
+        item: dict[str, object] = {
+            "line_number": line_number,
+            "column": column,
+            "code": code,
+            "message": message,
+        }
+        errors.append(item)
+        errors_by_line.setdefault(line_number, []).append(item)
+
+    for row in parsed.rows:
+        line_number = row.line_number
+        values = row.values
+        row_has_error = False
+
+        for field_name, field_limit in CSV_FIELD_MAX_LENGTHS.items():
+            if len(values.get(field_name, "")) > field_limit:
+                add_error(
+                    line_number,
+                    field_name,
+                    "FIELD_TOO_LONG",
+                    f"Trường {field_name} vượt giới hạn {field_limit} ký tự.",
+                )
+                row_has_error = True
+
+        text_content = values.get("text_content", "").strip()
+        if not text_content:
+            add_error(
+                line_number,
+                "text_content",
+                "TEXT_REQUIRED",
+                "Nội dung text không được rỗng hoặc chỉ chứa khoảng trắng.",
+            )
+            row_has_error = True
+        elif len(text_content) > max_field_chars:
+            add_error(
+                line_number,
+                "text_content",
+                "FIELD_TOO_LONG",
+                f"text_content vượt giới hạn {max_field_chars} ký tự.",
+            )
+            row_has_error = True
+
+        category_code = _csv_optional_value(values.get("category_code"))
+        split = _csv_optional_value(values.get("split"))
+        labeling_status = _csv_optional_value(values.get("labeling_status"))
+        source_type = _csv_optional_value(values.get("source_type")) or "CSV_IMPORT"
+        source_report_text = _csv_optional_value(values.get("source_report_id"))
+        source_review_text = _csv_optional_value(values.get("source_review_id"))
+        label_guideline_version = _csv_optional_value(
+            values.get("label_guideline_version")
+        )
+
+        if labeling_status is not None and labeling_status not in LABEL_STATUSES:
+            add_error(
+                line_number,
+                "labeling_status",
+                "INVALID_LABELING_STATUS",
+                "labeling_status không thuộc các giá trị được hỗ trợ.",
+            )
+            row_has_error = True
+        if split is not None and split not in SPLITS:
+            add_error(
+                line_number,
+                "split",
+                "INVALID_SPLIT",
+                "split chỉ nhận TRAIN, VALIDATION hoặc TEST.",
+            )
+            row_has_error = True
+
+        category: IncidentCategory | None = None
+        label_state = labeling_status or (
+            "LABELED" if category_code is not None else "UNLABELED"
+        )
+        if not row_has_error:
+            try:
+                # This is the exact Prompt 17 label rule: a category with an
+                # omitted labeling_status defaults to LABELED.
+                category, label_state = _resolve_label(
+                    session, category_code, labeling_status
+                )
+            except HTTPException:
+                add_error(
+                    line_number,
+                    "category_code",
+                    "INVALID_OR_INACTIVE_CATEGORY",
+                    "category_code không tồn tại, không active hoặc không khớp labeling_status.",
+                )
+                row_has_error = True
+
+        if not row_has_error:
+            if label_state == "LABELED" and split is None:
+                add_error(
+                    line_number,
+                    "split",
+                    "LABELED_SPLIT_REQUIRED",
+                    "Sample LABELED phải có split.",
+                )
+                row_has_error = True
+            elif label_state != "LABELED" and split is not None:
+                add_error(
+                    line_number,
+                    "split",
+                    "UNLABELED_SPLIT_FORBIDDEN",
+                    "Sample chưa được gán nhãn không được gán split.",
+                )
+                row_has_error = True
+
+        source_report_id: UUID | None = None
+        source_review_id: UUID | None = None
+        if (source_report_text is None) != (source_review_text is None):
+            add_error(
+                line_number,
+                "source_review_id",
+                "SOURCE_PAIR_REQUIRED",
+                "source_report_id và source_review_id phải được cung cấp cùng nhau.",
+            )
+            row_has_error = True
+
+        if source_report_text is not None:
+            try:
+                source_report_id = UUID(source_report_text)
+            except ValueError:
+                add_error(
+                    line_number,
+                    "source_report_id",
+                    "INVALID_UUID",
+                    "source_report_id phải là UUID hợp lệ.",
+                )
+                row_has_error = True
+        if source_review_text is not None:
+            try:
+                source_review_id = UUID(source_review_text)
+            except ValueError:
+                add_error(
+                    line_number,
+                    "source_review_id",
+                    "INVALID_UUID",
+                    "source_review_id phải là UUID hợp lệ.",
+                )
+                row_has_error = True
+
+        fingerprint: str | None = None
+        if text_content:
+            try:
+                fingerprint = _fingerprint(text_content)
+            except ValueError:
+                add_error(
+                    line_number,
+                    "text_content",
+                    "INVALID_TEXT",
+                    "Không thể tạo fingerprint cho text_content.",
+                )
+                row_has_error = True
+
+        if fingerprint is not None:
+            incoming_fingerprints.setdefault(fingerprint, []).append(line_number)
+            if fingerprint in existing_fingerprints:
+                add_error(
+                    line_number,
+                    "text_content",
+                    "DUPLICATE_EXISTING_SAMPLE",
+                    "Normalized fingerprint đã tồn tại trong Dataset.",
+                )
+                row_has_error = True
+
+        if source_report_id is not None and source_review_id is not None:
+            try:
+                # Validate existence, report/review pairing, selected category
+                # and exact immutable source report text even for unlabeled rows.
+                _validate_sample_source(
+                    session,
+                    source_report_id=source_report_id,
+                    source_review_id=source_review_id,
+                    category=category,
+                    text_content=text_content,
+                )
+            except HTTPException as exc:
+                detail = (
+                    exc.detail
+                    if isinstance(exc.detail, str)
+                    else "Nguồn report/review không hợp lệ."
+                )
+                add_error(
+                    line_number,
+                    "source_review_id",
+                    "SOURCE_PROVENANCE_MISMATCH",
+                    detail,
+                )
+                row_has_error = True
+
+        if not row_has_error and fingerprint is not None:
+            prepared.append(
+                {
+                    "line_number": line_number,
+                    "text_content": text_content,
+                    "category_id": category.id if category else None,
+                    "category_code": category.category_code if category else None,
+                    "labeling_status": label_state,
+                    "split": split,
+                    "source_type": source_type,
+                    "source_report_id": source_report_id,
+                    "source_review_id": source_review_id,
+                    "text_fingerprint": fingerprint,
+                    "label_guideline_version": label_guideline_version,
+                }
+            )
+
+    for line_numbers in incoming_fingerprints.values():
+        if len(line_numbers) > 1:
+            for line_number in line_numbers:
+                add_error(
+                    line_number,
+                    "text_content",
+                    "DUPLICATE_IN_FILE",
+                    "Normalized fingerprint xuất hiện nhiều lần trong cùng file CSV.",
+                )
+
+    if not parsed.rows and not parsed.structural_errors:
+        errors.append(
+            {
+                "line_number": 2,
+                "column": "text_content",
+                "code": "NO_DATA_ROWS",
+                "message": "CSV phải có ít nhất một dòng dữ liệu.",
+            }
+        )
+
+    bad_lines = set(errors_by_line)
+    valid_rows = sum(1 for row in parsed.rows if row.line_number not in bad_lines)
+    prepared = [
+        row for row in prepared if row["line_number"] not in bad_lines
+    ]
+    return prepared, errors, valid_rows
+
+
+def _dataset_csv_history(dataset: Dataset) -> list[dict[str, object]]:
+    summary = dataset.provenance_summary or {}
+    if not isinstance(summary, dict):
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset provenance metadata is malformed; import is blocked.",
+        )
+    history = summary.get("csv_imports", [])
+    if not isinstance(history, list) or any(not isinstance(item, dict) for item in history):
+        raise HTTPException(
+            status_code=409,
+            detail="Dataset CSV import history is malformed; import is blocked.",
+        )
+    return history
+
+
+async def _read_dataset_csv_upload_async(file: StarletteUploadFile, max_file_bytes: int) -> bytes:
+    try:
+        content = await file.read(max_file_bytes + 1)
+    finally:
+        await file.close()
+    if len(content) > max_file_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail={"message": "CSV file exceeds the configured size limit.", "max_file_bytes": max_file_bytes},
+        )
+    return content
+
+
+async def _extract_dataset_csv_multipart(
+    request: Request,
+    *,
+    max_file_bytes: int,
+    require_preview_token: bool,
+) -> tuple[bytes, str | None, str | None]:
+    # The permission dependency has already run before this endpoint body.
+    # Parse multipart manually so unauthorised callers do not trigger file parsing.
+    content_length = request.headers.get("content-length")
+    if content_length is None:
+        raise HTTPException(
+            status_code=411,
+            detail="Content-Length is required for bounded CSV uploads.",
+        )
+    try:
+        request_size = int(content_length)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid Content-Length header.") from None
+    if request_size > max_file_bytes + 64 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail={"message": "CSV request exceeds the configured size limit.", "max_file_bytes": max_file_bytes},
+        )
+
+    form = await request.form(max_files=1, max_fields=1)
+    expected_fields = {"file", "preview_token"} if require_preview_token else {"file"}
+    items = form.multi_items()
+    if len(items) != len(expected_fields) or {key for key, _ in items} != expected_fields:
+        await form.close()
+        raise HTTPException(
+            status_code=422,
+            detail="Multipart request must contain exactly one file and the required form fields.",
+        )
+
+    upload = form.get("file")
+    preview_token_value = form.get("preview_token")
+    if not isinstance(upload, StarletteUploadFile):
+        await form.close()
+        raise HTTPException(status_code=422, detail="Multipart field 'file' must be a CSV upload.")
+    if require_preview_token and not isinstance(preview_token_value, str):
+        await form.close()
+        raise HTTPException(status_code=422, detail="Multipart field 'preview_token' is required.")
+
+    filename = upload.filename
+    try:
+        content = await _read_dataset_csv_upload_async(upload, max_file_bytes)
+        return (
+            content,
+            preview_token_value if isinstance(preview_token_value, str) else None,
+            filename,
+        )
+    finally:
+        await form.close()
+
+
+@router.post(
+    "/{dataset_id}/imports/csv/preview",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                }
+            },
+        }
+    },
+)
+async def preview_dataset_csv_import(
+    dataset_id: UUID,
+    request: Request,
+    session: Session = Depends(get_db),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
+):
+    settings = get_settings()
+    content, _, filename = await _extract_dataset_csv_multipart(
+        request,
+        max_file_bytes=settings.dataset_csv_max_file_bytes,
+        require_preview_token=False,
+    )
+    try:
+        parsed = parse_dataset_csv(
+            content,
+            filename,
+            max_file_bytes=settings.dataset_csv_max_file_bytes,
+            max_rows=settings.dataset_csv_max_rows,
+        )
+    except DatasetCsvInputError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"message": "CSV file validation failed.", "errors": exc.errors},
+        ) from exc
+
+    dataset = session.get(Dataset, dataset_id)
+    if dataset is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    idempotency_key = dataset_csv_idempotency_key(dataset.id, parsed.file_sha256)
+    previous_receipt = next(
+        (
+            item
+            for item in _dataset_csv_history(dataset)
+            if item.get("idempotency_key") == idempotency_key
+        ),
+        None,
+    )
+    if previous_receipt is not None:
+        replay_rows = int(previous_receipt.get("total_rows", 0))
+        replay_token = create_dataset_csv_preview_token(
+            settings.secret_key.get_secret_value(),
+            dataset.id,
+            staff.id,
+            dataset.version_label,
+            dataset.label_schema_version,
+            parsed.file_sha256,
+            replay_rows,
+        )
+        recorded = _audit(
+            request,
+            staff,
+            "dataset.csv_import_replay_detected",
+            "dataset",
+            dataset.id,
+            details={
+                "file_sha256": parsed.file_sha256,
+                "idempotency_key": idempotency_key,
+                "import_id": previous_receipt.get("import_id"),
+            },
+        )
+        preview_rows = [
+            {"line_number": row.line_number, **row.values}
+            for row in parsed.rows[: settings.dataset_csv_preview_rows]
+        ]
+        return {
+            "data": {
+                "dataset_id": str(dataset.id),
+                "dataset_version": dataset.version_label,
+                "filename": parsed.filename,
+                "file_sha256": parsed.file_sha256,
+                "encoding": parsed.encoding,
+                "total_rows": replay_rows,
+                "valid_rows": int(previous_receipt.get("valid_rows", 0)),
+                "rejected_rows": int(previous_receipt.get("rejected_rows", 0)),
+                "valid": True,
+                "can_import": False,
+                "already_imported": True,
+                "existing_import": previous_receipt,
+                "preview_rows": preview_rows,
+                "errors": [],
+                "error_count": 0,
+                "errors_truncated": False,
+                "preview_token": replay_token,
+                "idempotency_key": idempotency_key,
+            },
+            "meta": {
+                "max_file_bytes": settings.dataset_csv_max_file_bytes,
+                "max_rows": settings.dataset_csv_max_rows,
+                "preview_rows": settings.dataset_csv_preview_rows,
+                "audit_event_recorded": recorded,
+            },
+        }
+
+    if dataset.dataset_status in {"FROZEN", "ARCHIVED"}:
+        raise HTTPException(status_code=409, detail="Frozen or archived datasets are read-only.")
+
+    prepared, errors, valid_rows = _validate_dataset_csv_rows(
+        session,
+        dataset,
+        parsed,
+        max_field_chars=settings.dataset_csv_max_field_chars,
+    )
+    total_rows = len(parsed.rows) + len(parsed.structural_errors)
+    rejected_rows = max(0, total_rows - valid_rows)
+    idempotency_key = dataset_csv_idempotency_key(dataset.id, parsed.file_sha256)
+    token = create_dataset_csv_preview_token(
+        settings.secret_key.get_secret_value(),
+        dataset.id,
+        staff.id,
+        dataset.version_label,
+        dataset.label_schema_version,
+        parsed.file_sha256,
+        total_rows,
+    )
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.csv_import_previewed",
+        "dataset",
+        dataset.id,
+        details={
+            "file_sha256": parsed.file_sha256,
+            "total_rows": total_rows,
+            "valid_rows": valid_rows,
+            "rejected_rows": rejected_rows,
+            "idempotency_key": idempotency_key,
+        },
+        outcome="SUCCEEDED" if rejected_rows == 0 and valid_rows > 0 else "REJECTED",
+    )
+    preview_rows = [
+        {"line_number": row.line_number, **row.values}
+        for row in parsed.rows[: settings.dataset_csv_preview_rows]
+    ]
+    return {
+        "data": {
+            "dataset_id": str(dataset.id),
+            "dataset_version": dataset.version_label,
+            "filename": parsed.filename,
+            "file_sha256": parsed.file_sha256,
+            "encoding": parsed.encoding,
+            "total_rows": total_rows,
+            "valid_rows": valid_rows,
+            "rejected_rows": rejected_rows,
+            "valid": rejected_rows == 0 and valid_rows > 0,
+            "can_import": rejected_rows == 0 and valid_rows > 0,
+            "preview_rows": preview_rows,
+            "errors": errors[:500],
+            "error_count": len(errors),
+            "errors_truncated": len(errors) > 500,
+            "preview_token": token,
+            "idempotency_key": idempotency_key,
+        },
+        "meta": {
+            "max_file_bytes": settings.dataset_csv_max_file_bytes,
+            "max_rows": settings.dataset_csv_max_rows,
+            "preview_rows": settings.dataset_csv_preview_rows,
+            "audit_event_recorded": recorded,
+        },
+    }
+
+
+@router.post(
+    "/{dataset_id}/imports/csv",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file", "preview_token"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "preview_token": {"type": "string"},
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
+async def import_dataset_csv(
+    dataset_id: UUID,
+    request: Request,
+    session: Session = Depends(get_db),
+    staff: User = Depends(require_permissions(DATASET_MANAGE)),
+):
+    settings = get_settings()
+    content, preview_token, filename = await _extract_dataset_csv_multipart(
+        request,
+        max_file_bytes=settings.dataset_csv_max_file_bytes,
+        require_preview_token=True,
+    )
+    assert preview_token is not None
+    try:
+        parsed = parse_dataset_csv(
+            content,
+            filename,
+            max_file_bytes=settings.dataset_csv_max_file_bytes,
+            max_rows=settings.dataset_csv_max_rows,
+        )
+    except DatasetCsvInputError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"message": "CSV file validation failed.", "errors": exc.errors},
+        ) from exc
+
+    dataset = session.scalar(
+        select(Dataset)
+        .where(Dataset.id == dataset_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if dataset is None:
+        raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    total_rows = len(parsed.rows) + len(parsed.structural_errors)
+    token_valid = verify_dataset_csv_preview_token(
+        preview_token,
+        settings.secret_key.get_secret_value(),
+        dataset.id,
+        staff.id,
+        dataset.version_label,
+        dataset.label_schema_version,
+        parsed.file_sha256,
+        total_rows,
+        ttl_seconds=settings.dataset_csv_preview_token_ttl_seconds,
+    )
+    if not token_valid:
+        session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="CSV preview token is invalid, expired, or does not match this file, Dataset version, or user.",
+        )
+
+    idempotency_key = dataset_csv_idempotency_key(dataset.id, parsed.file_sha256)
+    import_history = _dataset_csv_history(dataset)
+    previous_receipt = next(
+        (item for item in import_history if item.get("idempotency_key") == idempotency_key),
+        None,
+    )
+    if previous_receipt is not None:
+        replay_dataset_status = dataset.dataset_status
+        replay_sample_count = dataset.sample_count
+        replay_class_distribution = dataset.class_distribution_json or {}
+        session.rollback()
+        return {
+            "data": {
+                "import": previous_receipt,
+                "dataset_status": replay_dataset_status,
+                "sample_count": replay_sample_count,
+                "class_distribution": replay_class_distribution,
+            },
+            "meta": {"idempotent_replay": True, "audit_event_recorded": False},
+        }
+
+    if dataset.dataset_status in {"FROZEN", "ARCHIVED"}:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="Frozen or archived datasets are read-only.")
+
+    prepared, errors, valid_rows = _validate_dataset_csv_rows(
+        session,
+        dataset,
+        parsed,
+        max_field_chars=settings.dataset_csv_max_field_chars,
+    )
+    rejected_rows = max(0, total_rows - valid_rows)
+    if rejected_rows or not prepared:
+        recorded = _audit(
+            request,
+            staff,
+            "dataset.csv_import_rejected",
+            "dataset",
+            dataset.id,
+            details={
+                "file_sha256": parsed.file_sha256,
+                "idempotency_key": idempotency_key,
+                "total_rows": total_rows,
+                "valid_rows": valid_rows,
+                "rejected_rows": rejected_rows,
+                "error_count": len(errors),
+            },
+            outcome="REJECTED",
+        )
+        session.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "CSV changed or failed validation after preview; no samples were imported.",
+                "total_rows": total_rows,
+                "valid_rows": valid_rows,
+                "rejected_rows": rejected_rows,
+                "errors": errors[:500],
+                "error_count": len(errors),
+                "errors_truncated": len(errors) > 500,
+                "audit_event_recorded": recorded,
+            },
+        )
+
+    imported_at = datetime.now(UTC).isoformat()
+    source_type_counts: dict[str, int] = {}
+    samples: list[DatasetSample] = []
+    for row in prepared:
+        source_type = str(row["source_type"])
+        source_type_counts[source_type] = source_type_counts.get(source_type, 0) + 1
+        samples.append(
+            DatasetSample(
+                dataset_id=dataset.id,
+                text_content=str(row["text_content"]),
+                category_id=row["category_id"],
+                labeling_status=str(row["labeling_status"]),
+                split=row["split"],
+                source_type=source_type,
+                source_report_id=row["source_report_id"],
+                source_review_id=row["source_review_id"],
+                text_fingerprint=str(row["text_fingerprint"]),
+                label_guideline_version=row["label_guideline_version"],
+            )
+        )
+    session.add_all(samples)
+    receipt: dict[str, object] = {
+        "import_id": str(uuid4()),
+        "idempotency_key": idempotency_key,
+        "dataset_id": str(dataset.id),
+        "dataset_version": dataset.version_label,
+        "imported_by": str(staff.id),
+        "imported_at": imported_at,
+        "filename": parsed.filename,
+        "file_sha256": parsed.file_sha256,
+        "encoding": parsed.encoding,
+        "total_rows": total_rows,
+        "valid_rows": valid_rows,
+        "rejected_rows": 0,
+        "imported_sample_count": len(samples),
+        "source_type_counts": source_type_counts,
+        "result": "COMMITTED",
+        "validation_result": "PASSED",
+        "format_version": "stnlp-dataset-csv-v1",
+    }
+    updated_summary = dict(dataset.provenance_summary or {})
+    updated_summary["csv_imports"] = [*import_history[-99:], receipt]
+    dataset.provenance_summary = updated_summary
+    _invalidate_dataset_validation(dataset)
+    _refresh_dataset_stats(session, dataset)
+    _commit_or_conflict(session, "CSV import conflicted with existing Dataset data; no samples were imported.")
+    session.refresh(dataset)
+
+    recorded = _audit(
+        request,
+        staff,
+        "dataset.csv_imported",
+        "dataset",
+        dataset.id,
+        details={
+            "import_id": receipt["import_id"],
+            "idempotency_key": idempotency_key,
+            "file_sha256": parsed.file_sha256,
+            "total_rows": total_rows,
+            "valid_rows": valid_rows,
+            "rejected_rows": 0,
+            "imported_sample_count": len(samples),
+            "dataset_version": dataset.version_label,
+        },
+    )
+    return {
+        "data": {
+            "import": receipt,
+            "dataset_status": dataset.dataset_status,
+            "sample_count": dataset.sample_count,
+            "class_distribution": dataset.class_distribution_json,
+        },
+        "meta": {"idempotent_replay": False, "audit_event_recorded": recorded},
     }

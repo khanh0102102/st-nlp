@@ -14,7 +14,10 @@ import type {
   AdminReportListResponse,
   AdminReportReview,
   AdminReviewCreateRequest,
-  AdminStatusChangeResponse
+  AdminStatusChangeResponse,
+  AdminDatasetListResponse,
+  AdminDatasetCsvPreviewResponse,
+  AdminDatasetCsvImportResponse
 } from "./adminTypes";
 
 function dashboardPath(path: string, filters: AdminDashboardFilters): string {
@@ -28,6 +31,51 @@ function dashboardPath(path: string, filters: AdminDashboardFilters): string {
 }
 
 export const adminApi = {
+  listDatasets(
+    page = 1,
+    pageSize = 100,
+    signal?: AbortSignal
+  ): Promise<AdminDatasetListResponse> {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize)
+    });
+    return apiClient.get<AdminDatasetListResponse>(
+      API_PATHS.admin.datasets + "?" + query.toString(),
+      { signal }
+    );
+  },
+
+  previewDatasetCsvImport(
+    datasetId: string,
+    file: File,
+    signal?: AbortSignal
+  ): Promise<AdminDatasetCsvPreviewResponse> {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    return apiClient.postForm<AdminDatasetCsvPreviewResponse>(
+      API_PATHS.admin.datasetCsvPreview(datasetId),
+      body,
+      { signal }
+    );
+  },
+
+  importDatasetCsv(
+    datasetId: string,
+    file: File,
+    previewToken: string,
+    signal?: AbortSignal
+  ): Promise<AdminDatasetCsvImportResponse> {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    body.append("preview_token", previewToken);
+    return apiClient.postForm<AdminDatasetCsvImportResponse>(
+      API_PATHS.admin.datasetCsvImport(datasetId),
+      body,
+      { signal }
+    );
+  },
+
   listMapReports(
     filters: AdminMapReportFilters,
     page: number,

@@ -1,0 +1,150 @@
+.admin-dataset-import-page {
+  display: grid;
+  gap: 22px;
+}
+
+.dataset-import-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.dataset-import-help,
+.dataset-import-selected-file,
+.dataset-import-warning {
+  color: #526578;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.dataset-import-selected-file {
+  overflow-wrap: anywhere;
+}
+
+.dataset-import-selected-file span {
+  color: #64778a;
+}
+
+.dataset-import-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.dataset-import-metrics > div {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid #dce5ed;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.dataset-import-metrics span,
+.dataset-import-metadata dt {
+  color: #607487;
+  font-size: 0.8rem;
+}
+
+.dataset-import-metrics strong {
+  color: #172b3f;
+  font-size: 1.25rem;
+}
+
+.dataset-import-metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 16px 0;
+}
+
+.dataset-import-metadata > div {
+  min-width: 0;
+}
+
+.dataset-import-metadata dt {
+  margin-bottom: 5px;
+}
+
+.dataset-import-metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dataset-import-metadata code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+.dataset-import-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-top: 16px;
+}
+
+.dataset-import-table-wrap h3,
+.dataset-import-errors h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.dataset-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.dataset-import-table th,
+.dataset-import-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e4ebf1;
+  text-align: left;
+  vertical-align: top;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 420px;
+}
+
+.dataset-import-table th {
+  background: #f4f7fa;
+  color: #53697d;
+  font-weight: 650;
+}
+
+.dataset-import-errors {
+  margin-top: 18px;
+}
+
+.dataset-import-errors .dataset-import-table td:last-child {
+  min-width: 260px;
+}
+
+.dataset-import-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dataset-import-status.is-valid {
+  color: #14613e;
+  background: #e6f5ed;
+}
+
+.dataset-import-status.is-invalid {
+  color: #8b3434;
+  background: #fceaea;
+}
+
+@media (max-width: 760px) {
+  .dataset-import-form-grid,
+  .dataset-import-metrics,
+  .dataset-import-metadata {
+    grid-template-columns: 1fr;
+  }
+}
