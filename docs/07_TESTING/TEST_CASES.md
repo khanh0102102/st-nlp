@@ -472,10 +472,10 @@ Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollbac
 
 ### Prompt 18 — final Docker CI evidence
 
-- Exact code/test PR head: `53716f9989be31fa8bbc1f54d52e528555021df1`.
-- GitHub Actions pull_request run [#571 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082513958); push run [#570 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082503267).
+- Exact code/test PR head: `0fd610dbb59cc8814ad1b0cc001650eab4f49885`.
+- GitHub Actions pull_request run [#597 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47086717520); push run [#596 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47086710331).
 - Frontend type-check/lint; 22 test files and 147 tests passed.
-- PostgreSQL/backend integration + full backend suite: 232 passed, 1 skipped, 10 warnings.
+- PostgreSQL/backend integration + full backend suite: 233 passed, 1 skipped, 10 warnings.
 - Neural CPU tests: 8 passed.
 - Docker Compose validation and all application/test images built; migrations/seed verified exactly 11 category codes.
 - ML trainer CLI smoke, stack startup, frontend/API health, API liveness/readiness and CI cleanup passed.
