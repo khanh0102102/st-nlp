@@ -205,6 +205,8 @@ export interface AdminDatasetCsvPreview {
   rejected_rows: number;
   valid: boolean;
   can_import: boolean;
+  already_imported?: boolean;
+  existing_import?: AdminDatasetCsvImportReceipt;
   preview_rows: Array<Record<string, string | number>>;
   errors: AdminDatasetCsvError[];
   error_count: number;
