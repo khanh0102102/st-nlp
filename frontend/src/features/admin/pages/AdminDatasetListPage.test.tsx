@@ -96,8 +96,10 @@ describe("AdminDatasetListPage", () => {
     renderPage();
     await screen.findByText("Traffic dataset");
     await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
+    await user.type(screen.getByLabelText("Tên Dataset"), "New source");
     await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
 
+    expect(adminApi.createDataset).toHaveBeenCalled();
     expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
     expect(screen.queryByText("Traffic dataset")).toBeNull();
     expect(screen.queryByRole("button", { name: "Tạo Dataset" })).toBeNull();
