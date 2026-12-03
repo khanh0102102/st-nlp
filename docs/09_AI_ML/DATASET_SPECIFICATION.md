@@ -181,7 +181,7 @@ text_content là header bắt buộc. Các header tùy chọn, nếu có, phải
 | source_review_id | source_review_id | UUID; phải đi cùng source_report_id |
 | label_guideline_version | label_guideline_version | Tối đa 40 ký tự; được lưu nguyên giá trị, không tự xác nhận guideline đã được phê duyệt |
 
-Không hỗ trợ header khác, header trùng, header rỗng hoặc header thiếu trường bắt buộc. CSV dùng dấu phẩy, tuân theo quoting của CSV reader; mỗi record phải có số cột khớp header. Hệ thống chỉ hỗ trợ UTF-8 và UTF-8 có BOM; không tự đoán encoding.
+Không hỗ trợ header khác, header trùng, header rỗng hoặc header thiếu trường bắt buộc; tổng số cột tối đa 8. CSV dùng dấu phẩy, tuân theo quoting của CSV reader; mỗi record phải có số cột khớp header. Hệ thống chỉ hỗ trợ UTF-8 và UTF-8 có BOM; không tự đoán encoding.
 
 Giá trị null của trường tùy chọn: ô trống hoặc đúng chuỗi \N. Ô chỉ có whitespace được xem là null. Giá trị không rỗng của category/status/split/source identifiers không được trim hoặc sửa tự động; giá trị khác quy ước bị từ chối. text_content được xử lý theo semantics đã có của DatasetSample API (trim whitespace biên trước khi lưu/fingerprint). Dòng vật lý trống được bỏ qua; dòng record sai số cột bị báo lỗi theo dòng.
 
