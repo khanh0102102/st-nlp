@@ -24,9 +24,9 @@ const sampleDataset = {
   dataset_status: "DRAFT",
   label_schema_version: "stnlp-11-categories-v1",
   sample_count: 12,
-  parent_dataset_id: null,
+  parent_dataset_id: "parent-dataset-1234",
   split_config: {},
-  class_distribution: {},
+  class_distribution: { ROAD_BRIDGE_INFRA_DAMAGE: 8, POWER_LIGHTING: 4 },
   validation_report_uri: null,
   provenance_summary: {},
   created_by: "staff-12345678",
@@ -54,6 +54,8 @@ describe("AdminDatasetListPage", () => {
     expect(screen.getByText("v1")).toBeTruthy();
     expect(screen.getByText("12")).toBeTruthy();
     expect(screen.getByText(/ID · staff-12/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "parent-d" })).toBeTruthy();
+    expect(screen.getByText("ROAD_BRIDGE_INFRA_DAMAGE: 8")).toBeTruthy();
     expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 20, expect.any(AbortSignal), undefined);
   });
 
@@ -95,6 +97,8 @@ describe("AdminDatasetListPage", () => {
       .mockResolvedValueOnce({ data: [], meta: { page: 1, page_size: 20, total: 0 } });
     renderPage();
     expect(await screen.findByText(/Backend từ chối quyền dataset.manage/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tạo Dataset" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Import CSV" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
     expect(await screen.findByText("Chưa có Dataset")).toBeTruthy();
   });
