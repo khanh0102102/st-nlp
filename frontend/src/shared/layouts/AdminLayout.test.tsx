@@ -67,7 +67,7 @@ describe("AdminLayout", () => {
     const receiver = renderAdmin("/admin/reports", ["RECEIVER"]);
     expect(screen.getByRole("link", { name: /Phản ánh/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Bản đồ/ })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Bộ dữ liệu/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Bộ dữ liệu/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Mô hình AI/ })).toBeNull();
     receiver.unmount();
 
