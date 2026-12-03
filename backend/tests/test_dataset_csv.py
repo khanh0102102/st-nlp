@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 from uuid import uuid4
 
 import pytest
@@ -86,10 +88,12 @@ def test_parser_reports_column_count_mismatch_by_line() -> None:
 
 
 def test_parser_sanitizes_filename_and_does_not_evaluate_formula_cells() -> None:
-    formula_csv = (
-        b'text_content\\n'
-        b'"=HYPERLINK(""https://example.invalid"",""click"")"\\n'
-    )
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, lineterminator="\\n")
+    writer.writerow(["text_content"])
+    writer.writerow(['=HYPERLINK("https://example.invalid","click")'])
+    formula_csv = output.getvalue().encode("utf-8")
+
     parsed = parse_dataset_csv(
         formula_csv,
         r"..\\private\\samples.csv",
