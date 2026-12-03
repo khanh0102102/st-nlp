@@ -275,6 +275,9 @@ def test_csv_confirm_rolls_back_all_samples_when_stats_refresh_fails(
     )
     assert category is not None
     content = _csv(f"CSV rollback sample {uuid4().hex}", category.category_code)
+    # Release the fixture savepoint so a failed request can be rolled back
+    # without also removing the user/Dataset used for post-failure assertions.
+    db_session.commit()
     previous = _activate_test_dependencies(db_session, actor)
     try:
         with TestClient(app) as client:
