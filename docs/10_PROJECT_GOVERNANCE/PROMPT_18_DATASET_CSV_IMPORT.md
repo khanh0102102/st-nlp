@@ -55,7 +55,7 @@ Two endpoints:
 - POST /api/v1/admin/datasets/{dataset_id}/imports/csv/preview — multipart file.
 - POST /api/v1/admin/datasets/{dataset_id}/imports/csv — multipart file plus preview_token.
 
-Both are protected by require_permissions(DATASET_MANAGE). Multipart parsing is performed inside the endpoint after permission dependencies resolve; exactly one upload and only the permitted form fields are accepted. The content length is checked before parsing when supplied, then the UploadFile read is bounded to max_file_bytes + 1. The payload must be UTF-8 CSV with valid headers/rows; client MIME is not trusted. The CSV is parsed as text and no formula/macro is evaluated. The file is not written to public or permanent storage.
+Both are protected by require_permissions(DATASET_MANAGE). Multipart parsing is performed inside the endpoint after permission dependencies resolve; exactly one upload and only the permitted form fields are accepted. A Content-Length is required and checked before multipart parsing; the full multipart body is limited to max_file_bytes + 64 KiB. Requests without Content-Length (including unbounded chunked uploads) receive HTTP 411. The UploadFile read is additionally bounded to max_file_bytes + 1. The payload must be UTF-8 CSV with valid headers/rows; client MIME is not trusted. The CSV is parsed as text and no formula/macro is evaluated. The file is not written to public or permanent storage.
 
 Preview is read-only for DatasetSample rows and returns file SHA-256, encoding, counts, bounded preview, row/column errors, idempotency key and a signed preview token. Confirm requires the same bytes. The HMAC token binds the actor, Dataset id/version, label schema version, file SHA-256, record count and issue time. Token expiry or changed actor/Dataset/file is rejected.
 
@@ -80,7 +80,7 @@ Per-row import linkage, durable rejected-import history, retained source files, 
 
 ## 5. Tests added; execution status
 
-Backend parser tests: UTF-8/BOM, exact byte SHA, empty/binary/encoding/control-character rejection, header validation, row/size limits, malformed columns, safe filename, opaque formula cell, null mapping and HMAC/idempotency token expiry.
+Backend parser tests: UTF-8/BOM, exact byte SHA, empty/binary/encoding/control-character rejection, header validation, row/size limits, missing Content-Length rejection before multipart parsing, malformed columns, safe filename, opaque formula cell, null mapping and HMAC/idempotency token expiry.
 
 PostgreSQL integration tests: preview with no writes; successful import and receipt; fingerprint reuse; duplicate inside file and against existing DatasetSample; invalid category/source pair; frozen-state revalidation; transaction rollback; retry by original token and preview receipt recovery; concurrent identical import; permission denial.
 
