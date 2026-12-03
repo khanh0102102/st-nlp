@@ -969,7 +969,7 @@ CSV_FIELD_MAX_LENGTHS = {
 
 
 def _csv_optional_value(value: str | None) -> str | None:
-    if value is None or value == "" or value == r"\\N":
+    if value is None or value == "" or value == r"\N":
         return None
     if not value.strip():
         return None
