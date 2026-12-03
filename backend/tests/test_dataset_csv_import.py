@@ -1,19 +1,21 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 import app.api.datasets as dataset_api
 import app.core.permissions as permission_policy
 from app.api.dependencies import get_current_user, get_db
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
-from app.infrastructure.database import engine
+from app.infrastructure.database import SessionLocal, engine
 from app.main import app
 from app.ml.preprocessing import text_fingerprint
 
@@ -318,3 +320,140 @@ def test_csv_import_permission_denied_before_upload_processing(
         _restore_dependencies(previous)
 
     assert response.status_code == 403
+
+
+def test_importing_existing_normalized_fingerprint_is_rejected_before_write(
+    db_session: Session,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    existing_text = f"Existing normalized sample {uuid4().hex}"
+    db_session.add(
+        DatasetSample(
+            dataset_id=dataset.id,
+            text_content=existing_text,
+            category_id=None,
+            labeling_status="UNLABELED",
+            split=None,
+            source_type="SYNTHETIC_CI",
+            text_fingerprint=text_fingerprint(existing_text),
+        )
+    )
+    db_session.flush()
+    content = _csv(existing_text.upper())
+    previous = _activate_test_dependencies(db_session, actor)
+    try:
+        with TestClient(app) as client:
+            response = _preview(client, dataset.id, content)
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["can_import"] is False
+    assert data["valid_rows"] == 0
+    assert data["rejected_rows"] == 1
+    assert any(item["code"] == "DUPLICATE_EXISTING_SAMPLE" for item in data["errors"])
+    assert db_session.scalar(
+        select(func.count()).select_from(DatasetSample).where(
+            DatasetSample.dataset_id == dataset.id
+        )
+    ) == 1
+
+
+def test_concurrent_identical_imports_commit_once_and_replay_one_receipt() -> None:
+    setup = SessionLocal()
+    try:
+        actor = _create_user(setup)
+        dataset = _create_dataset(setup, actor)
+        category = setup.scalar(
+            select(IncidentCategory)
+            .where(IncidentCategory.is_active.is_(True))
+            .order_by(IncidentCategory.sort_order)
+        )
+        assert category is not None
+        setup.commit()
+        setup.refresh(actor)
+        dataset_id = dataset.id
+        actor_id = actor.id
+        content = _csv(f"Concurrent CSV import {uuid4().hex}", category.category_code)
+        actor_snapshot = actor
+    finally:
+        setup.close()
+
+    barrier = Barrier(2)
+    previous_overrides = app.dependency_overrides.copy()
+    previous_permissions_settings = permission_policy.get_settings
+    previous_dataset_settings = dataset_api.get_settings
+    permission_policy.get_settings = lambda: SimpleNamespace(
+        dataset_manager_user_ids=frozenset({actor_id})
+    )
+    dataset_api.get_settings = lambda: SimpleNamespace(
+        secret_key=SecretStr("dataset-csv-concurrency-test-secret"),
+        dataset_csv_max_file_bytes=1024 * 1024,
+        dataset_csv_max_rows=100,
+        dataset_csv_preview_rows=20,
+        dataset_csv_max_field_chars=20_000,
+        dataset_csv_preview_token_ttl_seconds=1_800,
+    )
+
+    def preview_db():
+        session = SessionLocal()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app.dependency_overrides[get_db] = preview_db
+    app.dependency_overrides[get_current_user] = lambda: actor_snapshot
+    try:
+        with TestClient(app) as client:
+            preview = _preview(client, dataset_id, content)
+        assert preview.status_code == 200, preview.text
+        token = preview.json()["data"]["preview_token"]
+
+        def concurrent_db():
+            session = SessionLocal()
+            try:
+                barrier.wait(timeout=20)
+                yield session
+            finally:
+                session.close()
+
+        app.dependency_overrides[get_db] = concurrent_db
+
+        def send_import():
+            with TestClient(app) as client:
+                return _import(client, dataset_id, content, token)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(lambda _: send_import(), range(2)))
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
+        permission_policy.get_settings = previous_permissions_settings
+        dataset_api.get_settings = previous_dataset_settings
+
+    assert [response.status_code for response in responses] == [200, 200]
+    bodies = [response.json() for response in responses]
+    assert sorted(body["meta"]["idempotent_replay"] for body in bodies) == [False, True]
+    assert len({body["data"]["import"]["import_id"] for body in bodies}) == 1
+
+    verify = SessionLocal()
+    try:
+        count = verify.scalar(
+            select(func.count()).select_from(DatasetSample).where(
+                DatasetSample.dataset_id == dataset_id
+            )
+        )
+        refreshed = verify.get(Dataset, dataset_id)
+        assert count == 1
+        assert refreshed is not None
+        assert len(refreshed.provenance_summary["csv_imports"]) == 1
+        assert refreshed.sample_count == 1
+    finally:
+        verify.execute(delete(DatasetSample).where(DatasetSample.dataset_id == dataset_id))
+        verify.execute(delete(Dataset).where(Dataset.id == dataset_id))
+        verify.execute(delete(User).where(User.id == actor_id))
+        verify.commit()
+        verify.close()
