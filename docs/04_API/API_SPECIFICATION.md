@@ -508,7 +508,7 @@ Hai endpoint mới dùng permission trung tâm dataset.manage giống toàn bộ
 - Header tùy chọn: category_code, split, labeling_status, source_type, source_report_id, source_review_id, label_guideline_version.
 - UTF-8 hoặc UTF-8 BOM, comma delimiter, CSV quoting chuẩn. Header phải đúng chính tả, không trùng, không rỗng, không có header ngoài allow-list và tối đa 8 cột.
 - Optional value null nếu ô trống hoặc literal \N; whitespace-only cũng null. Không tự trim/đoán category, status hoặc split.
-- Giới hạn mặc định: 5 MiB, 10.000 dòng, text 20.000 ký tự, preview 20 dòng, token TTL 30 phút; cấu hình qua DATASET_CSV_MAX_FILE_BYTES, DATASET_CSV_MAX_ROWS, DATASET_CSV_PREVIEW_ROWS, DATASET_CSV_MAX_FIELD_CHARS, DATASET_CSV_PREVIEW_TOKEN_TTL_SECONDS.
+- Upload phải có Content-Length; tổng multipart body bị giới hạn ở file max + 64 KiB trước khi parser chạy. Request thiếu header bị 411. Giới hạn mặc định: 5 MiB, 10.000 dòng, text 20.000 ký tự, preview 20 dòng, token TTL 30 phút; cấu hình qua DATASET_CSV_MAX_FILE_BYTES, DATASET_CSV_MAX_ROWS, DATASET_CSV_PREVIEW_ROWS, DATASET_CSV_MAX_FIELD_CHARS, DATASET_CSV_PREVIEW_TOKEN_TTL_SECONDS.
 - Category/status/split/source pair/fingerprint đều dùng cùng logic Prompt 17. Source report+review phải tồn tại, liên kết đúng nhau, nhãn khớp review và text đúng reports.raw_content.
 
 ### Endpoint
@@ -527,7 +527,7 @@ Confirm response chứa data.import receipt (bao gồm result=COMMITTED và vali
 | 401/403 | Chưa xác thực hoặc thiếu dataset.manage |
 | 404 | Dataset không tồn tại |
 | 409 | Frozen/archived Dataset, token không hợp lệ/hết hạn/không khớp hoặc conflict |
-| 413 | File hoặc số dòng vượt giới hạn |
+| 411 | Upload không có Content-Length (từ chối chunked request không giới hạn) |\n| 413 | File hoặc số dòng vượt giới hạn |
 | 415 | Extension/content/encoding không hỗ trợ |
 | 422 | Header, row, label, split, provenance, duplicate hoặc field validation thất bại |
 
