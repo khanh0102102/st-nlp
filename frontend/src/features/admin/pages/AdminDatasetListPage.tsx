@@ -57,6 +57,8 @@ export function AdminDatasetListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasDatasetAccess, setHasDatasetAccess] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [datasetName, setDatasetName] = useState("");
   const [versionLabel, setVersionLabel] = useState("v1");
@@ -71,8 +73,19 @@ export function AdminDatasetListPage() {
       if (signal?.aborted) return;
       setDatasets(response.data);
       setTotal(response.meta.total);
+      setHasDatasetAccess(true);
+      setAccessDenied(false);
     } catch (error) {
-      if (!signal?.aborted) setLoadError(errorMessage(error));
+      if (!signal?.aborted) {
+        setLoadError(errorMessage(error));
+        if (error instanceof ApiError && error.status === 403) {
+          setHasDatasetAccess(false);
+          setAccessDenied(true);
+          setDatasets([]);
+          setTotal(0);
+          setCreateOpen(false);
+        }
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -98,6 +111,35 @@ export function AdminDatasetListPage() {
       )
     },
     { key: "version", header: "Version", render: (dataset) => dataset.version_label },
+    {
+      key: "parent",
+      header: "Parent version",
+      render: (dataset) => dataset.parent_dataset_id ? (
+        <Link
+          title={dataset.parent_dataset_id}
+          to={ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(dataset.parent_dataset_id)}
+        >
+          {dataset.parent_dataset_id.slice(0, 8)}
+        </Link>
+      ) : "—"
+    },
+    {
+      key: "distribution",
+      header: "Phân bố category",
+      render: (dataset) => {
+        const entries = Object.entries(dataset.class_distribution ?? {});
+        return entries.length > 0 ? (
+          <details className="dataset-distribution-details">
+            <summary>{entries.length} categories</summary>
+            <ul>
+              {entries.map(([code, count]) => (
+                <li key={code}>{code}: {count.toLocaleString("vi-VN")}</li>
+              ))}
+            </ul>
+          </details>
+        ) : "—";
+      }
+    },
     {
       key: "status",
       header: "Trạng thái",
@@ -132,7 +174,7 @@ export function AdminDatasetListPage() {
 
   async function handleCreate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!csrfToken || saving) return;
+    if (!csrfToken || saving || !hasDatasetAccess || accessDenied) return;
     setSaving(true);
     setCreateError(null);
     try {
@@ -143,7 +185,13 @@ export function AdminDatasetListPage() {
       navigate(ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(response.data.id));
     } catch (error) {
       setCreateError(errorMessage(error));
-      if (error instanceof ApiError && error.status === 409) {
+      if (error instanceof ApiError && error.status === 403) {
+        setHasDatasetAccess(false);
+        setAccessDenied(true);
+        setDatasets([]);
+        setTotal(0);
+        setCreateOpen(false);
+      } else if (error instanceof ApiError && error.status === 409) {
         void loadDatasets();
       }
     } finally {
@@ -160,17 +208,21 @@ export function AdminDatasetListPage() {
           <p>Theo dõi các phiên bản Dataset, số mẫu, validation và trạng thái đóng băng.</p>
         </div>
         <div className="dataset-page-actions">
-          <Link className="button button-secondary" to={ROUTE_PATHS.adminDatasets + "/import"}>Import CSV</Link>
-          <button className="button button-primary" type="button" onClick={() => setCreateOpen((value) => !value)}>
-            {createOpen ? "Đóng biểu mẫu" : "Tạo Dataset"}
-          </button>
+          {hasDatasetAccess && !accessDenied ? (
+            <Link className="button button-secondary" to={ROUTE_PATHS.adminDatasets + "/import"}>Import CSV</Link>
+          ) : null}
+          {hasDatasetAccess && !accessDenied ? (
+            <button className="button button-primary" type="button" disabled={loading || !csrfToken} onClick={() => setCreateOpen((value) => !value)}>
+              {createOpen ? "Đóng biểu mẫu" : "Tạo Dataset"}
+            </button>
+          ) : null}
           <button className="button button-secondary" type="button" disabled={loading} onClick={() => void loadDatasets()}>
             Làm mới
           </button>
         </div>
       </header>
 
-      {createOpen ? (
+      {createOpen && hasDatasetAccess && !accessDenied ? (
         <section className="admin-panel dataset-create-panel" aria-labelledby="dataset-create-heading">
           <div className="admin-panel-heading">
             <div><p className="eyebrow">NEW DATASET</p><h2 id="dataset-create-heading">Tạo Dataset</h2></div>
