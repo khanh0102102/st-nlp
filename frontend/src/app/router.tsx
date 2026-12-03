@@ -15,6 +15,7 @@ import { AdminReportListPage } from "../features/admin/pages/AdminReportListPage
 import { AdminReportMapPage } from "../features/admin/pages/AdminReportMapPage";
 import { AdminReportDetailPage } from "../features/admin/pages/AdminReportDetailPage";
 import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
+import { AdminDatasetImportPage } from "../features/admin/pages/AdminDatasetImportPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
 import { AdminLayout } from "../shared/layouts/AdminLayout";
 import { PortalLayout } from "../shared/layouts/PortalLayout";
@@ -124,13 +125,8 @@ export const router = createBrowserRouter([
       {
         path: "datasets/*",
         element: (
-          <RequireRoles allowedRoles={["ADMIN"]}>
-            <AdminSectionPage
-              eyebrow="ADMIN PORTAL / DATA MANAGEMENT"
-              title="Quản lý bộ dữ liệu"
-              description="Quản lý dataset và các mẫu dữ liệu theo phiên bản."
-              apiDescription="API quản lý dataset và samples hiện chỉ cho phép role ADMIN."
-            />
+          <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
+            <AdminDatasetImportPage />
           </RequireRoles>
         )
       },
