@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AdminDatasetImportPage } from "./AdminDatasetImportPage";
@@ -174,7 +174,7 @@ describe("AdminDatasetImportPage", () => {
 
     expect(await screen.findByText("Không thể import")).toBeTruthy();
     expect(screen.getByText("INVALID_OR_INACTIVE_CATEGORY")).toBeTruthy();
-    expect(screen.getByText("category_code")).toBeTruthy();
+    expect(within(screen.getByRole("alert")).getByText("category_code")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Xác nhận import" })).toBeNull();
     expect(adminApi.importDatasetCsv).not.toHaveBeenCalled();
   });
