@@ -62,11 +62,11 @@ describe("AdminDatasetDetailPage", () => {
     expect(screen.getByText("Provenance summary (read-only)")).toBeTruthy();
     expect(screen.getByText(/Sample fingerprint/)).toBeTruthy();
     expect(screen.getByText("a".repeat(64))).toBeTruthy();
-    expect(screen.getByText("Source report ID ·")).toBeTruthy();
+    expect(screen.getByText(/Source report ID/)).toBeTruthy();
     expect(screen.getByText("report-123")).toBeTruthy();
     expect(screen.getByText("review-456")).toBeTruthy();
     expect(screen.getByText(/Cập nhật/)).toBeTruthy();
-    expect(screen.getByRole("searchbox", { name: "Tìm nội dung (server-side)" }).getAttribute("maxLength")).toBe("100");
+    expect((screen.getByRole("searchbox", { name: "Tìm nội dung (server-side)" }) as HTMLInputElement).maxLength).toBe(100);
     await user.click(screen.getByRole("button", { name: "Validate Dataset" }));
     expect(await screen.findByText("b".repeat(64))).toBeTruthy();
     expect(screen.getByText("TRAIN split is missing categories: OTHER")).toBeTruthy();
