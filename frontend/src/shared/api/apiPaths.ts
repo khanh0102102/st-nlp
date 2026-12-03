@@ -22,6 +22,11 @@ export const API_PATHS = {
       `/api/v1/citizen/reports/${encodeURIComponent(reportId)}/attachments`
   },
   admin: {
+    datasets: "/api/v1/admin/datasets",
+    datasetCsvPreview: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/imports/csv/preview`,
+    datasetCsvImport: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/imports/csv`,
     dashboardSummary: "/api/v1/admin/dashboard/summary",
     dashboardCategories: "/api/v1/admin/dashboard/categories",
     categories: "/api/v1/admin/categories",
