@@ -7,7 +7,7 @@
 | Base commit | 243d860eca50b6598c582ca21389241190b51c42 |
 | Working branch | feature/prompt-18-dataset-csv-import |
 | Scope | CSV preview/import and provenance metadata only |
-| Status | Implementation in progress; Docker CI/review pending |
+| Status | PR #23 OPEN; implementation in progress; Docker CI/review pending |
 
 ## 1. Audit and decisions
 
@@ -86,4 +86,4 @@ PostgreSQL integration tests: preview with no writes; successful import and rece
 
 Frontend tests: file selection does not upload; explicit preview; validation errors shown by line/column; confirm is unavailable on invalid preview; successful receipt display.
 
-Execution evidence remains pending until Docker CI reports final results on the PR head. No feature is described as TESTED/VERIFIED before that evidence exists.
+PR #23: https://github.com/khanh0102102/st-nlp/pull/23. Initial Docker CI run #538 failed at the frontend test stage (20 files passed, 2 failed; 145 tests passed, 2 failed); backend, PostgreSQL and ML stages were skipped. The two failed frontend assertions were corrected. The next Docker CI result on the latest PR head is pending. No feature is described as TESTED/VERIFIED before that evidence exists.
