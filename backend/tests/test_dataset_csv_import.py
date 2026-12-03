@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import delete, func, select
@@ -488,3 +490,39 @@ def test_concurrent_identical_imports_commit_once_and_replay_one_receipt() -> No
         verify.execute(delete(User).where(User.id == actor_id))
         verify.commit()
         verify.close()
+
+
+
+def test_csv_multipart_requires_content_length_before_form_parsing() -> None:
+    async def unexpected_receive():
+        raise AssertionError("Multipart body must not be consumed without Content-Length.")
+
+    request = Request(
+        {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "POST",
+            "scheme": "http",
+            "path": "/api/v1/admin/datasets/test/imports/csv/preview",
+            "raw_path": b"/api/v1/admin/datasets/test/imports/csv/preview",
+            "query_string": b"",
+            "root_path": "",
+            "headers": [],
+            "client": ("testclient", 50000),
+            "server": ("testserver", 80),
+        },
+        unexpected_receive,
+    )
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(
+            dataset_api._extract_dataset_csv_multipart(
+                request,
+                max_file_bytes=1024,
+                require_preview_token=False,
+            )
+        )
+
+    assert caught.value.status_code == 411
+
