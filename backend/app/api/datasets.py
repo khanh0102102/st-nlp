@@ -1547,7 +1547,7 @@ async def import_dataset_csv(
     try:
         parsed = parse_dataset_csv(
             content,
-            file.filename,
+            filename,
             max_file_bytes=settings.dataset_csv_max_file_bytes,
             max_rows=settings.dataset_csv_max_rows,
         )
