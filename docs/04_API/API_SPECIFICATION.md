@@ -495,3 +495,40 @@ Lock limitation: Dataset API khóa parent Dataset trước các sample operation
 
 
 Prompt 17 Docker CI evidence: PR #22 head `2f9f2b32c87f20b3192090954493f8ef5572f61c`, pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252). Frontend 145 passed; Backend/PostgreSQL 210 passed / 1 skipped; Neural 8 passed; trainer CLI, Docker startup and frontend/API health checks passed.
+
+
+## Prompt 18 — Dataset CSV preview/import API
+
+Hai endpoint mới dùng permission trung tâm dataset.manage giống toàn bộ Dataset API Prompt 17: session hợp lệ, account ACTIVE, role RECEIVER hoặc ADMIN và UUID trong DATASET_MANAGER_USER_IDS_CSV. Allow-list rỗng vẫn deny-all. Permission ở Backend là nguồn quyết định.
+
+### CSV contract
+
+- Multipart field file chứa .csv.
+- Header bắt buộc duy nhất: text_content.
+- Header tùy chọn: category_code, split, labeling_status, source_type, source_report_id, source_review_id, label_guideline_version.
+- UTF-8 hoặc UTF-8 BOM, comma delimiter, CSV quoting chuẩn. Header phải đúng chính tả, không trùng, không rỗng và không có header ngoài allow-list.
+- Optional value null nếu ô trống hoặc literal \N; whitespace-only cũng null. Không tự trim/đoán category, status hoặc split.
+- Giới hạn mặc định: 5 MiB, 10.000 dòng, text 20.000 ký tự, preview 20 dòng, token TTL 30 phút; cấu hình qua DATASET_CSV_MAX_FILE_BYTES, DATASET_CSV_MAX_ROWS, DATASET_CSV_PREVIEW_ROWS, DATASET_CSV_MAX_FIELD_CHARS, DATASET_CSV_PREVIEW_TOKEN_TTL_SECONDS.
+- Category/status/split/source pair/fingerprint đều dùng cùng logic Prompt 17. Source report+review phải tồn tại, liên kết đúng nhau, nhãn khớp review và text đúng reports.raw_content.
+
+### Endpoint
+
+| Method | Endpoint | Mục đích |
+|---|---|---|
+| POST | /api/v1/admin/datasets/{dataset_id}/imports/csv/preview | Multipart file; parse/validate, trả preview tối đa 20 records, lỗi theo dòng/cột, SHA-256, row counts, idempotency key và signed preview token. Không ghi dataset_samples. |
+| POST | /api/v1/admin/datasets/{dataset_id}/imports/csv | Multipart file + preview_token; khóa Dataset, xác minh token, kiểm tra idempotency/frozen state, revalidate và commit atomically. |
+
+Preview response fields: dataset_id, dataset_version, filename, encoding, file_sha256, total_rows, valid_rows, rejected_rows, can_import, already_imported, existing_import, preview_rows, errors, error_count, errors_truncated, preview_token, idempotency_key. Lỗi tối đa 500 phần tử; tổng số lỗi vẫn được trả.
+
+Confirm response chứa data.import receipt, dataset_status, sample_count, class_distribution và meta.idempotent_replay. Import thành công làm Dataset về DRAFT. Preview lại cùng Dataset + SHA sau khi đã import sẽ trả receipt cũ thay vì tạo sample; confirm retry với token cũ cũng trả receipt idempotent.
+
+| HTTP | Trường hợp |
+|---|---|
+| 401/403 | Chưa xác thực hoặc thiếu dataset.manage |
+| 404 | Dataset không tồn tại |
+| 409 | Frozen/archived Dataset, token không hợp lệ/hết hạn/không khớp hoặc conflict |
+| 413 | File hoặc số dòng vượt giới hạn |
+| 415 | Extension/content/encoding không hỗ trợ |
+| 422 | Header, row, label, split, provenance, duplicate hoặc field validation thất bại |
+
+Tất cả sample inserts, Dataset statistics, READY invalidation và receipt được commit trong một transaction; lỗi rollback toàn bộ. Không có file permanent storage, migration hoặc bảng import history. Receipt nằm trong datasets.provenance_summary.csv_imports (tối đa 100 mục); rejected preview event chỉ tới local audit JSONL. Schema không có import_id trên từng sample, do đó chưa truy xuất được từng sample về receipt riêng. Local JSONL không phải production durable audit sink. Import thành công không xác nhận license/consent/PII approval; TBD-010 vẫn gate việc dùng dữ liệu thật.
