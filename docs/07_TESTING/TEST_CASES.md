@@ -480,3 +480,6 @@ Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollbac
 - Docker Compose validation and all application/test images built; migrations/seed verified exactly 11 category codes.
 - ML trainer CLI smoke, stack startup, frontend/API health, API liveness/readiness and CI cleanup passed.
 - This validates code against synthetic fixtures; it does not prove real-data licensing, consent, PII/privacy review, adjudication, or model quality.
+
+
+| TC-DATA-CSV-019 | Multipart request không có Content-Length | 411 trước multipart parsing; body không được spool vào temporary upload file |
