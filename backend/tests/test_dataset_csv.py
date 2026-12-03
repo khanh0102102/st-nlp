@@ -89,7 +89,7 @@ def test_parser_reports_column_count_mismatch_by_line() -> None:
 
 def test_parser_sanitizes_filename_and_does_not_evaluate_formula_cells() -> None:
     output = io.StringIO(newline="")
-    writer = csv.writer(output, lineterminator="\\n")
+    writer = csv.writer(output, lineterminator="\n")
     writer.writerow(["text_content"])
     writer.writerow(['=HYPERLINK("https://example.invalid","click")'])
     formula_csv = output.getvalue().encode("utf-8")
