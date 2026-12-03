@@ -137,7 +137,7 @@ describe("AdminDatasetImportPage", () => {
     });
     expect(await screen.findByText("Đã import thành công")).toBeTruthy();
     expect(screen.getByText("import-123")).toBeTruthy();
-    expect(screen.getByText(/13/)).toBeTruthy();
+    expect(screen.getByText(/1 mẫu đã được thêm/)).toBeTruthy();
   });
 
   it("shows row and column validation errors and does not offer confirm when preview rejects a row", async () => {
