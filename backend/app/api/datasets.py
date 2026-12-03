@@ -1286,7 +1286,7 @@ async def _extract_dataset_csv_multipart(
     *,
     max_file_bytes: int,
     require_preview_token: bool,
-) -> tuple[bytes, str | None]:
+) -> tuple[bytes, str | None, str | None]:
     # The permission dependency has already run before this endpoint body.
     # Parse multipart manually so unauthorised callers do not trigger file parsing.
     content_length = request.headers.get("content-length")
