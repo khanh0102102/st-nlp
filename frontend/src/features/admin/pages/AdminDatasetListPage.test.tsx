@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ApiError } from "../../../shared/api/apiError";
@@ -61,7 +61,7 @@ describe("AdminDatasetListPage", () => {
     const user = userEvent.setup();
     vi.mocked(adminApi.listDatasets).mockImplementation(async (page, pageSize) => ({
       data: [sampleDataset],
-      meta: { page, page_size: pageSize, total: 42 }
+      meta: { page: page ?? 1, page_size: pageSize ?? 20, total: 42 }
     }));
     renderPage();
     await screen.findByText("Traffic dataset");
@@ -79,7 +79,7 @@ describe("AdminDatasetListPage", () => {
     await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
     await user.clear(screen.getByLabelText("Tên Dataset"));
     await user.type(screen.getByLabelText("Tên Dataset"), "New training source");
-    await user.click(screen.getByRole("button", { name: "Tạo Dataset", exact: true }));
+    await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
     await waitFor(() => {
       expect(adminApi.createDataset).toHaveBeenCalledWith({
         dataset_name: "New training source",
