@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { ApiError, toErrorMessage } from "../../../shared/api/apiError";
 import { ErrorState } from "../../../shared/components/ErrorState";
 import { LoadingState } from "../../../shared/components/LoadingState";
@@ -83,7 +83,7 @@ export function AdminDatasetImportPage() {
     (dataset) => dataset.id === selectedDatasetId
   ) ?? null;
 
-  async function loadDatasets(signal?: AbortSignal): Promise<void> {
+  const loadDatasets = useCallback(async (signal?: AbortSignal): Promise<void> => {
     setIsLoadingDatasets(true);
     setDatasetsError(null);
     try {
@@ -95,13 +95,13 @@ export function AdminDatasetImportPage() {
     } finally {
       if (!signal?.aborted) setIsLoadingDatasets(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadDatasets(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [loadDatasets]);
 
   function resetPreview(): void {
     setPreview(null);
