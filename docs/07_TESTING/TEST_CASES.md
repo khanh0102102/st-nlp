@@ -468,3 +468,15 @@ Additional auth semantics verified in the same backend suite: SUSPENDED/DISABLED
 | TC-DATA-CSV-018 | READY Dataset nhận import | Commit làm READY invalidated về DRAFT |
 
 Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollback, statistics, provenance JSONB và concurrent idempotency. Frontend tests phải xác minh chọn file không upload, preview phải do người dùng gọi rõ ràng và confirm không hiện nếu có row errors.
+
+
+### Prompt 18 — final Docker CI evidence
+
+- Exact code/test PR head: `53716f9989be31fa8bbc1f54d52e528555021df1`.
+- GitHub Actions pull_request run [#571 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082513958); push run [#570 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082503267).
+- Frontend type-check/lint; 22 test files and 147 tests passed.
+- PostgreSQL/backend integration + full backend suite: 232 passed, 1 skipped, 10 warnings.
+- Neural CPU tests: 8 passed.
+- Docker Compose validation and all application/test images built; migrations/seed verified exactly 11 category codes.
+- ML trainer CLI smoke, stack startup, frontend/API health, API liveness/readiness and CI cleanup passed.
+- This validates code against synthetic fixtures; it does not prove real-data licensing, consent, PII/privacy review, adjudication, or model quality.
