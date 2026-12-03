@@ -7,11 +7,12 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from app.api.dependencies import get_db, require_permissions
 from app.core.config import get_settings
@@ -1267,7 +1268,7 @@ def _dataset_csv_history(dataset: Dataset) -> list[dict[str, object]]:
     return history
 
 
-async def _read_dataset_csv_upload_async(file: UploadFile, max_file_bytes: int) -> bytes:
+async def _read_dataset_csv_upload_async(file: StarletteUploadFile, max_file_bytes: int) -> bytes:
     try:
         content = await file.read(max_file_bytes + 1)
     finally:
@@ -1280,16 +1281,65 @@ async def _read_dataset_csv_upload_async(file: UploadFile, max_file_bytes: int) 
     return content
 
 
+async def _extract_dataset_csv_multipart(
+    request: Request,
+    *,
+    max_file_bytes: int,
+    require_preview_token: bool,
+) -> tuple[bytes, str | None]:
+    # The permission dependency has already run before this endpoint body.
+    # Parse multipart manually so unauthorised callers do not trigger file parsing.
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            request_size = int(content_length)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid Content-Length header.") from None
+        if request_size > max_file_bytes + 64 * 1024:
+            raise HTTPException(
+                status_code=413,
+                detail={"message": "CSV request exceeds the configured size limit.", "max_file_bytes": max_file_bytes},
+            )
+
+    form = await request.form(max_files=1, max_fields=1)
+    expected_fields = {"file", "preview_token"} if require_preview_token else {"file"}
+    items = form.multi_items()
+    if len(items) != len(expected_fields) or {key for key, _ in items} != expected_fields:
+        await form.close()
+        raise HTTPException(
+            status_code=422,
+            detail="Multipart request must contain exactly one file and the required form fields.",
+        )
+
+    upload = form.get("file")
+    preview_token_value = form.get("preview_token")
+    if not isinstance(upload, StarletteUploadFile):
+        await form.close()
+        raise HTTPException(status_code=422, detail="Multipart field 'file' must be a CSV upload.")
+    if require_preview_token and not isinstance(preview_token_value, str):
+        await form.close()
+        raise HTTPException(status_code=422, detail="Multipart field 'preview_token' is required.")
+
+    try:
+        content = await _read_dataset_csv_upload_async(upload, max_file_bytes)
+        return content, preview_token_value if isinstance(preview_token_value, str) else None
+    finally:
+        await form.close()
+
+
 @router.post("/{dataset_id}/imports/csv/preview")
 async def preview_dataset_csv_import(
     dataset_id: UUID,
     request: Request,
-    file: UploadFile = File(...),
     session: Session = Depends(get_db),
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     settings = get_settings()
-    content = await _read_dataset_csv_upload_async(file, settings.dataset_csv_max_file_bytes)
+    content, _ = await _extract_dataset_csv_multipart(
+        request,
+        max_file_bytes=settings.dataset_csv_max_file_bytes,
+        require_preview_token=False,
+    )
     try:
         parsed = parse_dataset_csv(
             content,
@@ -1444,13 +1494,16 @@ async def preview_dataset_csv_import(
 async def import_dataset_csv(
     dataset_id: UUID,
     request: Request,
-    file: UploadFile = File(...),
-    preview_token: str = Form(...),
     session: Session = Depends(get_db),
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     settings = get_settings()
-    content = await _read_dataset_csv_upload_async(file, settings.dataset_csv_max_file_bytes)
+    content, preview_token = await _extract_dataset_csv_multipart(
+        request,
+        max_file_bytes=settings.dataset_csv_max_file_bytes,
+        require_preview_token=True,
+    )
+    assert preview_token is not None
     try:
         parsed = parse_dataset_csv(
             content,
