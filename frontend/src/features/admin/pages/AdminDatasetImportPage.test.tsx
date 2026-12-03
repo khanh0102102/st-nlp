@@ -160,6 +160,9 @@ describe("AdminDatasetImportPage", () => {
       }
     });
     render(<AdminDatasetImportPage />);
+    await waitFor(() => {
+      expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 100, expect.any(AbortSignal));
+    });
 
     await user.selectOptions(screen.getByLabelText("Dataset đích"), "dataset-1");
     const file = new File(["text_content,category_code\nBad,NOT_A_CATEGORY\n"], "bad.csv", {
