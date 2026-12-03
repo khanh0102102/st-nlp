@@ -1320,9 +1320,14 @@ async def _extract_dataset_csv_multipart(
         await form.close()
         raise HTTPException(status_code=422, detail="Multipart field 'preview_token' is required.")
 
+    filename = upload.filename
     try:
         content = await _read_dataset_csv_upload_async(upload, max_file_bytes)
-        return content, preview_token_value if isinstance(preview_token_value, str) else None
+        return (
+            content,
+            preview_token_value if isinstance(preview_token_value, str) else None,
+            filename,
+        )
     finally:
         await form.close()
 
@@ -1351,7 +1356,7 @@ async def preview_dataset_csv_import(
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     settings = get_settings()
-    content, _ = await _extract_dataset_csv_multipart(
+    content, _, filename = await _extract_dataset_csv_multipart(
         request,
         max_file_bytes=settings.dataset_csv_max_file_bytes,
         require_preview_token=False,
@@ -1359,7 +1364,7 @@ async def preview_dataset_csv_import(
     try:
         parsed = parse_dataset_csv(
             content,
-            file.filename,
+            filename,
             max_file_bytes=settings.dataset_csv_max_file_bytes,
             max_rows=settings.dataset_csv_max_rows,
         )
@@ -1533,7 +1538,7 @@ async def import_dataset_csv(
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
     settings = get_settings()
-    content, preview_token = await _extract_dataset_csv_multipart(
+    content, preview_token, filename = await _extract_dataset_csv_multipart(
         request,
         max_file_bytes=settings.dataset_csv_max_file_bytes,
         require_preview_token=True,
