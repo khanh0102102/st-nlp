@@ -311,7 +311,7 @@ def test_csv_confirm_rolls_back_all_samples_when_stats_refresh_fails(
     db_session.commit()
     previous = _activate_test_dependencies(db_session, actor)
     try:
-        with TestClient(app) as client:
+        with TestClient(app, raise_server_exceptions=False) as client:
             preview = _preview(client, dataset.id, content)
             assert preview.status_code == 200, preview.text
             token = preview.json()["data"]["preview_token"]
