@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiError } from "../../../shared/api/apiError";
 import { MemoryRouter } from "react-router";
 
 import { AdminDatasetImportPage } from "./AdminDatasetImportPage";
