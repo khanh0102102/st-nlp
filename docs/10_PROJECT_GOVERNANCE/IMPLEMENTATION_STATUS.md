@@ -285,15 +285,30 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 - Remaining manual verification: browser/device interaction with the actual tile provider and tile quota/terms. Production provider remains TBD-017; no performance workload/latency benchmark was run, so NFR-PERF-01/02 remain BLOCKED. No production deployment or real-time update mechanism is claimed.
 
 
-## PROMPT 17 — Dataset API, validation và authorization (IMPLEMENTED + TESTED; PR OPEN)
+## PROMPT 17 — Dataset API, validation và authorization (IMPLEMENTED + TESTED; PR #22 MERGED)
 
-- Working branch: feature/prompt-17-dataset-validation-hardening; PR #22. PR #21 vẫn mở trong thời gian đối chiếu permission policy; không merge branch và không tạo PR thứ ba.
+- Final branch: feature/prompt-17-dataset-validation-hardening; PR #22 was merged into main with merge commit 243d860eca50b6598c582ca21389241190b51c42. PR #21 remains open and unmerged.
 - Validation/CRUD/fingerprint/concurrency/freeze baseline tiếp tục lấy từ PR #22. Permission dataset.manage được tích hợp bằng policy tập trung: account ACTIVE + role RECEIVER/ADMIN + UUID trong DATASET_MANAGER_USER_IDS_CSV. Allow-list rỗng mặc định deny-all.
 - Tất cả 10 Dataset routes dùng require_permissions(DATASET_MANAGE). Quyền này không mở rộng sang training/model operations.
 - Verified PR #22 head: `2f9f2b32c87f20b3192090954493f8ef5572f61c`. GitHub Actions pull_request run [#471 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/46453421252): Frontend 21 files/145 tests; Backend/PostgreSQL 210 passed, 1 skipped; Neural 8 passed; ML trainer CLI, Docker startup, health/liveness/readiness and cleanup PASS.
 - Known limitation: API-level parent-row locking chỉ tuần tự hóa writer dùng Dataset API. Direct SQL/ETL phải tuân thủ Dataset → DatasetSample lock protocol; DB-level unique fingerprint index và parent-locking trigger chưa được phê duyệt/triển khai.
 - Database schema/migration không đổi; 12 bảng nghiệp vụ và 11 category code được giữ nguyên.
-- Prompt 17 API implementation/test acceptance: MET on the stated PR head. PR #22 remains OPEN and unmerged pending owner review; PR #21 remains OPEN pending decision after permission integration. This is not production deployment or real-Dataset acceptance.
+- Prompt 17 API implementation/test acceptance: MET on the stated PR head; PR #22 is MERGED. This is not production deployment or real-Dataset acceptance.
 
 
 Prompt 17 account-state mapping: database accepts ACTIVE/SUSPENDED/DISABLED, not INACTIVE. A non-ACTIVE persisted account is 403; ACTIVE with stale/revoked session_version is 401. Direct SQL/ETL writers are not universally database-serialized and remain subject to the documented parent lock protocol; the database-level migration proposal is approval-gated.
+
+
+## PROMPT 18 — Dataset CSV Import & Provenance (IMPLEMENTATION IN PROGRESS)
+
+- Working branch: feature/prompt-18-dataset-csv-import, base merge commit Prompt 17 243d860eca50b6598c582ca21389241190b51c42. Chưa tạo PR/CI evidence tại thời điểm cập nhật tài liệu.
+- Đã triển khai trên branch: bounded UTF-8 CSV parser; preview/confirm API với dataset.manage; reuse Prompt17 label/source/fingerprint helper; signed preview token; Dataset row lock; all-or-nothing transaction; idempotent receipt replay; JSONB provenance receipt; Admin Portal workflow và tests.
+- Config defaults: 5 MiB, 10.000 rows, 20 preview rows, 20.000 text chars, 30-minute preview TTL.
+- Không có migration, business table mới, field/model change hoặc category change. datasets.provenance_summary lưu tối đa 100 successful receipt. Không có import_id trong dataset_samples, không có bền vững rejected-import history hoặc retained original CSV.
+- TBD-010 source/license/consent/PII/privacy approval chưa được giải quyết; không import/training real data dựa trên kỹ thuật CSV thành công. TBD-012 production durable audit sink chưa được giải quyết. Không tuyên bố malware scanning.
+- PostgreSQL parser/API/rollback/concurrency tests và frontend tests đã được thêm; kết quả thực thi Docker CI và review vẫn PENDING. Không ghi trạng thái TESTED/VERIFIED đến khi CI thành công trên PR head.
+- Prompt 19 không nằm trong phạm vi.
+
+### Prompt 17 — final merge state correction
+
+Prompt 17 PR #22 was merged into main with merge commit 243d860eca50b6598c582ca21389241190b51c42. The final pre-merge PR head was fa961db31c09c7286174e0e2a73f3874cc7270da; PR #21 remains open and unmerged.
