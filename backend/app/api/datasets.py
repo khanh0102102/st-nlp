@@ -1678,6 +1678,7 @@ async def import_dataset_csv(
         "imported_sample_count": len(samples),
         "source_type_counts": source_type_counts,
         "result": "COMMITTED",
+        "validation_result": "PASSED",
         "format_version": "stnlp-dataset-csv-v1",
     }
     updated_summary = dict(dataset.provenance_summary or {})
