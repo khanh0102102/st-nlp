@@ -532,3 +532,23 @@ Confirm response chứa data.import receipt (bao gồm result=COMMITTED và vali
 | 422 | Header, row, label, split, provenance, duplicate hoặc field validation thất bại |
 
 Tất cả sample inserts, Dataset statistics, READY invalidation và receipt được commit trong một transaction; lỗi rollback toàn bộ. Không có file permanent storage, migration hoặc bảng import history. Receipt nằm trong datasets.provenance_summary.csv_imports (tối đa 100 mục); rejected preview event chỉ tới local audit JSONL. Schema không có import_id trên từng sample, do đó chưa truy xuất được từng sample về receipt riêng. Local JSONL không phải production durable audit sink. Import thành công không xác nhận license/consent/PII approval; TBD-010 vẫn gate việc dùng dữ liệu thật.
+
+
+## 19. Dataset sample query filters — Prompt 19
+
+The Dataset APIs and routes from Prompt 17–18 remain the source of truth. The existing GET sample collection endpoint now exposes these bounded server-side filters; no new endpoint family or database schema is added:
+
+| Parameter | Rule |
+|---|---|
+| page | Starts at 1; default 1. |
+| page_size | API default 50; bounded by the existing API. |
+| split | Optional TRAIN, VALIDATION or TEST; invalid values return 422. |
+| labeling_status | Optional allowed sample status; invalid values return 422. |
+| category_code | Optional exact active category code from the official 11-category catalog; unknown/inactive codes return 422. |
+| q | Optional text search against sample text, maximum 100 characters; SQL LIKE metacharacters are escaped and filtering is performed by PostgreSQL, not by downloading all samples. |
+
+The response retains data[] sample payloads and meta.page/page_size/total. Category, split, labeling status and text search are applied together before count and pagination. Dataset list currently supports only status + pagination; it does not expose Dataset-name search or sorting. Creator is returned as the created_by UUID, not a display name.
+
+All Dataset routes continue to require dataset.manage via the centralized Backend dependency. Unsafe requests from Frontend carry the session-bound CSRF token. 401 means no active session; 403 means the authenticated account is not authorized; 409 means a version/state/duplicate/concurrency conflict. The UI refreshes after a 409 and must not automatically replay a mutation.
+
+Freeze/version is intentionally the existing combined POST /api/v1/admin/datasets/{dataset_id}/versions operation. It accepts only a READY parent, revalidates the locked parent, freezes it and creates a DRAFT child with cloned samples in one transaction. There is no independent Dataset-delete endpoint; clients must not present Dataset deletion as an available action.

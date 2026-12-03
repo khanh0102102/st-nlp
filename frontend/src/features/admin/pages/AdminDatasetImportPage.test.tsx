@@ -5,6 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { AdminDatasetImportPage } from "./AdminDatasetImportPage";
 import { adminApi } from "../adminApi";
 
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({ csrfToken: "csrf-test-token" })
+}));
+
 vi.mock("../adminApi", () => ({
   adminApi: {
     listDatasets: vi.fn(),
@@ -122,7 +126,8 @@ describe("AdminDatasetImportPage", () => {
     await waitFor(() => {
       expect(adminApi.previewDatasetCsvImport).toHaveBeenCalledWith(
         "dataset-1",
-        file
+        file,
+        "csrf-test-token"
       );
     });
     expect(await screen.findByText("Sẵn sàng import")).toBeTruthy();
@@ -133,7 +138,8 @@ describe("AdminDatasetImportPage", () => {
       expect(adminApi.importDatasetCsv).toHaveBeenCalledWith(
         "dataset-1",
         file,
-        "12345.signed-preview-token"
+        "12345.signed-preview-token",
+        "csrf-test-token"
       );
     });
     expect(await screen.findByText("Đã import thành công")).toBeTruthy();

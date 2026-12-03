@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from "react-router";
+import { createBrowserRouter, Navigate, Outlet } from "react-router";
 import { ROUTE_PATHS } from "./routePaths";
 import { RequireAuthentication } from "../features/auth/guards/RequireAuthentication";
 import { RequireRoles } from "../features/auth/guards/RequireRoles";
@@ -16,6 +16,8 @@ import { AdminReportMapPage } from "../features/admin/pages/AdminReportMapPage";
 import { AdminReportDetailPage } from "../features/admin/pages/AdminReportDetailPage";
 import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
 import { AdminDatasetImportPage } from "../features/admin/pages/AdminDatasetImportPage";
+import { AdminDatasetListPage } from "../features/admin/pages/AdminDatasetListPage";
+import { AdminDatasetDetailPage } from "../features/admin/pages/AdminDatasetDetailPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
 import { AdminLayout } from "../shared/layouts/AdminLayout";
 import { PortalLayout } from "../shared/layouts/PortalLayout";
@@ -123,12 +125,17 @@ export const router = createBrowserRouter([
         ]
       },
       {
-        path: "datasets/*",
+        path: "datasets",
         element: (
           <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
-            <AdminDatasetImportPage />
+            <Outlet />
           </RequireRoles>
-        )
+        ),
+        children: [
+          { index: true, element: <AdminDatasetListPage /> },
+          { path: "import", element: <AdminDatasetImportPage /> },
+          { path: ":datasetId", element: <AdminDatasetDetailPage /> }
+        ]
       },
       {
         path: "models/*",

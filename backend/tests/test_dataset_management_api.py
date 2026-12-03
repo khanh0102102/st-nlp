@@ -831,3 +831,34 @@ def test_validation_and_sample_edit_cannot_leave_a_stale_ready_dataset() -> None
             session.close()
     finally:
         _cleanup_committed_dataset(admin_id, dataset_id)
+
+
+
+def test_sample_list_supports_server_side_category_and_text_search(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    dataset = _dataset(db_session, admin)
+    categories = _categories(db_session)
+    _populate_valid_dataset(db_session, dataset)
+    previous = _override(db_session, admin)
+    category_code = categories[0].category_code
+    try:
+        with TestClient(app) as client:
+            filtered = client.get(
+                f"/api/v1/admin/datasets/{dataset.id}/samples"
+                f"?category_code={category_code}&q=Training%20sample%200&page=1&page_size=10"
+            )
+            invalid_category = client.get(
+                f"/api/v1/admin/datasets/{dataset.id}/samples?category_code=UNKNOWN_CATEGORY"
+            )
+    finally:
+        _restore(previous)
+
+    assert filtered.status_code == 200, filtered.text
+    body = filtered.json()
+    assert body["meta"]["total"] == 1
+    assert len(body["data"]) == 1
+    assert body["data"][0]["category"]["category_code"] == category_code
+    assert "Training sample 0" in body["data"][0]["text_content"]
+    assert invalid_category.status_code == 422

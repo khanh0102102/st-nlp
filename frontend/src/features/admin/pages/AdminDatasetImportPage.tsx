@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { Link } from "react-router";
+import { ROUTE_PATHS } from "../../../app/routePaths";
+import { useAuth } from "../../auth/AuthContext";
 import { ApiError, toErrorMessage } from "../../../shared/api/apiError";
 import { ErrorState } from "../../../shared/components/ErrorState";
 import { LoadingState } from "../../../shared/components/LoadingState";
@@ -61,6 +64,7 @@ function apiErrorMessage(error: unknown): string {
 }
 
 export function AdminDatasetImportPage() {
+  const { csrfToken } = useAuth();
   const [datasets, setDatasets] = useState<AdminDatasetSummary[]>([]);
   const [isLoadingDatasets, setIsLoadingDatasets] = useState(true);
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
@@ -137,7 +141,7 @@ export function AdminDatasetImportPage() {
     setReceipt(null);
     setPreview(null);
     try {
-      const response = await adminApi.previewDatasetCsvImport(selectedDataset.id, file);
+      const response = await adminApi.previewDatasetCsvImport(selectedDataset.id, file, csrfToken ?? "");
       setPreview(response.data);
       setReceipt(response.data.already_imported ? response.data.existing_import ?? null : null);
       setLimits({
@@ -169,7 +173,8 @@ export function AdminDatasetImportPage() {
       const response = await adminApi.importDatasetCsv(
         selectedDataset.id,
         file,
-        preview.preview_token
+        preview.preview_token,
+        csrfToken ?? ""
       );
       setReceipt(response.data.import);
       setPreview(null);
@@ -297,7 +302,7 @@ export function AdminDatasetImportPage() {
             <button
               className="button button-primary"
               type="button"
-              disabled={!selectedDataset || !file || isPreviewing || isImporting}
+              disabled={!selectedDataset || !file || !csrfToken || isPreviewing || isImporting}
               onClick={() => void handlePreview()}
             >
               {isPreviewing ? "Đang kiểm tra..." : "Xem trước và kiểm tra"}
@@ -417,7 +422,7 @@ export function AdminDatasetImportPage() {
           <button
             className="button button-primary"
             type="button"
-            disabled={isImporting || isPreviewing || !file}
+            disabled={isImporting || isPreviewing || !file || !csrfToken}
             onClick={() => void handleImport()}
           >
             {isImporting ? "Đang import theo transaction..." : "Xác nhận import"}
@@ -452,6 +457,9 @@ export function AdminDatasetImportPage() {
             Import thành công chỉ xác nhận file vượt qua các kiểm tra kỹ thuật đã triển khai.
             Hệ thống không tự xác nhận license, consent, anonymization hoặc quyền tái sử dụng nguồn.
           </p>
+          <Link className="button button-primary" to={ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(receipt.dataset_id)}>
+            Mở Dataset đã cập nhật để xem samples và thống kê
+          </Link>
         </section>
       ) : null}
     </section>
