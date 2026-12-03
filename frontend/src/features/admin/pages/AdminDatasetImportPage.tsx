@@ -42,6 +42,15 @@ function datasetLabel(dataset: AdminDatasetSummary): string {
 }
 
 function apiErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    typeof error.details === "object" &&
+    error.details !== null &&
+    "message" in error.details &&
+    typeof error.details.message === "string"
+  ) {
+    return error.details.message;
+  }
   if (error instanceof ApiError && error.status === 403) {
     return "Tài khoản chưa được cấp quyền dataset.manage. Hãy liên hệ quản trị hệ thống để được cấp quyền.";
   }
