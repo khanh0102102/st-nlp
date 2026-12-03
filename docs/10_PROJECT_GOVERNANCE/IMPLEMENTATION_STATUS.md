@@ -299,14 +299,14 @@ Một số commit trung gian có CI fail do cấu hình dependency; lỗi đã �
 Prompt 17 account-state mapping: database accepts ACTIVE/SUSPENDED/DISABLED, not INACTIVE. A non-ACTIVE persisted account is 403; ACTIVE with stale/revoked session_version is 401. Direct SQL/ETL writers are not universally database-serialized and remain subject to the documented parent lock protocol; the database-level migration proposal is approval-gated.
 
 
-## PROMPT 18 — Dataset CSV Import & Provenance (IMPLEMENTATION IN PROGRESS)
+## PROMPT 18 — Dataset CSV Import & Provenance (IMPLEMENTED + TESTED; PR #23 OPEN)
 
-- Working branch: feature/prompt-18-dataset-csv-import; PR #23 is OPEN against main, based on Prompt 17 merge commit 243d860eca50b6598c582ca21389241190b51c42. Initial CI run #538 failed in two frontend test assertions; fixes were pushed and Docker CI on the latest PR head is pending.
+- Working branch: `feature/prompt-18-dataset-csv-import`; PR #23 OPEN against `main`, based on Prompt 17 merge commit `243d860eca50b6598c582ca21389241190b51c42`. Final code/test head verified: `53716f9989be31fa8bbc1f54d52e528555021df1`.
 - Đã triển khai trên branch: bounded UTF-8 CSV parser; preview/confirm API với dataset.manage; reuse Prompt17 label/source/fingerprint helper; signed preview token; Dataset row lock; all-or-nothing transaction; idempotent receipt replay; JSONB provenance receipt; Admin Portal workflow và tests.
 - Config defaults: 5 MiB, 10.000 rows, 20 preview rows, 20.000 text chars, 30-minute preview TTL.
 - Không có migration, business table mới, field/model change hoặc category change. datasets.provenance_summary lưu tối đa 100 successful receipt. Không có import_id trong dataset_samples, không có bền vững rejected-import history hoặc retained original CSV.
 - TBD-010 source/license/consent/PII/privacy approval chưa được giải quyết; không import/training real data dựa trên kỹ thuật CSV thành công. TBD-012 production durable audit sink chưa được giải quyết. Không tuyên bố malware scanning.
-- PostgreSQL parser/API/rollback/concurrency tests và frontend tests đã được thêm. Initial run #538: frontend 20 files passed / 2 failed, 145 passed / 2 failed tests; backend stage was skipped. Two frontend assertions were corrected; latest PR-head Docker CI and review are PENDING. Không ghi trạng thái TESTED/VERIFIED đến khi CI thành công trên exact PR head.
+- Docker CI pull_request run [#571 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082513958) and push run [#570 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082503267) on exact code/test head `53716f99...`. Frontend 22 test files / 147 tests passed; Backend/PostgreSQL 232 passed, 1 skipped, 10 warnings; Neural CPU 8 passed. Compose validation/build, migrations/seed exact 11 categories, ML trainer CLI smoke, app startup, frontend/API health/liveness/readiness and CI cleanup all PASS. Owner review/merge remains pending; PR #23 remains OPEN.
 - Prompt 19 không nằm trong phạm vi.
 
 ### Prompt 17 — final merge state correction
