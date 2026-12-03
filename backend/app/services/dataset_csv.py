@@ -135,6 +135,15 @@ def parse_dataset_csv(
             422, [_error("CSV_PARSE_ERROR", "Không thể phân tích dòng header CSV.", line_number=1)]
         ) from None
 
+    if len(raw_headers) > len(ALLOWED_HEADERS):
+        raise DatasetCsvInputError(
+            422,
+            [_error(
+                "TOO_MANY_COLUMNS",
+                f"CSV không được vượt quá {len(ALLOWED_HEADERS)} cột.",
+                line_number=1,
+            )],
+        )
     headers = tuple(raw_headers)
     structural_errors: list[dict[str, Any]] = []
     for item in headers:
