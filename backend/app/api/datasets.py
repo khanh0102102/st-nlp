@@ -969,12 +969,13 @@ CSV_FIELD_MAX_LENGTHS = {
 
 
 def _csv_optional_value(value: str | None) -> str | None:
-    if value is None:
+    if value is None or value == "" or value == r"\\N":
         return None
-    candidate = value.strip()
-    if not candidate or candidate == r"\\N":
+    if not value.strip():
         return None
-    return candidate
+    # Keep nonblank values exact so padded category/status/split values fail
+    # validation instead of being silently corrected.
+    return value
 
 
 def _validate_dataset_csv_rows(
