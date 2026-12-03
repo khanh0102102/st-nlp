@@ -249,6 +249,49 @@ def test_sample_list_filters_and_paginates_in_postgresql(
     assert all(row["category"]["category_code"] for row in body["data"])
 
 
+def test_sample_list_supports_server_side_category_and_text_search(
+    db_session: Session,
+) -> None:
+    admin = _user(db_session)
+    dataset = _dataset(db_session, admin)
+    categories = _categories(db_session)
+    _populate_valid_dataset(db_session, dataset)
+    previous = _override(db_session, admin)
+    endpoint = f"/api/v1/admin/datasets/{dataset.id}/samples"
+
+    try:
+        with TestClient(app) as client:
+            combined = client.get(
+                endpoint,
+                params={
+                    "category_code": categories[0].category_code,
+                    "q": "Training sample 0",
+                    "split": "TRAIN",
+                    "page": 1,
+                    "page_size": 1,
+                },
+            )
+            literal_wildcard = client.get(endpoint, params={"q": "%"})
+            invalid_category = client.get(
+                endpoint, params={"category_code": "NOT_A_CATEGORY"}
+            )
+            overlong_search = client.get(endpoint, params={"q": "x" * 101})
+    finally:
+        _restore(previous)
+
+    assert combined.status_code == 200, combined.text
+    body = combined.json()
+    assert body["meta"] == {"page": 1, "page_size": 1, "total": 1}
+    assert len(body["data"]) == 1
+    assert body["data"][0]["category"]["category_code"] == categories[0].category_code
+    assert "Training sample 0" in body["data"][0]["text_content"]
+    assert literal_wildcard.status_code == 200
+    assert literal_wildcard.json()["meta"]["total"] == 0
+    assert literal_wildcard.json()["data"] == []
+    assert invalid_category.status_code == 422
+    assert overlong_search.status_code == 422
+
+
 def test_valid_dataset_validation_is_deterministic_and_version_bound(
     db_session: Session,
 ) -> None:
