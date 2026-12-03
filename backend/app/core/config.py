@@ -23,7 +23,11 @@ class Settings(BaseSettings):
     model_artifacts_dir: Path = Path("/data/model-artifacts")
     audit_log_path: Path = Path("/data/audit/audit-events.jsonl")
     dataset_manager_user_ids_csv: str = ""
-    dataset_csv_max_file_bytes: int = Field(default=5 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    dataset_csv_max_file_bytes: int = Field(
+        default=5 * 1024 * 1024,
+        ge=1024,
+        le=50 * 1024 * 1024,
+    )
     dataset_csv_max_rows: int = Field(default=10_000, ge=1, le=100_000)
     dataset_csv_preview_rows: int = Field(default=20, ge=1, le=100)
     dataset_csv_max_field_chars: int = Field(default=20_000, ge=1, le=20_000)
