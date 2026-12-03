@@ -46,6 +46,8 @@ def test_parse_utf8_csv_and_utf8_bom_with_physical_line_numbers() -> None:
         (b"category_code,split\nA,TRAIN\n", "MISSING_HEADER"),
         (b"text_content,text_content\nA,A\n", "DUPLICATE_HEADER"),
         (b"text_content,unknown_column\nA,B\n", "UNKNOWN_HEADER"),
+        (b" text_content \nA\n", "UNKNOWN_HEADER"),
+        (b"text_content\nA\\x01B\n", "UNSUPPORTED_CONTROL_CHARACTER"),
     ],
 )
 def test_parser_rejects_invalid_file_or_headers(content: bytes, code: str) -> None:
