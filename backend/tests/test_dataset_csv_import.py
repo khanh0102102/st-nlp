@@ -212,6 +212,7 @@ def test_csv_preview_reports_invalid_category_duplicate_and_source_reference_by_
         "  duplicate   text ,ROAD_BRIDGE_INFRA_DAMAGE,VALIDATION,,\n"
         "Source mismatch,ROAD_BRIDGE_INFRA_DAMAGE,TRAIN,"
         f"{uuid4()},{uuid4()}\n"
+        "Invalid split,ROAD_BRIDGE_INFRA_DAMAGE,NOT_A_SPLIT,,\n"
     ).encode("utf-8")
     previous = _activate_test_dependencies(db_session, actor)
     try:
@@ -228,8 +229,9 @@ def test_csv_preview_reports_invalid_category_duplicate_and_source_reference_by_
     assert "INVALID_OR_INACTIVE_CATEGORY" in codes
     assert "DUPLICATE_IN_FILE" in codes
     assert "SOURCE_PROVENANCE_MISMATCH" in codes
+    assert "INVALID_SPLIT" in codes
     assert data["valid_rows"] == 0
-    assert data["rejected_rows"] == 4
+    assert data["rejected_rows"] == 5
 
     assert db_session.scalar(
         select(func.count()).select_from(DatasetSample).where(
