@@ -196,6 +196,7 @@ describe("AdminDatasetDetailPage", () => {
   it("handles Backend 403 when route role does not grant dataset.manage", async () => {
     vi.mocked(adminApi.getDataset).mockRejectedValue(new ApiError("Forbidden", { status: 403 }));
     renderPage();
-    expect(await screen.findByText(/Backend từ chối quyền dataset.manage/)).toBeTruthy();
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
+    expect(screen.queryByText("Traffic dataset")).toBeNull();
   });
 });
