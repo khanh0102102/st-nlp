@@ -1472,7 +1472,7 @@ async def preview_dataset_csv_import(
             "rejected_rows": rejected_rows,
             "idempotency_key": idempotency_key,
         },
-        outcome="SUCCEEDED" if rejected_rows == 0 else "REJECTED",
+        outcome="SUCCEEDED" if rejected_rows == 0 and valid_rows > 0 else "REJECTED",
     )
     preview_rows = [
         {"line_number": row.line_number, **row.values}
