@@ -199,6 +199,18 @@ export function AdminDatasetListPage() {
     }
   }
 
+  if (accessDenied) {
+    return (
+      <section className="admin-page admin-dataset-list-page">
+        <ErrorState
+          title="Không có quyền quản lý Dataset"
+          message="Backend đã từ chối quyền dataset.manage. Dataset data và các thao tác quản lý đã được ẩn. Hãy kiểm tra quyền được cấp rồi thử tải lại."
+          onRetry={() => void loadDatasets()}
+        />
+      </section>
+    );
+  }
+
   return (
     <section className="admin-page admin-dataset-list-page" aria-labelledby="dataset-list-title">
       <header className="admin-page-heading">
