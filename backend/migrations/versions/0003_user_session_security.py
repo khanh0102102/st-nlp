@@ -76,8 +76,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.execute("DROP TRIGGER IF EXISTS trg_users_bump_session_version ON users")
     op.execute("DROP FUNCTION IF EXISTS stnlp_bump_user_session_version()")
-    op.drop_constraint("failed_login_attempts_nonnegative", "users", type_="check")
-    op.drop_constraint("session_version_positive", "users", type_="check")
+    # Dropping the columns also drops their dependent check constraints. The
+    # names differ between legacy upgrades and fresh schemas built from ORM
+    # metadata (which applies the ck_users_ naming convention).
     op.drop_column("users", "login_locked_until")
     op.drop_column("users", "failed_login_attempts")
     op.drop_column("users", "session_version")

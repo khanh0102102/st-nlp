@@ -170,6 +170,8 @@ Baseline 12 bảng không có roles/permissions mapping table. Quyền nghiệp 
 
 Citizen phải được scope theo users.id của principal hiện tại ở mọi truy vấn reports và report_attachments. Permission `report.attachment.download` được policy tập trung ánh xạ cho RECEIVER/ADMIN trong baseline; staff download còn phải chỉ ra report và attachment khớp nhau. RECEIVER/ADMIN chỉ truy cập chức năng theo permission; vai trò ADMIN không bỏ qua audit hoặc các quy tắc dữ liệu.
 
+Prompt 20 bổ sung permission riêng `training.manage`: chỉ principal ACTIVE thuộc RECEIVER/ADMIN và có UUID trong `TRAINING_MANAGER_USER_IDS_CSV` được enqueue, xem hoặc yêu cầu hủy Training Run. Allow-list rỗng deny-all; quyền này không suy ra từ `dataset.manage`. API và CLI gọi cùng policy tập trung.
+
 ## 16. Audit khi Database giới hạn 12 bảng
 
 Không có bảng audit_logs trong baseline. Các business audit event phải được gửi đến audit sink append-only bên ngoài 12 bảng, có actor, action, resource_type/id, timestamp, outcome, request_id và before/after tối thiểu. Sink production phải bền vững, có access control, retention, backup và biện pháp phát hiện sửa/xóa. Provider còn TBD; không được thay bằng debug log dễ mất hoặc log chứa secret/raw_content.

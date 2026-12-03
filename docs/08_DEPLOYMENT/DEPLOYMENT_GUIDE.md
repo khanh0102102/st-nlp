@@ -73,9 +73,9 @@ Cảnh báo: docker compose down -v xóa named volumes gồm database, uploads, 
 - Default stack: db, api, web.
 - api-test ở profile test: chạy Alembic, seed và backend pytest.
 - ml-test ở profile test: chạy CNN/LSTM component tests trong image có CPU PyTorch.
-- ml-trainer ở profile training: CLI huấn luyện riêng. API runtime không cài thư viện ML nặng.
+- ml-trainer và training-worker ở profile training: cùng image ML riêng, API runtime không cài thư viện ML nặng. Worker chạy process/container riêng và dùng PostgreSQL queue.
 
-CI chạy test profiles riêng biệt rồi mới khởi động stack bình thường. Không bật trainer như service nền khi không huấn luyện.
+CI build worker image và chạy queue integration tests riêng. Worker chỉ chạy khi bật profile training.
 
 ## 6. Migration và seed
 
@@ -103,18 +103,24 @@ Các lệnh trên không yêu cầu cài thư viện lên host. CI run #17 là b
 
 ## 8. Huấn luyện mô hình trong Docker
 
-Trainer là CLI one-shot, không phải inference service. Xem CLI:
+Training worker là dịch vụ riêng; API enqueue cần một worker đang chạy. Bật worker:
+
+    docker compose --profile training up --build -d training-worker
+
+Quyền training yêu cầu UUID cán bộ trong `TRAINING_MANAGER_USER_IDS_CSV`; allow-list rỗng deny-all. CLI one-shot dùng cùng policy:
 
     docker compose --profile training run --build --rm --no-deps ml-trainer --help
 
-Cú pháp đã được smoke-test qua CLI --help và NB/SVM orchestration đã được tích hợp với PostgreSQL bằng synthetic CI data; các lệnh train bên dưới vẫn chưa được xác minh trên frozen dataset thật/được duyệt:
+Cú pháp CLI:
 
     docker compose --profile training run --rm --no-deps ml-trainer train --dataset-id <DATASET_UUID> --model-family NB --created-by <ADMIN_USER_UUID>
     docker compose --profile training run --rm --no-deps ml-trainer train --dataset-id <DATASET_UUID> --model-family SVM --created-by <ADMIN_USER_UUID>
     docker compose --profile training run --rm --no-deps ml-trainer train --dataset-id <DATASET_UUID> --model-family CNN_1D --created-by <ADMIN_USER_UUID>
     docker compose --profile training run --rm --no-deps ml-trainer train --dataset-id <DATASET_UUID> --model-family LSTM --created-by <ADMIN_USER_UUID>
 
-Điều kiện theo code hiện tại:
+Lệnh `train` enqueue và thực hiện cùng core queue; với API, POST trả về sau khi trạng thái `QUEUED` đã lưu. Run đang chạy được hủy tại checkpoint an toàn: scikit-learn fit là một stage nguyên khối nên không thể dừng giữa fit. Timeout được đánh giá tại ranh giới stage, không hard-kill một fit đang chạy.
+
+Điều kiện huấn luyện:
 
 - Dataset phải có trạng thái FROZEN.
 - Phải có sample đã gán nhãn trong đủ TRAIN, VALIDATION và TEST.

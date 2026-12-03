@@ -31,6 +31,7 @@ services:
       MODEL_ARTIFACTS_DIR: ${MODEL_ARTIFACTS_DIR:-/data/model-artifacts}
       AUDIT_LOG_PATH: ${AUDIT_LOG_PATH:-/data/audit/audit-events.jsonl}
       DATASET_MANAGER_USER_IDS_CSV: ${DATASET_MANAGER_USER_IDS_CSV:-}
+      TRAINING_MANAGER_USER_IDS_CSV: ${TRAINING_MANAGER_USER_IDS_CSV:-}
       DATASET_CSV_MAX_FILE_BYTES: ${DATASET_CSV_MAX_FILE_BYTES:-5242880}
       DATASET_CSV_MAX_ROWS: ${DATASET_CSV_MAX_ROWS:-10000}
       DATASET_CSV_PREVIEW_ROWS: ${DATASET_CSV_PREVIEW_ROWS:-20}
@@ -137,6 +138,7 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stnlp}:${POSTGRES_PASSWORD:-stnlp_local_only_change_me}@db:5432/${POSTGRES_DB:-stnlp}
+      TRAINING_MANAGER_USER_IDS_CSV: ${TRAINING_MANAGER_USER_IDS_CSV:-}
       MODEL_ARTIFACTS_DIR: /data/model-artifacts
       AUDIT_LOG_PATH: /data/audit/audit-events.jsonl
     volumes:
@@ -147,6 +149,38 @@ services:
         condition: service_healthy
     command: ["--help"]
     restart: "no"
+
+  training-worker:
+    profiles: ["training"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: ml-training
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-stnlp}:${POSTGRES_PASSWORD:-stnlp_local_only_change_me}@db:5432/${POSTGRES_DB:-stnlp}
+      TRAINING_MANAGER_USER_IDS_CSV: ${TRAINING_MANAGER_USER_IDS_CSV:-}
+      MODEL_ARTIFACTS_DIR: /data/model-artifacts
+      AUDIT_LOG_PATH: /data/audit/audit-events.jsonl
+      TRAINING_LEASE_SECONDS: ${TRAINING_LEASE_SECONDS:-300}
+      TRAINING_MAX_ATTEMPTS: ${TRAINING_MAX_ATTEMPTS:-3}
+      TRAINING_RUN_TIMEOUT_SECONDS: ${TRAINING_RUN_TIMEOUT_SECONDS:-3600}
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      TOKENIZERS_PARALLELISM: "false"
+    volumes:
+      - model_artifacts_data:/data/model-artifacts
+      - audit_data:/data/audit
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["worker"]
+    cpus: 2.0
+    mem_limit: 4g
+    init: true
+    stop_grace_period: 5m
+    restart: unless-stopped
 
   web:
     build:

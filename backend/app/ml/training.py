@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import logging
 import os
@@ -22,11 +23,11 @@ from app.db.models import (
     TrainingMetric,
     TrainingRun,
 )
+from app.infrastructure.audit import append_audit_event
+from app.infrastructure.request_id import current_request_id
 from app.ml.classical import fit_classical
 from app.ml.metrics import evaluate_predictions, flatten_metrics
 from app.ml.preprocessing import PREPROCESSING_VERSION, text_fingerprint
-from app.infrastructure.audit import append_audit_event
-from app.infrastructure.request_id import current_request_id
 
 logger = logging.getLogger(__name__)
 
@@ -152,6 +153,8 @@ def train_registered_model(
     created_by: UUID,
     random_seed: int = 42,
     epochs: int = 15,
+    training_run_id: UUID | None = None,
+    expected_snapshot: str | None = None,
 ) -> ModelVersion:
     family = model_family.upper()
     if family not in SUPPORTED_FAMILIES:
@@ -187,52 +190,58 @@ def train_registered_model(
         )
         raise
     started = datetime.now(UTC)
-    run = TrainingRun(
-        dataset_id=dataset_id,
-        model_family=family,
-        algorithm_name={
-            "NB": "MultinomialNB",
-            "SVM": "LinearSVC",
-            "CNN_1D": "TextCNN1D",
-            "LSTM": "BidirectionalLSTM",
-        }[family],
-        text_representation=(
-            "TFIDF_WORD_NGRAM_1_2" if family in {"NB", "SVM"} else "TOKEN_IDS_VOCAB"
-        ),
-        hyperparameters_json={
-            "random_seed": random_seed,
-            "epochs": epochs if family in {"CNN_1D", "LSTM"} else None,
-            "class_count": len(class_codes),
-            "splits": {key: len(value["labels"]) for key, value in splits.items()},
-        },
-        preprocessing_version=PREPROCESSING_VERSION,
-        random_seed=random_seed,
-        code_version=os.getenv("GIT_COMMIT_SHA"),
-        environment_version=f"python-{platform.python_version()}",
-        run_status="RUNNING",
-        started_at=started,
-        created_by=created_by,
-    )
-    try:
-        session.add(run)
-        session.commit()
-        session.refresh(run)
-    except Exception as exc:
-        session.rollback()
-        _audit_training_event(
-            actor_id=created_by,
-            action="training.execution",
-            resource_type="dataset",
-            resource_id=dataset_id,
-            outcome="FAILED",
-            details={
-                "model_family": family,
-                "status": "FAILED",
-                "phase": "training_run_persist",
-                "reason_code": type(exc).__name__,
+    run = session.get(TrainingRun, training_run_id) if training_run_id else None
+    if training_run_id and (run is None or run.run_status != "RUNNING"):
+        raise ValueError("Training run is not owned in RUNNING state.")
+    if expected_snapshot is not None:
+        from app.ml.training_jobs import dataset_snapshot
+        if dataset_snapshot(session, dataset_id) != expected_snapshot:
+            raise ValueError("DATASET_SNAPSHOT_MISMATCH")
+    if run is None:
+        run = TrainingRun(
+            dataset_id=dataset_id,
+            model_family=family,
+            algorithm_name={
+                "NB": "MultinomialNB",
+                "SVM": "LinearSVC",
+                "CNN_1D": "TextCNN1D",
+                "LSTM": "BidirectionalLSTM",
+            }[family],
+            text_representation=(
+                "TFIDF_WORD_NGRAM_1_2" if family in {"NB", "SVM"} else "TOKEN_IDS_VOCAB"
+            ),
+            hyperparameters_json={
+                "random_seed": random_seed,
+                "epochs": epochs if family in {"CNN_1D", "LSTM"} else None,
+                "class_count": len(class_codes),
+                "splits": {key: len(value["labels"]) for key, value in splits.items()},
             },
+            preprocessing_version=PREPROCESSING_VERSION,
+            random_seed=random_seed,
+            code_version=os.getenv("GIT_COMMIT_SHA"),
+            environment_version=f"python-{platform.python_version()}",
+            run_status="RUNNING",
+            started_at=started,
+            created_by=created_by,
         )
-        raise
+        try:
+            session.add(run)
+            session.commit()
+            session.refresh(run)
+        except Exception as exc:
+            session.rollback()
+            _audit_training_event(
+                actor_id=created_by,
+                action="training.execution",
+                resource_type="dataset",
+                resource_id=dataset_id,
+                outcome="FAILED",
+                details={"model_family": family, "status": "FAILED", "phase": "training_run_persist", "reason_code": type(exc).__name__},
+            )
+            raise
+    else:
+        run.progress_json = {"stage": "FITTING", "attempt": run.attempt_count}
+        session.commit()
 
     started_clock = time.monotonic()
     try:
@@ -241,6 +250,10 @@ def train_registered_model(
         suffix = ".joblib" if family in {"NB", "SVM"} else ".pt"
         relative_path = Path("models") / family.lower() / version_label / ("model" + suffix)
         artifact_path = settings.model_artifacts_dir / relative_path
+        temporary_artifact_path = artifact_path.with_name(
+            artifact_path.name + ".tmp-" + uuid4().hex
+        )
+        artifact_path.parent.mkdir(parents=True, exist_ok=True)
 
         if family in {"NB", "SVM"}:
             model, metadata = fit_classical(
@@ -257,10 +270,9 @@ def train_registered_model(
                 )
                 for split, values in splits.items()
             }
-            artifact_path.parent.mkdir(parents=True, exist_ok=True)
             joblib.dump(
                 {"pipeline": model, "metadata": metadata},
-                artifact_path,
+                temporary_artifact_path,
                 compress=3,
             )
             hyperparameters = {
@@ -286,7 +298,7 @@ def train_registered_model(
                 test_texts=splits["TEST"]["texts"],
                 test_labels=splits["TEST"]["labels"],
                 class_codes=class_codes,
-                output_path=artifact_path,
+                output_path=temporary_artifact_path,
                 random_seed=random_seed,
                 epochs=epochs,
             )
@@ -297,8 +309,16 @@ def train_registered_model(
                 "confidence_type": metadata["confidence_type"],
             }
 
+        os.replace(temporary_artifact_path, artifact_path)
         checksum = _sha256_file(artifact_path)
         elapsed_ms = int((time.monotonic() - started_clock) * 1000)
+        if training_run_id:
+            session.refresh(run)
+            timeout_seconds = int(os.getenv("TRAINING_RUN_TIMEOUT_SECONDS", "3600"))
+            if run.started_at and (datetime.now(UTC) - run.started_at).total_seconds() > timeout_seconds:
+                raise TimeoutError("TRAINING_RUN_TIMEOUT")
+            if run.cancel_requested_at is not None:
+                raise RuntimeError("TRAINING_CANCEL_REQUESTED")
         metric_rows = flatten_metrics(metrics)
         code_to_id = {row.category_code: row.id for row in categories}
         for item in metric_rows:
@@ -321,6 +341,9 @@ def train_registered_model(
             )
 
         run.run_status = "SUCCEEDED"
+        run.progress_json = {"stage": "SUCCEEDED"}
+        run.worker_id = None
+        run.lease_expires_at = None
         run.finished_at = datetime.now(UTC)
         run.duration_ms = elapsed_ms
         run.output_artifact_uri = relative_path.as_posix()
@@ -358,6 +381,10 @@ def train_registered_model(
         session.commit()
         session.refresh(model_version)
     except Exception as exc:
+        with contextlib.suppress(UnboundLocalError, OSError):
+            temporary_artifact_path.unlink(missing_ok=True)
+        with contextlib.suppress(UnboundLocalError, OSError):
+            artifact_path.unlink(missing_ok=True)
         session.rollback()
         failed_run = session.get(TrainingRun, run.id)
         if failed_run is not None:
@@ -365,6 +392,9 @@ def train_registered_model(
             failed_run.finished_at = datetime.now(UTC)
             failed_run.duration_ms = int((time.monotonic() - started_clock) * 1000)
             failed_run.failure_summary = type(exc).__name__[:2000]
+            failed_run.failure_code = type(exc).__name__.upper()[:80]
+            failed_run.worker_id = None
+            failed_run.lease_expires_at = None
             session.commit()
         _audit_training_event(
             actor_id=created_by,

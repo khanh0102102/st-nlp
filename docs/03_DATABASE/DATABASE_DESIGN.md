@@ -182,6 +182,8 @@ Một lần chạy thực nghiệm/huấn luyện:
 - model_family, algorithm_name, text_representation.
 - hyperparameters_json, imbalance_strategy, preprocessing_version, random_seed.
 - code_version, environment_version, run_status.
+- Prompt 20 bổ sung idempotency key, dataset snapshot SHA-256, progress, attempt/backoff, worker lease, cancellation request và sanitized failure code trên bảng này; không thêm queue/business table.
+- Partial unique index trên (created_by, idempotency_key) chỉ áp dụng khi key không NULL. Worker claim `QUEUED` bằng PostgreSQL row lock `SKIP LOCKED` trong transaction.
 - started_at, finished_at, duration_ms, output_artifact_uri, failure_summary.
 - created_by (FK users), created_at.
 

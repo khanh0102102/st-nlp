@@ -58,11 +58,13 @@
 - PROMPT_17_DATASET_API_VALIDATION — Dataset CRUD, deterministic validation, freeze/concurrency and centralized `dataset.manage` permission policy; direct SQL writer limitation and approval-gated DB hardening are documented.
 - PROMPT_18_DATASET_CSV_IMPORT — CSV contract, preview/confirm transaction, idempotency, provenance receipt and known audit/schema limitations.
 - PROMPT_19_DATASET_MANAGEMENT_UI — Dataset list/detail/sample management, server-side filters, validation/fingerprint display, CSV workflow integration and freeze/version UX.
+- PROMPT_20_TRAINING_RUN_ORCHESTRATION — PostgreSQL-backed queue, training permission, snapshot, admin API and separate worker.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.
 - ADR-0003 Local Integration Baseline.
 - ADR-0004 AI Confidence and Audit.
 - ADR-0005 ML Training Runtime Boundary.
+- ADR-0006 PostgreSQL Training Queue (Proposed; Prompt 20).
 
 Tài liệu đánh dấu TBD/Proposed không tự trở thành quyết định đã được phê duyệt. Mọi thay đổi ảnh hưởng nghiệp vụ, API, Database, bảo mật hoặc triển khai phải cập nhật tài liệu chuyên ngành và Requirements Traceability Matrix trong cùng Pull Request.

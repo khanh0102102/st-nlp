@@ -61,11 +61,11 @@ Calibration curve, Brier score, log loss và ECE chưa được triển khai/đ�
 
 ## 5. Training boundary
 
-Training CLI: backend/app/ml/cli.py. Lệnh CLI --help được smoke-test trong Docker CI.
+Training API chỉ enqueue/đọc/hủy; `backend/app/ml/cli.py` cung cấp worker mode và one-shot dev command dùng chung queue/execution core. PostgreSQL-backed queue và worker riêng được thiết kế trong ADR-0006; chưa có Docker CI evidence cho Prompt 20 trên branch hiện tại.
 
 - Classical dependencies và underthesea nằm ở ML image.
 - PyTorch CPU wheel được cài trong training/test image riêng.
-- ml-trainer bật qua Compose profile training.
+- `ml-trainer` và `training-worker` dùng ML image riêng trong Compose profile `training`.
 - API runtime không cài PyTorch.
 - Artifacts lưu vào named volume model_artifacts_data; model registry lưu URI/checksum/metrics metadata.
 

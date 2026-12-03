@@ -227,6 +227,15 @@ Mỗi hàng là một version. Không chỉnh dữ liệu version FROZEN đượ
 | code_version | VARCHAR(80) | Yes | — | Commit/tag code |
 | environment_version | VARCHAR(120) | Yes | — | Image/dependency version |
 | run_status | VARCHAR(30) | No | Check theo lifecycle | QUEUED/RUNNING/SUCCEEDED/FAILED/CANCELLED... |
+| idempotency_key | VARCHAR(128) | Yes | Partial unique cùng created_by | Chống enqueue trùng theo principal |
+| dataset_snapshot_sha256 | VARCHAR(64) | Yes | SHA-256 | Snapshot canonical Dataset/sample/label/split khi enqueue |
+| progress_json | JSONB | Yes | Stage/progress thực tế | Không biểu diễn phần trăm giả |
+| attempt_count / max_attempts | INTEGER | No | >=0 / >=1 | Giới hạn retry |
+| available_at | TIMESTAMPTZ | No | Queue claim index | Retry backoff / thời điểm sẵn sàng |
+| lease_expires_at | TIMESTAMPTZ | Yes | Lease heartbeat | Phát hiện worker stale |
+| worker_id | VARCHAR(100) | Yes | Owner lease | Worker hiện sở hữu run |
+| cancel_requested_at | TIMESTAMPTZ | Yes | Timestamp | Yêu cầu hủy RUNNING ở checkpoint |
+| failure_code | VARCHAR(80) | Yes | Mã đã sanitize | Không lưu stack trace |
 | started_at | TIMESTAMPTZ | Yes | — | Bắt đầu |
 | finished_at | TIMESTAMPTZ | Yes | — | Kết thúc |
 | duration_ms | BIGINT | Yes | CHECK >= 0 | Thời lượng |
