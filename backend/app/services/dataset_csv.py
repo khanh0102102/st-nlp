@@ -117,7 +117,7 @@ def parse_dataset_csv(
         raise DatasetCsvInputError(422, [_error("EMPTY_FILE", "File CSV không có dữ liệu.")])
     if any(
         unicodedata.category(character) == "Cc"
-        and character not in "\\r\\n\\t"
+        and character not in "\r\n\t"
         for character in decoded
     ):
         raise DatasetCsvInputError(
