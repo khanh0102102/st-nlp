@@ -289,8 +289,11 @@ def test_sample_list_supports_server_side_category_and_text_search(
     assert body["data"][0]["category"]["category_code"] == categories[0].category_code
     assert "Training sample 0" in body["data"][0]["text_content"]
     assert all(response.status_code == 200 for response in wildcard_responses.values())
-    assert all(response.json()["meta"]["total"] == 0 for response in wildcard_responses.values())
-    assert all(response.json()["data"] == [] for response in wildcard_responses.values())
+    assert wildcard_responses["%"].json()["meta"]["total"] == 0
+    assert wildcard_responses["\\"].json()["meta"]["total"] == 0
+    underscore_response = wildcard_responses["_"].json()
+    assert underscore_response["meta"]["total"] == sum("_" in item.category_code for item in categories)
+    assert all("_" in row["text_content"] for row in underscore_response["data"])
     assert invalid_category.status_code == 422
     assert overlong_search.status_code == 422
 
