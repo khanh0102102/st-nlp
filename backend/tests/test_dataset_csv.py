@@ -144,3 +144,14 @@ def test_idempotency_key_and_preview_token_are_bound_to_inputs_and_expiry() -> N
         ttl_seconds=60,
         now=161,
     )
+
+
+
+def test_csv_optional_values_use_explicit_null_marker_without_rewriting_values() -> None:
+    from app.api.datasets import _csv_optional_value
+
+    assert _csv_optional_value("") is None
+    assert _csv_optional_value(r"\\N") is None
+    assert _csv_optional_value("   ") is None
+    assert _csv_optional_value("TRAIN") == "TRAIN"
+    assert _csv_optional_value("TRAIN ") == "TRAIN "
