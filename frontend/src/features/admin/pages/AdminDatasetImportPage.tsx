@@ -29,6 +29,14 @@ function formatDate(value: string): string {
   }).format(date);
 }
 
+function structuredCsvErrors(error: unknown): AdminDatasetCsvError[] {
+  if (!(error instanceof ApiError) || typeof error.details !== "object" || error.details === null) {
+    return [];
+  }
+  const values = (error.details as { errors?: unknown }).errors;
+  return Array.isArray(values) ? values as AdminDatasetCsvError[] : [];
+}
+
 function datasetLabel(dataset: AdminDatasetSummary): string {
   return `${dataset.dataset_name} · ${dataset.version_label} · ${dataset.dataset_status} · ${dataset.sample_count.toLocaleString("vi-VN")} mẫu`;
 }
@@ -52,6 +60,7 @@ export function AdminDatasetImportPage() {
   const [preview, setPreview] = useState<AdminDatasetCsvPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [serverErrors, setServerErrors] = useState<AdminDatasetCsvError[]>([]);
   const [receipt, setReceipt] = useState<AdminDatasetCsvImportReceipt | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
@@ -89,6 +98,7 @@ export function AdminDatasetImportPage() {
     setPreview(null);
     setPreviewError(null);
     setImportError(null);
+    setServerErrors([]);
     setReceipt(null);
   }
 
@@ -125,6 +135,7 @@ export function AdminDatasetImportPage() {
       });
     } catch (error) {
       setPreviewError(apiErrorMessage(error));
+      setServerErrors(structuredCsvErrors(error));
     } finally {
       setIsPreviewing(false);
     }
@@ -156,6 +167,7 @@ export function AdminDatasetImportPage() {
       await loadDatasets();
     } catch (error) {
       setImportError(apiErrorMessage(error));
+      setServerErrors(structuredCsvErrors(error));
     } finally {
       setIsImporting(false);
     }
@@ -261,6 +273,12 @@ export function AdminDatasetImportPage() {
               title="Không thể xem trước CSV"
               message={previewError}
             />
+          ) : null}
+          {serverErrors.length > 0 && !preview ? (
+            <div className="dataset-import-errors" role="alert">
+              <h3>Lỗi cấu trúc file ({serverErrors.length})</h3>
+              <ErrorList errors={serverErrors} truncated={false} />
+            </div>
           ) : null}
 
           <div className="admin-report-filter-actions">
@@ -374,6 +392,9 @@ export function AdminDatasetImportPage() {
           </p>
           {importError ? (
             <Notification tone="error" title="Import chưa thành công" message={importError} />
+          ) : null}
+          {serverErrors.length > 0 ? (
+            <ErrorList errors={serverErrors} truncated={false} />
           ) : null}
           <button
             className="button button-primary"
