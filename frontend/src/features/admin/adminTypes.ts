@@ -183,7 +183,7 @@ export interface AdminDatasetSummary {
 }
 
 export interface AdminDatasetListResponse {
-  data: AdminDatasetSummary[];
+  data: AdminDataset[];
   meta: { page: number; page_size: number; total: number };
 }
 
@@ -255,5 +255,90 @@ export interface AdminDatasetCsvImportResponse {
   meta: {
     idempotent_replay: boolean;
     audit_event_recorded: boolean;
+  };
+}
+
+
+export interface AdminDataset extends AdminDatasetSummary {
+  parent_dataset_id: string | null;
+  split_config: Record<string, unknown> | null;
+  class_distribution: Record<string, number>;
+  validation_report_uri: string | null;
+  provenance_summary: Record<string, unknown> | null;
+  created_by: string;
+  created_at: string;
+  frozen_at: string | null;
+}
+export interface AdminDatasetDetailResponse { data: AdminDataset; }
+export interface AdminDatasetCreateRequest { dataset_name: string; version_label: string; }
+export interface AdminDatasetPatchRequest {
+  dataset_name?: string;
+  split_config_json?: Record<string, unknown> | null;
+}
+export interface AdminDatasetSample {
+  id: string;
+  dataset_id: string;
+  text_content: string;
+  category: AdminReportCategory | null;
+  labeling_status: "LABELED" | "UNLABELED" | "NEEDS_REVIEW" | "INSUFFICIENT_INFORMATION" | string;
+  split: "TRAIN" | "VALIDATION" | "TEST" | null;
+  source_type: string;
+  source_report_id: string | null;
+  source_review_id: string | null;
+  text_fingerprint: string;
+  label_guideline_version: string | null;
+  created_at: string;
+  updated_at: string;
+}
+export interface AdminDatasetSampleListResponse {
+  data: AdminDatasetSample[];
+  meta: { page: number; page_size: number; total: number };
+}
+export interface AdminDatasetSampleFilters {
+  q: string;
+  category_code: string;
+  split: string;
+  labeling_status: string;
+}
+export interface AdminDatasetSampleCreateRequest {
+  text_content: string;
+  category_code: string | null;
+  labeling_status: string;
+  split: string | null;
+  source_type: string;
+  source_report_id?: string | null;
+  source_review_id?: string | null;
+  label_guideline_version?: string | null;
+}
+export interface AdminDatasetSamplePatchRequest {
+  text_content: string;
+  category_code: string | null;
+  labeling_status: string;
+  split: string | null;
+  label_guideline_version: string | null;
+}
+export interface AdminDatasetValidationResult {
+  dataset_id: string;
+  dataset_name: string;
+  version_label: string;
+  label_schema_version: string;
+  dataset_fingerprint: string;
+  valid: boolean;
+  issues: string[];
+  sample_count: number;
+  labeled_sample_count: number;
+  split_counts: Record<string, number>;
+  class_distribution: Record<string, number>;
+}
+export interface AdminDatasetValidationResponse {
+  data: AdminDatasetValidationResult;
+  meta: { dataset_status: string; audit_event_recorded: boolean };
+}
+export interface AdminDatasetVersionResponse {
+  data: { frozen_parent: AdminDataset; new_version: AdminDataset };
+  meta: {
+    audit_event_recorded: boolean;
+    freeze_audit_event_recorded: boolean;
+    version_audit_event_recorded: boolean;
   };
 }

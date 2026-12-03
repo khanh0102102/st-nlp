@@ -4,6 +4,7 @@ interface SearchInputProps {
   placeholder?: string;
   onChange: (value: string) => void;
   name?: string;
+  maxLength?: number;
 }
 
 export function SearchInput({
@@ -11,7 +12,8 @@ export function SearchInput({
   value,
   placeholder = "Nhập từ khóa...",
   onChange,
-  name = "search"
+  name = "search",
+  maxLength
 }: SearchInputProps) {
   return (
     <label className="admin-search-input">
@@ -19,6 +21,7 @@ export function SearchInput({
       <input
         type="search"
         name={name}
+        maxLength={maxLength}
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.currentTarget.value)}

@@ -483,3 +483,56 @@ Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollbac
 
 
 | TC-DATA-CSV-019 | Multipart request không có Content-Length | 411 trước multipart parsing; body không được spool vào temporary upload file |
+
+
+## Prompt 19 — Dataset Management UI test inventory
+
+| ID | Kịch bản | Kết quả mong đợi |
+|---|---|---|
+| TC-DATA-UI-001 | Dataset list tải dữ liệu thật, filter status và phân trang | Request gửi status/page/page_size; total và page hiển thị theo Backend |
+| TC-DATA-UI-002 | Dataset list rỗng hoặc API lỗi | Empty/error state và retry; không dùng mock production data |
+| TC-DATA-UI-003 | Tạo Dataset với tên/version hợp lệ | POST dùng CSRF; thành công điều hướng đến Dataset detail |
+| TC-DATA-UI-004 | Tên/version chỉ có whitespace hoặc trùng cặp tên/version | Chặn blank ở UI; hiển thị lỗi validation/409 từ Backend |
+| TC-DATA-UI-005 | Dataset detail và metadata update | Hiển thị response Backend; PATCH chỉ gửi field hỗ trợ; FROZEN/ARCHIVED read-only |
+| TC-DATA-UI-006 | Sample pagination và filter split/labeling_status/category_code kết hợp | Mọi filter gửi server-side; page/page_size và total khớp response |
+| TC-DATA-UI-007 | Search text, ký tự %, _, backslash và q vượt giới hạn | Tìm kiếm server-side; wildcard được coi là ký tự literal; q quá dài bị 422 |
+| TC-DATA-UI-008 | Tạo LABELED sample thiếu category/split hoặc source IDs chỉ có một vế | UI chặn thiếu field; Backend vẫn validate; source report/review phải đi cùng |
+| TC-DATA-UI-009 | Sửa sample và thay đổi labeling/category/split/text | Gọi PATCH đúng fields; refresh Dataset statistics và sample list |
+| TC-DATA-UI-010 | Xóa sample | Có confirmation; DELETE chỉ chạy sau xác nhận; cập nhật count/distribution |
+| TC-DATA-UI-011 | Duplicate sample, source report/review không khớp hoặc sample frozen | Hiển thị lỗi Backend/409; không tự retry mutation |
+| TC-DATA-UI-012 | Validate Dataset hợp lệ/không hợp lệ | Render valid, issues, split counts, sample counts, class distribution và Dataset fingerprint từ API |
+| TC-DATA-UI-013 | Phân biệt sample fingerprint và Dataset snapshot fingerprint | Hai giá trị có nhãn riêng; UI không tự tính lại |
+| TC-DATA-UI-014 | Metadata/sample mutation làm READY mất hiệu lực | Hiển thị dataset_status do Backend trả về; xóa validation result cũ |
+| TC-DATA-UI-015 | Freeze/version trên READY | Confirmation trước request; response phải có frozen parent và child DRAFT; hiển thị liên kết version |
+| TC-DATA-UI-016 | Freeze khi dữ liệu đã thay đổi đồng thời | Backend 409; refresh detail/samples; không thông báo freeze thành công |
+| TC-DATA-UI-017 | FROZEN/ARCHIVED Dataset | Ẩn mọi mutation controls; thao tác trực tiếp vẫn bị Backend từ chối |
+| TC-DATA-UI-018 | Dataset API trả 401/403 ở list/detail/sample/mutation | 401 theo AuthContext; 403 xóa/ẩn Dataset data và mutation controls, chỉ retry sau đó |
+| TC-DATA-UI-019 | CSV file selection, preview, validation lỗi, confirm | Chọn file không upload; preview/confirm rõ ràng; confirm chỉ khi can_import=true và dùng CSRF |
+| TC-DATA-UI-020 | CSV import thành công/replay | Receipt hiển thị import ID, filename, file hash, total rows, sample count, validation/result, actor/time; replay không insert lần nữa |
+| TC-DATA-UI-021 | CSV preview/import trả 403 | Ẩn Dataset, file preview và receipt; không gọi thêm confirm/mutation trước retry |
+| TC-DATA-UI-022 | Permission không có dataset.manage dù role là RECEIVER/ADMIN | Không suy luận permission từ role; Backend 403 là nguồn quyết định |
+
+Backend category/search/filter tests phải chạy với PostgreSQL trong Docker. Frontend tests xác minh request arguments, CSRF, trạng thái loading/error/empty, confirmation và hành vi 401/403; test dùng fixtures chỉ là test fixture, không được đưa mock data vào production UI.
+
+
+### Prompt 19 — Docker CI evidence
+
+- Exact implementation head: `5411ca0f5c5f72dd36fcc7545eedcfd25a9b6d4b`.
+- GitHub Actions push run [#628 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47118474384).
+- Frontend: type-check + lint passed; 24 test files / 164 tests passed.
+- Backend/PostgreSQL: migration/seed and full API/database tests passed; 234 passed, 1 skipped, 10 warnings. Includes the Prompt 19 category + text-search + PostgreSQL pagination test.
+- Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
+- Docker Compose validation, application/test image builds, application stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
+- CI uses synthetic fixtures. It is not production deployment or evidence that real-data source rights, consent, PII/privacy or model quality are approved.
+- PR [#24](https://github.com/khanh0102102/st-nlp/pull/24) targets `main`; the PR has not been merged at the time of this test inventory revision. PR #21 remains open and separate.
+
+
+### Prompt 19 — final Docker CI verification after PostgreSQL filter-test correction
+
+- Exact code/test head: `85586f41e6dca25c0825bacf8a24066d7cb962e9`.
+- GitHub Actions push run [#635 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122389334); pull_request run [#636 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122401851).
+- Frontend: TypeScript/type-check + lint passed; 24 test files / 164 tests passed.
+- Backend/PostgreSQL: migration/seed and API/database suite passed; 234 passed, 1 skipped, 10 warnings. The consolidated sample query test verifies combined category/text/split filters, pagination total, literal `%`, `_`, backslash, invalid category and q length limit.
+- Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
+- Docker Compose validation, application/test image builds, stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
+- CI uses synthetic fixtures; no production deployment, real-data rights/consent/PII approval or model quality certification is implied.

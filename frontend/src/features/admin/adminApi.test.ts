@@ -7,6 +7,8 @@ vi.mock("../../shared/api/apiClient", () => ({
     get: vi.fn(),
     post: vi.fn(),
     patch: vi.fn(),
+    delete: vi.fn(),
+    postForm: vi.fn(),
     requestBlob: vi.fn()
   }
 }));
@@ -137,6 +139,26 @@ describe("adminApi report management", () => {
       "/api/v1/admin/reports/report%2F1/attachments/attachment%3F1",
       { signal: undefined }
     );
+  });
+
+  it("sends server-side sample filters and CSRF proofs for Dataset actions", async () => {
+    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 0 } } as never);
+    mockedClient.post.mockResolvedValue({ data: {} } as never);
+    mockedClient.delete.mockResolvedValue({ data: {} } as never);
+    await adminApi.listDatasets(2, 10, undefined, "READY");
+    await adminApi.listDatasetSamples("dataset-1", {
+      q: "road 10%", category_code: "ROAD_BRIDGE_INFRA_DAMAGE", split: "TRAIN", labeling_status: "LABELED"
+    }, 2, 10);
+    await adminApi.createDataset({ dataset_name: "Dataset A", version_label: "v1" }, "csrf-token");
+    await adminApi.deleteDatasetSample("sample-1", "csrf-token");
+    expect(mockedClient.get).toHaveBeenNthCalledWith(1, "/api/v1/admin/datasets?page=2&page_size=10&status=READY", { signal: undefined });
+    const sampleQuery = new URLSearchParams(String(mockedClient.get.mock.calls[1][0]).split("?")[1]);
+    expect(sampleQuery.get("q")).toBe("road 10%");
+    expect(sampleQuery.get("category_code")).toBe("ROAD_BRIDGE_INFRA_DAMAGE");
+    expect(sampleQuery.get("split")).toBe("TRAIN");
+    expect(sampleQuery.get("labeling_status")).toBe("LABELED");
+    expect(mockedClient.post).toHaveBeenCalledWith("/api/v1/admin/datasets", { dataset_name: "Dataset A", version_label: "v1" }, { csrfToken: "csrf-token" });
+    expect(mockedClient.delete).toHaveBeenCalledWith("/api/v1/admin/datasets/samples/sample-1", { csrfToken: "csrf-token" });
   });
 
   it("sends CSRF proof for review creation and workflow status changes", async () => {

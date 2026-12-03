@@ -612,6 +612,8 @@ def list_dataset_samples(
     dataset_id: UUID,
     split: str | None = Query(default=None),
     labeling_status: str | None = None,
+    category_code: str | None = Query(default=None, max_length=50),
+    q: str | None = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=200),
     session: Session = Depends(get_db),
@@ -630,7 +632,20 @@ def list_dataset_samples(
         if labeling_status not in LABEL_STATUSES:
             raise HTTPException(status_code=422, detail="Invalid labeling status.")
         query = query.where(DatasetSample.labeling_status == labeling_status)
-
+    if category_code:
+        category = session.scalar(
+            select(IncidentCategory).where(
+                IncidentCategory.category_code == category_code,
+                IncidentCategory.is_active.is_(True),
+            )
+        )
+        if category is None:
+            raise HTTPException(status_code=422, detail="Unknown or inactive category code.")
+        query = query.where(DatasetSample.category_id == category.id)
+    if q and q.strip():
+        search_term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(DatasetSample.text_content.ilike(f"%{search_term}%", escape="\\"))
+    
     total = session.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = session.scalars(
         query.order_by(DatasetSample.created_at, DatasetSample.id)

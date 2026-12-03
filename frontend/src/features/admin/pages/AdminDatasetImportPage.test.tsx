@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiError } from "../../../shared/api/apiError";
+import { MemoryRouter } from "react-router";
 
 import { AdminDatasetImportPage } from "./AdminDatasetImportPage";
 import { adminApi } from "../adminApi";
+
+vi.mock("../../auth/AuthContext", () => ({
+  useAuth: () => ({ csrfToken: "csrf-test-token" })
+}));
 
 vi.mock("../adminApi", () => ({
   adminApi: {
@@ -20,7 +26,15 @@ const datasetList = {
     version_label: "v1",
     dataset_status: "READY",
     label_schema_version: "stnlp-11-categories-v1",
-    sample_count: 12
+    sample_count: 12,
+    parent_dataset_id: null,
+    split_config: {},
+    class_distribution: {},
+    validation_report_uri: null,
+    provenance_summary: {},
+    created_by: "staff-1",
+    created_at: "2026-12-01T10:00:00Z",
+    frozen_at: null
   }],
   meta: { page: 1, page_size: 100, total: 1 }
 };
@@ -99,7 +113,7 @@ describe("AdminDatasetImportPage", () => {
 
   it("does not upload a selected file until Preview is explicitly requested, then confirms import", async () => {
     const user = userEvent.setup();
-    render(<AdminDatasetImportPage />);
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
 
     await waitFor(() => {
       expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 100, expect.any(AbortSignal));
@@ -122,7 +136,8 @@ describe("AdminDatasetImportPage", () => {
     await waitFor(() => {
       expect(adminApi.previewDatasetCsvImport).toHaveBeenCalledWith(
         "dataset-1",
-        file
+        file,
+        "csrf-test-token"
       );
     });
     expect(await screen.findByText("Sẵn sàng import")).toBeTruthy();
@@ -133,12 +148,35 @@ describe("AdminDatasetImportPage", () => {
       expect(adminApi.importDatasetCsv).toHaveBeenCalledWith(
         "dataset-1",
         file,
-        "12345.signed-preview-token"
+        "12345.signed-preview-token",
+        "csrf-test-token"
       );
     });
     expect(await screen.findByText("Đã import thành công")).toBeTruthy();
     expect(screen.getByText("import-123")).toBeTruthy();
+    expect(screen.getByText("samples.csv")).toBeTruthy();
+    expect(screen.getByText("Tổng số dòng").parentElement?.textContent).toContain("1");
+    expect(screen.getByText("Validation result").parentElement?.textContent).toContain("PASSED");
+    expect(screen.getByText("Import result").parentElement?.textContent).toContain("COMMITTED");
     expect(screen.getByText(/1 mẫu đã được thêm/)).toBeTruthy();
+  });
+
+  it("hides Dataset data and confirmation after Backend denies CSV preview permission", async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminApi.previewDatasetCsvImport).mockRejectedValue(
+      new ApiError("Forbidden", { status: 403 })
+    );
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
+    await screen.findByLabelText("Dataset đích");
+    await user.selectOptions(screen.getByLabelText("Dataset đích"), "dataset-1");
+    const file = new File(["text_content\\nPhản ánh\\n"], "samples.csv", { type: "text/csv" });
+    await user.upload(screen.getByLabelText("File CSV (UTF-8)"), file);
+    await user.click(screen.getByRole("button", { name: "Xem trước và kiểm tra" }));
+
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
+    expect(screen.queryByLabelText("Dataset đích")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xác nhận import" })).toBeNull();
+    expect(adminApi.importDatasetCsv).not.toHaveBeenCalled();
   });
 
   it("shows row and column validation errors and does not offer confirm when preview rejects a row", async () => {
@@ -160,7 +198,7 @@ describe("AdminDatasetImportPage", () => {
         error_count: 1
       }
     });
-    render(<AdminDatasetImportPage />);
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
     await waitFor(() => {
       expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 100, expect.any(AbortSignal));
     });

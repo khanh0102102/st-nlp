@@ -273,6 +273,47 @@ Luồng giao diện:
 3. Nhấn Xem trước và kiểm tra để gửi multipart file tới preview API.
 4. Hiển thị SHA-256, encoding, Dataset/version, số dòng tổng/hợp lệ/từ chối, preview tối đa 20 dòng và lỗi theo line/column. Các lỗi cấu trúc file cũng hiển thị khi API trả 422.
 5. Chỉ hiển thị nút Xác nhận import khi preview trả can_import=true. Confirm gửi lại đúng file và signed token.
-6. Hiển thị receipt: import ID, actor, timestamp, Dataset/version, file hash, số sample đã commit. Preview lại file đã import sẽ hiển thị receipt hiện có, không tạo lần ghi mới.
+6. Hiển thị receipt: import ID, filename, actor, timestamp, Dataset/version, file hash, total rows, imported sample count, validation result và result status. Preview lại file đã import sẽ hiển thị receipt hiện có, không tạo lần ghi mới.
 
 Giao diện không tự gán nhãn/split, không cho rằng source đã có license và không hiển thị raw storage path. API vẫn là nguồn quyết định; 401/403, file lỗi, duplicate, frozen state, transaction conflict đều có trạng thái lỗi riêng. Dataset cần validate lại sau import do trạng thái trở về DRAFT.
+
+
+## 19. Dataset Management UI — Prompt 19
+
+### 19.1. Routes and Dataset register
+
+- /admin/datasets là danh sách Dataset có phân trang, filter status, loading/error/retry và empty state. DataTable và Pagination dùng shared components.
+- Mỗi dòng hiển thị name, version, parent version (liên kết tới Dataset cha nếu có), status, sample count, class distribution nếu API trả về, created time, creator UUID nếu API trả về, validation state và freeze state.
+- Backend chưa cung cấp filter/search theo Dataset name nên không giả lập client-side search trên một trang dữ liệu.
+- Create form chỉ nhận Dataset name + version label; Backend quyết định label schema mặc định, trạng thái DRAFT, actor và uniqueness.
+- Không có nút xóa Dataset vì API hiện không có delete endpoint.
+
+### 19.2. Dataset detail và sample list
+
+- /admin/datasets/:datasetId hiển thị metadata, parent ID, label schema, created/frozen timestamps, split configuration, class distribution và provenance summary theo GET detail.
+- Sample table dùng page/page_size ở Backend. Bộ lọc category, split, labeling status và search text được gửi cùng request tới sample collection API; không tải toàn bộ samples về lọc cục bộ.
+- Mỗi sample hiển thị text, category, split, labeling status, source type, source report/review IDs khi API cung cấp, created/updated time và sample text_fingerprint SHA-256. Source report/review fields hiện có là read-only khi sửa vì PATCH API không hỗ trợ thay đổi chúng.
+- Khi người có quyền thêm/sửa/xóa sample, UI refresh Dataset metadata/statistics và sample page; Backend invalidation READY về DRAFT theo API contract.
+- Edit chỉ expose fields PATCH hỗ trợ. Source report/review provenance hiện có là read-only trong form sửa. Report ID và Review ID phải đi cùng nhau khi tạo sample sourced.
+
+### 19.3. Validation and fingerprint semantics
+
+- Validation chỉ hiển thị response POST validate: valid/invalid, issue list, sample_count, labeled_sample_count, split_counts, class_distribution và Dataset snapshot dataset_fingerprint.
+- UI không tính lại validation, category distribution hoặc fingerprint tại browser.
+- Sample fingerprint là dataset_samples.text_fingerprint của từng sample; Dataset snapshot fingerprint là SHA-256 của snapshot Dataset được validate. Hai giá trị có nhãn/địa điểm hiển thị khác nhau.
+- Khi metadata hoặc sample mutation làm validation cũ mất hiệu lực, UI xóa kết quả validation đang hiển thị và yêu cầu validate lại.
+
+### 19.4. Freeze and versioning
+
+- Chỉ hiển thị thao tác khi Backend Dataset status là READY.
+- Xác nhận trước khi gọi endpoint version hiện có. Endpoint thực hiện revalidation, chuyển parent sang FROZEN và tạo child DRAFT trong cùng transaction.
+- UI chỉ thông báo thành công sau khi API trả cả frozen_parent và new_version. Hiển thị liên kết parent/child từ payload trả về.
+- FROZEN/ARCHIVED là read-only; Backend vẫn kiểm tra invariant và có thể trả 409 nếu có thay đổi đồng thời.
+
+### 19.5. Authorization and resilience
+
+- Role guard RECEIVER/ADMIN chỉ là lớp bảo vệ route. Không suy diễn role thành permission dataset.manage và không hard-code UUID hoặc allow-list.
+- Khi API Dataset, samples hoặc CSV trả 403, giao diện xóa/ẩn Dataset data, sample data, preview/receipt và mọi mutation controls; chỉ cung cấp thao tác retry để tải lại sau khi quyền được cấp. Không tiếp tục gửi mutation trước khi Backend xác nhận quyền trong request tương ứng.
+- 401 theo AuthContext kết thúc session, 404 báo resource không còn, 409 báo conflict và trigger reload dữ liệu.
+- POST/PATCH/DELETE/CSV multipart requests dùng CSRF token từ AuthContext. Nút được disable khi token chưa sẵn sàng nhưng Backend vẫn là nơi quyết định quyền.
+- Loading, error/retry, empty, success, access denied, validation errors và conflict được thể hiện rõ. Không triển khai Training UI trong Prompt 19.

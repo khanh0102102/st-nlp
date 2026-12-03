@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { ROUTE_PATHS } from "../../../app/routePaths";
+import { useAuth } from "../../auth/AuthContext";
 import { ApiError, toErrorMessage } from "../../../shared/api/apiError";
 import { ErrorState } from "../../../shared/components/ErrorState";
 import { LoadingState } from "../../../shared/components/LoadingState";
@@ -61,9 +63,12 @@ function apiErrorMessage(error: unknown): string {
 }
 
 export function AdminDatasetImportPage() {
+  const { csrfToken } = useAuth();
   const [datasets, setDatasets] = useState<AdminDatasetSummary[]>([]);
   const [isLoadingDatasets, setIsLoadingDatasets] = useState(true);
   const [datasetsError, setDatasetsError] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const accessDeniedRef = useRef(false);
   const [selectedDatasetId, setSelectedDatasetId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<AdminDatasetCsvPreview | null>(null);
@@ -83,19 +88,42 @@ export function AdminDatasetImportPage() {
     (dataset) => dataset.id === selectedDatasetId
   ) ?? null;
 
+  const denyDatasetAccess = useCallback((): void => {
+    accessDeniedRef.current = true;
+    setAccessDenied(true);
+    setDatasets([]);
+    setSelectedDatasetId("");
+    setFile(null);
+    setPreview(null);
+    setReceipt(null);
+    setServerErrors([]);
+    setPreviewError(null);
+    setImportError(null);
+  }, []);
+
   const loadDatasets = useCallback(async (signal?: AbortSignal): Promise<void> => {
     setIsLoadingDatasets(true);
     setDatasetsError(null);
     try {
       const response = await adminApi.listDatasets(1, 100, signal);
-      if (signal?.aborted) return;
+      if (signal?.aborted || accessDeniedRef.current) return;
       setDatasets(response.data);
     } catch (error) {
-      if (!signal?.aborted) setDatasetsError(apiErrorMessage(error));
+      if (!signal?.aborted) {
+        setDatasetsError(apiErrorMessage(error));
+        if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
+      }
     } finally {
       if (!signal?.aborted) setIsLoadingDatasets(false);
     }
-  }, []);
+  }, [denyDatasetAccess]);
+
+  const retryDatasetAccess = useCallback(async (): Promise<void> => {
+    accessDeniedRef.current = false;
+    setAccessDenied(false);
+    setDatasetsError(null);
+    await loadDatasets();
+  }, [loadDatasets]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -112,11 +140,13 @@ export function AdminDatasetImportPage() {
   }
 
   function handleDatasetChange(value: string): void {
+    if (accessDeniedRef.current) return;
     setSelectedDatasetId(value);
     resetPreview();
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>): void {
+    if (accessDeniedRef.current) return;
     const nextFile = event.currentTarget.files?.[0] ?? null;
     resetPreview();
     if (nextFile && !nextFile.name.toLocaleLowerCase("en-US").endsWith(".csv")) {
@@ -129,7 +159,7 @@ export function AdminDatasetImportPage() {
   }
 
   async function handlePreview(): Promise<void> {
-    if (!selectedDataset || !file || isPreviewing || isImporting) return;
+    if (!selectedDataset || !file || isPreviewing || isImporting || accessDeniedRef.current) return;
     setIsPreviewing(true);
     setPreviewError(null);
     setImportError(null);
@@ -137,7 +167,7 @@ export function AdminDatasetImportPage() {
     setReceipt(null);
     setPreview(null);
     try {
-      const response = await adminApi.previewDatasetCsvImport(selectedDataset.id, file);
+      const response = await adminApi.previewDatasetCsvImport(selectedDataset.id, file, csrfToken ?? "");
       setPreview(response.data);
       setReceipt(response.data.already_imported ? response.data.existing_import ?? null : null);
       setLimits({
@@ -147,6 +177,7 @@ export function AdminDatasetImportPage() {
     } catch (error) {
       setPreviewError(apiErrorMessage(error));
       setServerErrors(structuredCsvErrors(error));
+      if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
     } finally {
       setIsPreviewing(false);
     }
@@ -159,7 +190,8 @@ export function AdminDatasetImportPage() {
       !preview?.can_import ||
       !preview.preview_token ||
       isImporting ||
-      isPreviewing
+      isPreviewing ||
+      accessDeniedRef.current
     ) return;
 
     setIsImporting(true);
@@ -169,7 +201,8 @@ export function AdminDatasetImportPage() {
       const response = await adminApi.importDatasetCsv(
         selectedDataset.id,
         file,
-        preview.preview_token
+        preview.preview_token,
+        csrfToken ?? ""
       );
       setReceipt(response.data.import);
       setPreview(null);
@@ -180,6 +213,7 @@ export function AdminDatasetImportPage() {
     } catch (error) {
       setImportError(apiErrorMessage(error));
       setServerErrors(structuredCsvErrors(error));
+      if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
     } finally {
       setIsImporting(false);
     }
@@ -188,6 +222,18 @@ export function AdminDatasetImportPage() {
   const previewHeaders = preview?.preview_rows[0]
     ? Object.keys(preview.preview_rows[0]).filter((key) => key !== "line_number")
     : [];
+
+  if (accessDenied) {
+    return (
+      <section className="admin-page admin-dataset-import-page">
+        <ErrorState
+          title="Không có quyền quản lý Dataset"
+          message="Backend đã từ chối quyền dataset.manage. Dataset, preview và import receipt đã được ẩn. Hãy kiểm tra quyền được cấp rồi thử tải lại."
+          onRetry={() => void retryDatasetAccess()}
+        />
+      </section>
+    );
+  }
 
   return (
     <section className="admin-page admin-dataset-import-page" aria-labelledby="dataset-import-title">
@@ -297,7 +343,7 @@ export function AdminDatasetImportPage() {
             <button
               className="button button-primary"
               type="button"
-              disabled={!selectedDataset || !file || isPreviewing || isImporting}
+              disabled={!selectedDataset || !file || !csrfToken || isPreviewing || isImporting}
               onClick={() => void handlePreview()}
             >
               {isPreviewing ? "Đang kiểm tra..." : "Xem trước và kiểm tra"}
@@ -417,7 +463,7 @@ export function AdminDatasetImportPage() {
           <button
             className="button button-primary"
             type="button"
-            disabled={isImporting || isPreviewing || !file}
+            disabled={isImporting || isPreviewing || !file || !csrfToken}
             onClick={() => void handleImport()}
           >
             {isImporting ? "Đang import theo transaction..." : "Xác nhận import"}
@@ -445,13 +491,20 @@ export function AdminDatasetImportPage() {
             <div><dt>Thời gian</dt><dd>{formatDate(receipt.imported_at)}</dd></div>
             <div><dt>SHA-256 file</dt><dd><code>{receipt.file_sha256}</code></dd></div>
             <div><dt>Idempotency key</dt><dd><code>{receipt.idempotency_key}</code></dd></div>
+            <div><dt>Tên file</dt><dd>{receipt.filename}</dd></div>
             <div><dt>Dataset version</dt><dd>{receipt.dataset_version}</dd></div>
+            <div><dt>Tổng số dòng</dt><dd>{receipt.total_rows.toLocaleString("vi-VN")}</dd></div>
             <div><dt>Số mẫu đã thêm</dt><dd>{receipt.imported_sample_count.toLocaleString("vi-VN")}</dd></div>
+            <div><dt>Validation result</dt><dd>{receipt.validation_result}</dd></div>
+            <div><dt>Import result</dt><dd>{receipt.result}</dd></div>
           </dl>
           <p className="dataset-import-warning">
             Import thành công chỉ xác nhận file vượt qua các kiểm tra kỹ thuật đã triển khai.
             Hệ thống không tự xác nhận license, consent, anonymization hoặc quyền tái sử dụng nguồn.
           </p>
+          <a className="button button-primary" href={ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(receipt.dataset_id)}>
+            Mở Dataset đã cập nhật để xem samples và thống kê
+          </a>
         </section>
       ) : null}
     </section>

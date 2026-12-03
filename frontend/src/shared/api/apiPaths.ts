@@ -27,6 +27,16 @@ export const API_PATHS = {
       `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/imports/csv/preview`,
     datasetCsvImport: (datasetId: string) =>
       `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/imports/csv`,
+    datasetDetail: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}`,
+    datasetSamples: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/samples`,
+    datasetSample: (sampleId: string) =>
+      `/api/v1/admin/datasets/samples/${encodeURIComponent(sampleId)}`,
+    datasetValidate: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/validate`,
+    datasetVersions: (datasetId: string) =>
+      `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/versions`,
     dashboardSummary: "/api/v1/admin/dashboard/summary",
     dashboardCategories: "/api/v1/admin/dashboard/categories",
     categories: "/api/v1/admin/categories",

@@ -17,7 +17,16 @@ import type {
   AdminStatusChangeResponse,
   AdminDatasetListResponse,
   AdminDatasetCsvPreviewResponse,
-  AdminDatasetCsvImportResponse
+  AdminDatasetCsvImportResponse,
+  AdminDatasetDetailResponse,
+  AdminDatasetCreateRequest,
+  AdminDatasetPatchRequest,
+  AdminDatasetSampleCreateRequest,
+  AdminDatasetSampleFilters,
+  AdminDatasetSampleListResponse,
+  AdminDatasetSamplePatchRequest,
+  AdminDatasetValidationResponse,
+  AdminDatasetVersionResponse
 } from "./adminTypes";
 
 function dashboardPath(path: string, filters: AdminDashboardFilters): string {
@@ -33,22 +42,85 @@ function dashboardPath(path: string, filters: AdminDashboardFilters): string {
 export const adminApi = {
   listDatasets(
     page = 1,
-    pageSize = 100,
-    signal?: AbortSignal
+    pageSize = 20,
+    signal?: AbortSignal,
+    datasetStatus?: string
   ): Promise<AdminDatasetListResponse> {
     const query = new URLSearchParams({
       page: String(page),
       page_size: String(pageSize)
     });
+    if (datasetStatus) query.set("status", datasetStatus);
     return apiClient.get<AdminDatasetListResponse>(
       API_PATHS.admin.datasets + "?" + query.toString(),
       { signal }
     );
   },
 
+  getDataset(datasetId: string, signal?: AbortSignal): Promise<AdminDatasetDetailResponse> {
+    return apiClient.get<AdminDatasetDetailResponse>(API_PATHS.admin.datasetDetail(datasetId), { signal });
+  },
+
+  createDataset(payload: AdminDatasetCreateRequest, csrfToken: string): Promise<AdminDatasetDetailResponse> {
+    return apiClient.post<AdminDatasetDetailResponse>(API_PATHS.admin.datasets, payload, { csrfToken });
+  },
+
+  updateDataset(datasetId: string, payload: AdminDatasetPatchRequest, csrfToken: string): Promise<AdminDatasetDetailResponse> {
+    return apiClient.patch<AdminDatasetDetailResponse>(API_PATHS.admin.datasetDetail(datasetId), payload, { csrfToken });
+  },
+
+  listDatasetSamples(
+    datasetId: string,
+    filters: AdminDatasetSampleFilters,
+    page: number,
+    pageSize: number,
+    signal?: AbortSignal
+  ): Promise<AdminDatasetSampleListResponse> {
+    const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (filters.q.trim()) query.set("q", filters.q.trim());
+    if (filters.category_code) query.set("category_code", filters.category_code);
+    if (filters.split) query.set("split", filters.split);
+    if (filters.labeling_status) query.set("labeling_status", filters.labeling_status);
+    return apiClient.get<AdminDatasetSampleListResponse>(
+      API_PATHS.admin.datasetSamples(datasetId) + "?" + query.toString(),
+      { signal }
+    );
+  },
+
+  createDatasetSample(datasetId: string, payload: AdminDatasetSampleCreateRequest, csrfToken: string) {
+    return apiClient.post<{ data: import("./adminTypes").AdminDatasetSample }>(
+      API_PATHS.admin.datasetSamples(datasetId), payload, { csrfToken }
+    );
+  },
+
+  updateDatasetSample(sampleId: string, payload: AdminDatasetSamplePatchRequest, csrfToken: string) {
+    return apiClient.patch<{ data: import("./adminTypes").AdminDatasetSample }>(
+      API_PATHS.admin.datasetSample(sampleId), payload, { csrfToken }
+    );
+  },
+
+  deleteDatasetSample(sampleId: string, csrfToken: string) {
+    return apiClient.delete<{ data: { deleted_sample_id: string } }>(
+      API_PATHS.admin.datasetSample(sampleId), { csrfToken }
+    );
+  },
+
+  validateDataset(datasetId: string, csrfToken: string): Promise<AdminDatasetValidationResponse> {
+    return apiClient.post<AdminDatasetValidationResponse>(
+      API_PATHS.admin.datasetValidate(datasetId), {}, { csrfToken }
+    );
+  },
+
+  createDatasetVersion(datasetId: string, versionLabel: string, csrfToken: string): Promise<AdminDatasetVersionResponse> {
+    return apiClient.post<AdminDatasetVersionResponse>(
+      API_PATHS.admin.datasetVersions(datasetId), { version_label: versionLabel }, { csrfToken }
+    );
+  },
+
   previewDatasetCsvImport(
     datasetId: string,
     file: File,
+    csrfToken: string,
     signal?: AbortSignal
   ): Promise<AdminDatasetCsvPreviewResponse> {
     const body = new FormData();
@@ -56,7 +128,7 @@ export const adminApi = {
     return apiClient.postForm<AdminDatasetCsvPreviewResponse>(
       API_PATHS.admin.datasetCsvPreview(datasetId),
       body,
-      { signal }
+      { csrfToken, signal }
     );
   },
 
@@ -64,6 +136,7 @@ export const adminApi = {
     datasetId: string,
     file: File,
     previewToken: string,
+    csrfToken: string,
     signal?: AbortSignal
   ): Promise<AdminDatasetCsvImportResponse> {
     const body = new FormData();
@@ -72,7 +145,7 @@ export const adminApi = {
     return apiClient.postForm<AdminDatasetCsvImportResponse>(
       API_PATHS.admin.datasetCsvImport(datasetId),
       body,
-      { signal }
+      { csrfToken, signal }
     );
   },
 
