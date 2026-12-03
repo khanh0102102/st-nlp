@@ -151,7 +151,7 @@ def test_csv_optional_values_use_explicit_null_marker_without_rewriting_values()
     from app.api.datasets import _csv_optional_value
 
     assert _csv_optional_value("") is None
-    assert _csv_optional_value(r"\\N") is None
+    assert _csv_optional_value(r"\N") is None
     assert _csv_optional_value("   ") is None
     assert _csv_optional_value("TRAIN") == "TRAIN"
     assert _csv_optional_value("TRAIN ") == "TRAIN "
