@@ -506,7 +506,7 @@ Hai endpoint mới dùng permission trung tâm dataset.manage giống toàn bộ
 - Multipart field file chứa .csv.
 - Header bắt buộc duy nhất: text_content.
 - Header tùy chọn: category_code, split, labeling_status, source_type, source_report_id, source_review_id, label_guideline_version.
-- UTF-8 hoặc UTF-8 BOM, comma delimiter, CSV quoting chuẩn. Header phải đúng chính tả, không trùng, không rỗng và không có header ngoài allow-list.
+- UTF-8 hoặc UTF-8 BOM, comma delimiter, CSV quoting chuẩn. Header phải đúng chính tả, không trùng, không rỗng, không có header ngoài allow-list và tối đa 8 cột.
 - Optional value null nếu ô trống hoặc literal \N; whitespace-only cũng null. Không tự trim/đoán category, status hoặc split.
 - Giới hạn mặc định: 5 MiB, 10.000 dòng, text 20.000 ký tự, preview 20 dòng, token TTL 30 phút; cấu hình qua DATASET_CSV_MAX_FILE_BYTES, DATASET_CSV_MAX_ROWS, DATASET_CSV_PREVIEW_ROWS, DATASET_CSV_MAX_FIELD_CHARS, DATASET_CSV_PREVIEW_TOKEN_TTL_SECONDS.
 - Category/status/split/source pair/fingerprint đều dùng cùng logic Prompt 17. Source report+review phải tồn tại, liên kết đúng nhau, nhãn khớp review và text đúng reports.raw_content.
@@ -520,7 +520,7 @@ Hai endpoint mới dùng permission trung tâm dataset.manage giống toàn bộ
 
 Preview response fields: dataset_id, dataset_version, filename, encoding, file_sha256, total_rows, valid_rows, rejected_rows, can_import, already_imported, existing_import, preview_rows, errors, error_count, errors_truncated, preview_token, idempotency_key. Lỗi tối đa 500 phần tử; tổng số lỗi vẫn được trả.
 
-Confirm response chứa data.import receipt, dataset_status, sample_count, class_distribution và meta.idempotent_replay. Import thành công làm Dataset về DRAFT. Preview lại cùng Dataset + SHA sau khi đã import sẽ trả receipt cũ thay vì tạo sample; confirm retry với token cũ cũng trả receipt idempotent.
+Confirm response chứa data.import receipt (bao gồm result=COMMITTED và validation_result=PASSED), dataset_status, sample_count, class_distribution và meta.idempotent_replay. Import thành công làm Dataset về DRAFT. Preview lại cùng Dataset + SHA sau khi đã import sẽ trả receipt cũ thay vì tạo sample; confirm retry với token cũ cũng trả receipt idempotent.
 
 | HTTP | Trường hợp |
 |---|---|
