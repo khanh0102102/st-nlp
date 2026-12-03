@@ -196,6 +196,11 @@ def test_csv_preview_and_atomic_import_reuses_sample_fingerprint_and_stores_rece
             assert replay.status_code == 200, replay.text
             assert replay.json()["meta"]["idempotent_replay"] is True
             assert replay.json()["data"]["import"]["import_id"] == body["data"]["import"]["import_id"]
+            assert replay.json()["data"]["dataset_status"] == "DRAFT"
+            assert replay.json()["data"]["sample_count"] == 1
+            assert replay.json()["data"]["class_distribution"] == {
+                category.category_code: 1
+            }
 
             replay_preview = _preview(client, dataset.id, content)
             assert replay_preview.status_code == 200, replay_preview.text
