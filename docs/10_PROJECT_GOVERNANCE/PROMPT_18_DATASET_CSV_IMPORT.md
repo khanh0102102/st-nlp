@@ -65,7 +65,7 @@ Idempotency key = SHA-256(Dataset UUID + file SHA-256 under a versioned namespac
 
 ## 4. Provenance and known limitations
 
-Successful receipt contains import id, idempotency key, actor UUID, timestamp, Dataset/version, safe filename, encoding, raw file SHA-256, total/valid/rejected counts, inserted sample count, source_type counts and commit outcome. Only the most recent 100 receipts are retained in the existing JSONB summary.
+Successful receipt contains import id, idempotency key, actor UUID, timestamp, Dataset/version, safe filename, encoding, raw file SHA-256, total/valid/rejected counts, inserted sample count, source_type counts, explicit validation_result=PASSED and commit outcome. Only the most recent 100 receipts are retained in the existing JSONB summary.
 
 Schema limitations:
 - DatasetSample has no import_id; a sample cannot be queried back to a unique import receipt.
