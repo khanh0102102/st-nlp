@@ -90,13 +90,28 @@ describe("AdminDatasetListPage", () => {
     });
   });
 
+  it("hides Dataset data after create is rejected with 403 and restores it only after retry", async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminApi.createDataset).mockRejectedValue(new ApiError("Forbidden", { status: 403 }));
+    renderPage();
+    await screen.findByText("Traffic dataset");
+    await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
+    await user.click(screen.getByRole("button", { name: "Tạo Dataset" }));
+
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
+    expect(screen.queryByText("Traffic dataset")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tạo Dataset" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Traffic dataset")).toBeTruthy();
+  });
+
   it("shows backend access denied and provides retry", async () => {
     const user = userEvent.setup();
     vi.mocked(adminApi.listDatasets)
       .mockRejectedValueOnce(new ApiError("Forbidden", { status: 403 }))
       .mockResolvedValueOnce({ data: [], meta: { page: 1, page_size: 20, total: 0 } });
     renderPage();
-    expect(await screen.findByText(/Backend từ chối quyền dataset.manage/)).toBeTruthy();
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tạo Dataset" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Import CSV" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Thử lại" }));
