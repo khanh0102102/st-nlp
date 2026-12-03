@@ -86,8 +86,12 @@ def test_parser_reports_column_count_mismatch_by_line() -> None:
 
 
 def test_parser_sanitizes_filename_and_does_not_evaluate_formula_cells() -> None:
+    formula_csv = (
+        b'text_content\\n'
+        b'"=HYPERLINK(""https://example.invalid"",""click"")"\\n'
+    )
     parsed = parse_dataset_csv(
-        b"text_content\n=HYPERLINK(\"https://example.invalid\",\"click\")\n",
+        formula_csv,
         r"..\\private\\samples.csv",
         max_file_bytes=1024,
         max_rows=10,
