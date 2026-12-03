@@ -241,6 +241,7 @@ export interface AdminDatasetCsvImportReceipt {
   imported_sample_count: number;
   source_type_counts: Record<string, number>;
   result: "COMMITTED" | string;
+  validation_result: "PASSED" | string;
   format_version: string;
 }
 
