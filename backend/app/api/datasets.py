@@ -1610,6 +1610,22 @@ async def import_dataset_csv(
     )
     rejected_rows = max(0, total_rows - valid_rows)
     if rejected_rows or not prepared:
+        recorded = _audit(
+            request,
+            staff,
+            "dataset.csv_import_rejected",
+            "dataset",
+            dataset.id,
+            details={
+                "file_sha256": parsed.file_sha256,
+                "idempotency_key": idempotency_key,
+                "total_rows": total_rows,
+                "valid_rows": valid_rows,
+                "rejected_rows": rejected_rows,
+                "error_count": len(errors),
+            },
+            outcome="REJECTED",
+        )
         session.rollback()
         raise HTTPException(
             status_code=422,
@@ -1621,6 +1637,7 @@ async def import_dataset_csv(
                 "errors": errors[:500],
                 "error_count": len(errors),
                 "errors_truncated": len(errors) > 500,
+                "audit_event_recorded": recorded,
             },
         )
 
