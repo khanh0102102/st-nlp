@@ -3,7 +3,7 @@
 **Repository:** khanh0102102/st-nlp  
 **Branch:** feature/prompt-19-dataset-management-ui  
 **Base commit:** c335bac11611338c194e796631863734505047e0 (Prompt 18 merge)  
-**Status:** IMPLEMENTED + TESTED on feature branch `5411ca0f5c5f72dd36fcc7545eedcfd25a9b6d4b`; Docker CI run [#628 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47118474384). Not merged; no Prompt 19 PR has been created; `main` is unchanged.
+**Status:** IMPLEMENTED + TESTED on feature branch `feature/prompt-19-dataset-management-ui`; PR [#24](https://github.com/khanh0102102/st-nlp/pull/24) targets `main`. Current code/test head: `85586f41e6dca25c0825bacf8a24066d7cb962e9`. Docker CI push run [#635 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122389334) and pull_request run [#636 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122401851). At this document revision the PR is open and `main` is unchanged.
 
 ## 1. Audit and reuse
 
@@ -56,4 +56,4 @@
 
 ## 5. Tests / CI
 
-Test inventory is recorded in docs/07_TESTING/TEST_CASES.md under Prompt 19. Docker CI #628 on exact implementation head `5411ca0f5c5f72dd36fcc7545eedcfd25a9b6d4b` completed successfully: Frontend 24 test files / 164 tests passed; Backend/PostgreSQL 234 passed, 1 skipped, 10 warnings; Neural CPU 8 passed. Docker Compose validation, application/test image builds, migrations/seed, ML trainer CLI smoke, application stack startup, frontend/API health/liveness/readiness and CI cleanup all PASS. The PostgreSQL suite includes combined category + text search, server pagination total, literal wildcard handling, invalid category and q length limit. CI uses synthetic fixtures and does not prove production deployment, real-data approval, licensing/consent/PII clearance or model quality.
+Test inventory is recorded in docs/07_TESTING/TEST_CASES.md under Prompt 19. On exact code/test head `85586f41e6dca25c0825bacf8a24066d7cb962e9`, Docker CI #636 (pull_request) and #635 (push) both completed SUCCESS: Frontend type-check/lint, 24 test files / 164 tests passed; Backend/PostgreSQL migration/seed, 234 passed, 1 skipped, 10 warnings; Neural CPU 8 passed. Docker Compose validation, application/test image builds, ML trainer CLI smoke, stack startup, frontend/API health/liveness/readiness and cleanup all PASS. PostgreSQL Prompt19 filter coverage includes combined category/text/split filters, pagination total, literal `%`, `_`, backslash, invalid category and q length limit. CI uses synthetic fixtures and does not prove production deployment, real-data approval, licensing/consent/PII clearance or model quality.
