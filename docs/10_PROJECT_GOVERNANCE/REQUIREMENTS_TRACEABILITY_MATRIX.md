@@ -209,8 +209,11 @@ Prompt 17 account-state interpretation: the users table permits ACTIVE, SUSPENDE
 
 | Requirement | Code/API mapping | DB mapping | Test mapping | Status tại branch review |
 |---|---|---|---|---|
-| FR-DATA-03: thêm/import samples theo quyền | backend/app/api/datasets.py; POST /api/v1/admin/datasets/{id}/imports/csv/preview và /imports/csv; central dataset.manage | dataset_samples, datasets | TC-DATA-CSV-011..018 | IMPLEMENTATION IN PROGRESS; Docker CI pending |
+| FR-DATA-03: thêm/import samples theo quyền | backend/app/api/datasets.py; POST /api/v1/admin/datasets/{id}/imports/csv/preview và /imports/csv; central dataset.manage | dataset_samples, datasets | TC-DATA-CSV-011..018 | IMPLEMENTED + TESTED — PR #23 run #571 SUCCESS |
 | FR-DATA-04: validate schema/nhãn/rỗng/duplicate | backend/app/services/dataset_csv.py + Prompt17 _resolve_label, _validate_sample_source, _fingerprint, _refresh_dataset_stats | dataset_samples, incident_categories, reports, prediction_reviews | TC-DATA-CSV-001..010 | IMPLEMENTATION IN PROGRESS; Docker CI pending |
 | FR-DATA-05: source/provenance | Receipt trong datasets.provenance_summary.csv_imports, audit event dataset.csv_imported | datasets.provenance_summary JSONB; local audit JSONL | TC-DATA-CSV-012..015 | PARTIAL — per-row import_id/durable rejected history/audit retention absent; TBD-010/TBD-012 open |
 
 No database migration or business table was added; the 12-table baseline and 11-category catalog remain. CI success on synthetic fixtures would verify API mechanics only, not real-data license/consent/PII approval or model quality. dataset_samples has no import_id, so row-to-receipt attribution is not available in this schema.
+
+
+Prompt 18 execution evidence (2026-12-03): PR #23 code/test head `53716f9989be31fa8bbc1f54d52e528555021df1`, pull_request run [#571 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082513958). Frontend 22 files / 147 tests passed; Backend/PostgreSQL 232 passed, 1 skipped, 10 warnings; Neural CPU 8 passed; Compose/Docker build, ML trainer CLI, stack startup, frontend/API health/liveness/readiness and cleanup PASS. Provenance remains PARTIAL for per-sample import linkage, durable rejected-import history and production audit retention; TBD-010/TBD-012 are still open.
