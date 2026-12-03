@@ -7,7 +7,7 @@
 | Base commit | 243d860eca50b6598c582ca21389241190b51c42 |
 | Working branch | feature/prompt-18-dataset-csv-import |
 | Scope | CSV preview/import and provenance metadata only |
-| Status | PR #23 OPEN; implementation in progress; Docker CI/review pending |
+| Status | IMPLEMENTED + TESTED on code/test head; PR #23 OPEN pending owner review |
 
 ## 1. Audit and decisions
 
@@ -33,7 +33,7 @@ Optional headers:
 - source_review_id
 - label_guideline_version
 
-Only the exact allow-listed names are accepted. Unknown, duplicate, empty or missing required headers are rejected. Encoding is strict UTF-8 or UTF-8 BOM; delimiter is comma; quoting follows Python's strict CSV reader. Null for optional fields is an empty cell, whitespace-only cell, or exact literal \N. Nonblank category/status/split/source values are not silently trimmed. text_content follows the existing DatasetSample API edge-trim semantics.
+Only the exact allow-listed names are accepted; there are at most 8 columns. Unknown, duplicate, empty or missing required headers are rejected. Encoding is strict UTF-8 or UTF-8 BOM; delimiter is comma; quoting follows Python's strict CSV reader. Null for optional fields is an empty cell, whitespace-only cell, or exact literal \N. Nonblank category/status/split/source values are not silently trimmed. text_content follows the existing DatasetSample API edge-trim semantics.
 
 Label defaults reuse _resolve_label: an active category with omitted status defaults to LABELED; no category defaults to UNLABELED. LABELED requires an active category and TRAIN/VALIDATION/TEST split. Non-LABELED statuses cannot carry a category or split. Category inference, relabeling and split assignment are not performed.
 
@@ -86,4 +86,4 @@ PostgreSQL integration tests: preview with no writes; successful import and rece
 
 Frontend tests: file selection does not upload; explicit preview; validation errors shown by line/column; confirm is unavailable on invalid preview; successful receipt display.
 
-PR #23: https://github.com/khanh0102102/st-nlp/pull/23. Initial Docker CI run #538 failed at the frontend test stage (20 files passed, 2 failed; 145 tests passed, 2 failed); backend, PostgreSQL and ML stages were skipped. The two failed frontend assertions were corrected. The next Docker CI result on the latest PR head is pending. No feature is described as TESTED/VERIFIED before that evidence exists.
+PR #23: https://github.com/khanh0102102/st-nlp/pull/23. Docker CI pull_request run [#571 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082513958) and push run [#570 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47082503267), both on exact code/test head `53716f9989be31fa8bbc1f54d52e528555021df1`. Results: Frontend 22 test files / 147 tests passed; Backend/PostgreSQL 232 passed, 1 skipped, 10 warnings; Neural CPU 8 passed. Compose validation/build, PostgreSQL migrations/seed exact 11 categories, ML trainer CLI smoke, Docker stack startup, frontend/API health/liveness/readiness and cleanup all PASS. Documentation acceptance updates will run CI again on the resulting PR head. PR #23 is still OPEN and unmerged.
