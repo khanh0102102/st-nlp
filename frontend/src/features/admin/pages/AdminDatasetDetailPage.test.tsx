@@ -26,7 +26,7 @@ const dataset = {
 const sample = {
   id: "sample-1", dataset_id: "dataset-1", text_content: "Đường có ổ gà lớn.", category,
   labeling_status: "LABELED", split: "TRAIN", source_type: "MANUAL",
-  source_report_id: null, source_review_id: null, text_fingerprint: "a".repeat(64),
+  source_report_id: "report-123", source_review_id: "review-456", text_fingerprint: "a".repeat(64),
   label_guideline_version: null, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z"
 } as const;
 function renderPage() {
@@ -62,6 +62,11 @@ describe("AdminDatasetDetailPage", () => {
     expect(screen.getByText("Provenance summary (read-only)")).toBeTruthy();
     expect(screen.getByText(/Sample fingerprint/)).toBeTruthy();
     expect(screen.getByText("a".repeat(64))).toBeTruthy();
+    expect(screen.getByText("Source report ID ·")).toBeTruthy();
+    expect(screen.getByText("report-123")).toBeTruthy();
+    expect(screen.getByText("review-456")).toBeTruthy();
+    expect(screen.getByText(/Cập nhật/)).toBeTruthy();
+    expect(screen.getByRole("searchbox", { name: "Tìm nội dung (server-side)" }).getAttribute("maxLength")).toBe("100");
     await user.click(screen.getByRole("button", { name: "Validate Dataset" }));
     expect(await screen.findByText("b".repeat(64))).toBeTruthy();
     expect(screen.getByText("TRAIN split is missing categories: OTHER")).toBeTruthy();
@@ -104,6 +109,38 @@ describe("AdminDatasetDetailPage", () => {
       expect.objectContaining({ text_content: "Phản ánh mới.", category_code: category.category_code, split: "VALIDATION" }),
       "csrf-test-token"
     ));
+  });
+
+  it("edits a sample through the PATCH API", async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminApi.updateDatasetSample).mockResolvedValue({ data: sample });
+    renderPage();
+    await screen.findByText("Đường có ổ gà lớn.");
+    await user.click(screen.getByRole("button", { name: "Sửa" }));
+    const textArea = screen.getByLabelText("Text content");
+    await user.clear(textArea);
+    await user.type(textArea, "Đường đã được ghi nhận hư hỏng.");
+    await user.click(screen.getByRole("button", { name: "Lưu sample" }));
+    await waitFor(() => expect(adminApi.updateDatasetSample).toHaveBeenCalledWith(
+      "sample-1",
+      expect.objectContaining({ text_content: "Đường đã được ghi nhận hư hỏng." }),
+      "csrf-test-token"
+    ));
+  });
+
+  it("hides Dataset data and mutations when the sample API denies dataset.manage", async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminApi.listDatasetSamples)
+      .mockRejectedValueOnce(new ApiError("Forbidden", { status: 403 }))
+      .mockResolvedValueOnce({ data: [sample], meta: { page: 1, page_size: 20, total: 1 } });
+    renderPage();
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
+    expect(screen.queryByText("Traffic dataset")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Thêm sample" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Validate Dataset" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByText("Traffic dataset")).toBeTruthy();
+    expect(screen.getByText("Đường có ổ gà lớn.")).toBeTruthy();
   });
 
   it("requires confirmation before deleting a sample", async () => {
