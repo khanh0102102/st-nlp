@@ -28,7 +28,7 @@ const sample = {
   labeling_status: "LABELED", split: "TRAIN", source_type: "MANUAL",
   source_report_id: null, source_review_id: null, text_fingerprint: "a".repeat(64),
   label_guideline_version: null, created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-01T10:00:00Z"
-};
+} as const;
 function renderPage() {
   return render(<MemoryRouter initialEntries={["/admin/datasets/dataset-1"]}>
     <Routes><Route path="/admin/datasets/:datasetId" element={<AdminDatasetDetailPage />} /></Routes>
