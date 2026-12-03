@@ -219,7 +219,7 @@ No database migration or business table was added; the 12-table baseline and 11-
 Prompt 18 execution evidence (2026-12-03): PR #23 code/test head `0fd610dbb59cc8814ad1b0cc001650eab4f49885`, pull_request run [#597 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47086717520). Frontend 22 files / 147 tests passed; Backend/PostgreSQL 233 passed, 1 skipped, 10 warnings; Neural CPU 8 passed; Compose/Docker build, ML trainer CLI, stack startup, frontend/API health/liveness/readiness and cleanup PASS. Includes Content-Length/411 multipart guard and idempotent replay response regression test. Provenance remains PARTIAL for per-sample import linkage, durable rejected-import history and production audit retention; TBD-010/TBD-012 are still open.
 
 
-## Prompt 19 — Dataset Management UI (implementation; CI evidence pending)
+## Prompt 19 — Dataset Management UI (IMPLEMENTED + TESTED; not merged)
 
 - Admin routes: /admin/datasets, /admin/datasets/:datasetId, /admin/datasets/import.
 - List uses Backend status filter and page/page_size; no client-side Dataset search because the list API does not expose name search.
@@ -227,5 +227,7 @@ Prompt 18 execution evidence (2026-12-03): PR #23 code/test head `0fd610dbb59cc8
 - Dataset validation/fingerprint, class distribution, sample counts and provenance are read from Backend. UI labels text_fingerprint as sample fingerprint and validation.dataset_fingerprint as Dataset snapshot fingerprint.
 - Freeze/version uses existing POST versions: only READY parent; Backend revalidates, freezes parent and creates child DRAFT with cloned samples atomically.
 - Dataset delete is not exposed because no delete API exists. FROZEN/ARCHIVED data is read-only in the UI; Backend remains authoritative.
-- All unsafe requests carry the current CSRF token. No ADMIN/RECEIVER UUID allow-list or permission policy is embedded in Frontend; 403 is handled as dataset.manage denial.
-- No training/model UI is included. Test/CI evidence and PR link are added after Docker CI.
+- All unsafe requests carry the current CSRF token. No ADMIN/RECEIVER UUID allow-list or permission policy is embedded in Frontend; a Backend 403 clears/hides Dataset data and mutation controls, with explicit retry only.
+- No training/model UI is included. No migration, table/column, category code or database model change was introduced.
+- Docker CI run [#628 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47118474384) on implementation head `5411ca0f5c5f72dd36fcc7545eedcfd25a9b6d4b`: Frontend 24 files / 164 tests passed; Backend/PostgreSQL 234 passed, 1 skipped, 10 warnings; Neural CPU 8 passed; trainer CLI, Docker build, stack startup, frontend/API health/liveness/readiness and cleanup PASS. Synthetic CI evidence does not establish production deployment or acceptance of real training data.
+- Branch remains `feature/prompt-19-dataset-management-ui`; implementation has not been merged and no Prompt 19 PR has been opened.
