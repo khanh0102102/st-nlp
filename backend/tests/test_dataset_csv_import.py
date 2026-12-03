@@ -172,6 +172,12 @@ def test_csv_preview_and_atomic_import_reuses_sample_fingerprint_and_stores_rece
             assert replay.status_code == 200, replay.text
             assert replay.json()["meta"]["idempotent_replay"] is True
             assert replay.json()["data"]["import"]["import_id"] == body["data"]["import"]["import_id"]
+
+            replay_preview = _preview(client, dataset.id, content)
+            assert replay_preview.status_code == 200, replay_preview.text
+            assert replay_preview.json()["data"]["already_imported"] is True
+            assert replay_preview.json()["data"]["can_import"] is False
+            assert replay_preview.json()["data"]["existing_import"]["import_id"] == body["data"]["import"]["import_id"]
     finally:
         _restore_dependencies(previous)
 
