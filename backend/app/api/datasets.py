@@ -1290,16 +1290,20 @@ async def _extract_dataset_csv_multipart(
     # The permission dependency has already run before this endpoint body.
     # Parse multipart manually so unauthorised callers do not trigger file parsing.
     content_length = request.headers.get("content-length")
-    if content_length is not None:
-        try:
-            request_size = int(content_length)
-        except ValueError:
-            raise HTTPException(status_code=400, detail="Invalid Content-Length header.") from None
-        if request_size > max_file_bytes + 64 * 1024:
-            raise HTTPException(
-                status_code=413,
-                detail={"message": "CSV request exceeds the configured size limit.", "max_file_bytes": max_file_bytes},
-            )
+    if content_length is None:
+        raise HTTPException(
+            status_code=411,
+            detail="Content-Length is required for bounded CSV uploads.",
+        )
+    try:
+        request_size = int(content_length)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid Content-Length header.") from None
+    if request_size > max_file_bytes + 64 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail={"message": "CSV request exceeds the configured size limit.", "max_file_bytes": max_file_bytes},
+        )
 
     form = await request.form(max_files=1, max_fields=1)
     expected_fields = {"file", "preview_token"} if require_preview_token else {"file"}
