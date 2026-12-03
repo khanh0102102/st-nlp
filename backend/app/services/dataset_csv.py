@@ -6,6 +6,7 @@ import hmac
 import io
 import re
 import time
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -114,6 +115,15 @@ def parse_dataset_csv(
         ) from None
     if not decoded.strip():
         raise DatasetCsvInputError(422, [_error("EMPTY_FILE", "File CSV không có dữ liệu.")])
+    if any(
+        unicodedata.category(character) == "Cc"
+        and character not in "\\r\\n\\t"
+        for character in decoded
+    ):
+        raise DatasetCsvInputError(
+            415,
+            [_error("UNSUPPORTED_CONTROL_CHARACTER", "CSV chứa ký tự điều khiển không được hỗ trợ.")],
+        )
 
     reader = csv.reader(io.StringIO(decoded, newline=""), delimiter=",", strict=True)
     try:
@@ -125,7 +135,7 @@ def parse_dataset_csv(
             422, [_error("CSV_PARSE_ERROR", "Không thể phân tích dòng header CSV.", line_number=1)]
         ) from None
 
-    headers = tuple(item.strip() for item in raw_headers)
+    headers = tuple(raw_headers)
     structural_errors: list[dict[str, Any]] = []
     for item in headers:
         if len(item) > 64:
