@@ -513,3 +513,15 @@ Các test PostgreSQL phải xác minh foreign key thực tế, row lock, rollbac
 | TC-DATA-UI-022 | Permission không có dataset.manage dù role là RECEIVER/ADMIN | Không suy luận permission từ role; Backend 403 là nguồn quyết định |
 
 Backend category/search/filter tests phải chạy với PostgreSQL trong Docker. Frontend tests xác minh request arguments, CSRF, trạng thái loading/error/empty, confirmation và hành vi 401/403; test dùng fixtures chỉ là test fixture, không được đưa mock data vào production UI.
+
+
+### Prompt 19 — Docker CI evidence
+
+- Exact implementation head: `5411ca0f5c5f72dd36fcc7545eedcfd25a9b6d4b`.
+- GitHub Actions push run [#628 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47118474384).
+- Frontend: type-check + lint passed; 24 test files / 164 tests passed.
+- Backend/PostgreSQL: migration/seed and full API/database tests passed; 234 passed, 1 skipped, 10 warnings. Includes the Prompt 19 category + text-search + PostgreSQL pagination test.
+- Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
+- Docker Compose validation, application/test image builds, application stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
+- CI uses synthetic fixtures. It is not production deployment or evidence that real-data source rights, consent, PII/privacy or model quality are approved.
+- No Prompt 19 PR or merge was performed; `main` remains unchanged.
