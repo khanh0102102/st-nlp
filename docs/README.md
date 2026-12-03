@@ -56,6 +56,7 @@
 - PROMPT_15_ADMIN_DASHBOARD — implementation details and Docker CI evidence.
 - PROMPT_16_ADMIN_REPORT_MAP — audit, map API limits, Leaflet reuse and test coverage.
 - PROMPT_17_DATASET_API_VALIDATION — Dataset CRUD, deterministic validation, freeze/concurrency and centralized `dataset.manage` permission policy; direct SQL writer limitation and approval-gated DB hardening are documented.
+- PROMPT_18_DATASET_CSV_IMPORT — CSV contract, preview/confirm transaction, idempotency, provenance receipt and known audit/schema limitations.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.
@@ -64,4 +65,3 @@
 - ADR-0005 ML Training Runtime Boundary.
 
 Tài liệu đánh dấu TBD/Proposed không tự trở thành quyết định đã được phê duyệt. Mọi thay đổi ảnh hưởng nghiệp vụ, API, Database, bảo mật hoặc triển khai phải cập nhật tài liệu chuyên ngành và Requirements Traceability Matrix trong cùng Pull Request.
-- PROMPT_18_DATASET_CSV_IMPORT — CSV contract, preview/confirm transaction, idempotency, provenance receipt and known audit/schema limitations.
