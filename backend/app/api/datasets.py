@@ -1327,7 +1327,23 @@ async def _extract_dataset_csv_multipart(
         await form.close()
 
 
-@router.post("/{dataset_id}/imports/csv/preview")
+@router.post(
+    "/{dataset_id}/imports/csv/preview",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file"],
+                        "properties": {"file": {"type": "string", "format": "binary"}},
+                    }
+                }
+            },
+        }
+    },
+)
 async def preview_dataset_csv_import(
     dataset_id: UUID,
     request: Request,
@@ -1490,7 +1506,26 @@ async def preview_dataset_csv_import(
     }
 
 
-@router.post("/{dataset_id}/imports/csv")
+@router.post(
+    "/{dataset_id}/imports/csv",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["file", "preview_token"],
+                        "properties": {
+                            "file": {"type": "string", "format": "binary"},
+                            "preview_token": {"type": "string"},
+                        },
+                    }
+                }
+            },
+        }
+    },
+)
 async def import_dataset_csv(
     dataset_id: UUID,
     request: Request,
