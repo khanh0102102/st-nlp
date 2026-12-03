@@ -74,6 +74,7 @@ def _safe_csv_filename(filename: str | None) -> str:
         not candidate
         or len(candidate) > 255
         or any(ord(char) < 32 or ord(char) == 127 for char in candidate)
+        or candidate.casefold() == ".csv"
         or not candidate.casefold().endswith(".csv")
     ):
         raise DatasetCsvInputError(
@@ -126,6 +127,11 @@ def parse_dataset_csv(
 
     headers = tuple(item.strip() for item in raw_headers)
     structural_errors: list[dict[str, Any]] = []
+    for item in headers:
+        if len(item) > 64:
+            structural_errors.append(
+                _error("HEADER_TOO_LONG", "Tên header vượt giới hạn 64 ký tự.", line_number=1)
+            )
     if not headers or not any(headers):
         structural_errors.append(_error("HEADER_REQUIRED", "CSV phải có dòng header.", line_number=1))
     duplicates = sorted({item for item in headers if item and headers.count(item) > 1})
