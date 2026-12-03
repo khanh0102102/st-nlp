@@ -261,3 +261,18 @@ Dataset UI hiển thị Dataset name + version label; version FROZEN là read-on
 - Hai form có in-flight guard; confirmation dialog khóa confirm/cancel và Escape khi request đang xử lý.
 - HTTP 409 được diễn giải là dữ liệu đã thay đổi/transition conflict; frontend tải lại report + reviews + timeline để người dùng kiểm tra trước khi thao tác lần nữa.
 - Không thay đổi Prediction, không sửa raw_content, không tạo workflow status mới. Review và final category vẫn được commit atomically ở Backend.
+
+
+## Prompt 18 — Admin Dataset CSV Import
+
+Route /admin/datasets dùng trang import thật thay cho placeholder. Người dùng có role RECEIVER/ADMIN mới qua được route guard; Backend vẫn yêu cầu quyền dataset.manage theo ACTIVE + UUID allow-list.
+
+Luồng giao diện:
+1. Tải danh sách Dataset hiện có và chọn version đích. Chỉ các trạng thái DRAFT/READY/VALIDATING được chọn.
+2. Chọn file .csv; chọn file chỉ lưu File trong browser, chưa upload.
+3. Nhấn Xem trước và kiểm tra để gửi multipart file tới preview API.
+4. Hiển thị SHA-256, encoding, Dataset/version, số dòng tổng/hợp lệ/từ chối, preview tối đa 20 dòng và lỗi theo line/column. Các lỗi cấu trúc file cũng hiển thị khi API trả 422.
+5. Chỉ hiển thị nút Xác nhận import khi preview trả can_import=true. Confirm gửi lại đúng file và signed token.
+6. Hiển thị receipt: import ID, actor, timestamp, Dataset/version, file hash, số sample đã commit. Preview lại file đã import sẽ hiển thị receipt hiện có, không tạo lần ghi mới.
+
+Giao diện không tự gán nhãn/split, không cho rằng source đã có license và không hiển thị raw storage path. API vẫn là nguồn quyết định; 401/403, file lỗi, duplicate, frozen state, transaction conflict đều có trạng thái lỗi riêng. Dataset cần validate lại sau import do trạng thái trở về DRAFT.
