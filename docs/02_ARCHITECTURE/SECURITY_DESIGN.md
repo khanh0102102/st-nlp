@@ -192,7 +192,7 @@ The physical users.account_status allow-list is ACTIVE, SUSPENDED and DISABLED; 
 
 - Chỉ Dataset manager được phép gọi preview/import; cả hai endpoint dùng cùng require_permissions(DATASET_MANAGE) như Prompt 17.
 - Upload .csv được đọc với giới hạn cấu hình ở Backend: mặc định 5 MiB/10.000 dòng/20.000 ký tự mỗi text. Hệ thống không tin MIME header của client; kiểm tra extension, byte NUL/control, UTF-8, CSV parser strict, allow-list header, độ dài field và số cột.
-- Upload không đi vào public storage hoặc named volume lưu file. File được parse trong request; không chạy macro, không evaluate công thức và không thực thi dữ liệu CSV. Hệ thống không tuyên bố có malware scanning vì baseline chưa có scanner được duyệt.
+- Upload phải cung cấp Content-Length; tổng multipart body được giới hạn trước khi multipart parser xử lý, request thiếu header trả 411. Upload không đi vào public storage hoặc named volume lưu file. File được parse trong request; không chạy macro, không evaluate công thức và không thực thi dữ liệu CSV. Hệ thống không tuyên bố có malware scanning vì baseline chưa có scanner được duyệt.
 - Không log text_content/raw_content hoặc source IDs. Audit preview/import chỉ ghi metadata như hash, counts và resource ID. Audit JSONL local hiện tại không phải sink production bền vững.
 - Preview token HMAC gắn user, Dataset/version/schema, file SHA-256 và row count, có TTL 30 phút mặc định. Confirm xác minh token rồi khóa Dataset row trước khi kiểm tra duplicate/ghi sample.
 - Import theo all-or-nothing transaction. Lock order Dataset → DatasetSample; frozen/archived bị từ chối; sample mutation làm READY thành DRAFT. Duplicate normalized fingerprint bị từ chối, không bỏ qua âm thầm.
