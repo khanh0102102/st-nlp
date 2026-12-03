@@ -3,7 +3,7 @@
 **Repository:** khanh0102102/st-nlp  
 **Branch:** feature/prompt-19-dataset-management-ui  
 **Base commit:** c335bac11611338c194e796631863734505047e0 (Prompt 18 merge)  
-**Status:** Implementation in progress; Docker CI evidence and PR link pending.
+**Status:** Implemented on the feature branch; final Docker CI verification pending. No Prompt 19 PR has been created and main is unchanged.
 
 ## 1. Audit and reuse
 
@@ -26,11 +26,13 @@
 
 ### Dataset register
 - Server pagination and status filter, Dataset create, metadata table and honest absence-of-search note.
-- Name/version/status/sample count/created time/creator UUID/validation/freeze fields.
+- Name/version/parent version/status/sample count/class distribution (when returned)/created time/creator UUID/validation/freeze fields.
+- Hides Create/Import actions until a successful Dataset list response confirms Backend access; 403 clears list data and hides these actions.
 
 ### Dataset detail
 - Metadata, parent/created/frozen fields, label schema, split config and provenance summary.
-- Server-paginated sample table with category/split/labeling-status/text filters.
+- Server-paginated sample table with category/split/labeling-status/text filters. Text search is bounded to 100 characters in UI/API and executed server-side.
+- Rows show text, category, split, labeling status, source type, sample ID, created/updated times, source report/review IDs when returned and sample fingerprint.
 - Add/edit sample form and confirmed delete. Active category catalog is loaded from Backend.
 - Source report/review pair validation in create form; provenance is read-only on edit.
 - Mutation refresh of Dataset statistics and sample list; 409 refreshes instead of replay.
@@ -44,14 +46,14 @@
 ### CSV import
 - Existing page retained at /admin/datasets/import.
 - File selection is not upload; preview and confirm are explicit actions.
-- CSRF token is supplied to preview and confirm. Receipt links to Dataset detail so updated samples/statistics are fetched again.
+- CSRF token is supplied to preview and confirm. Receipt shows import ID, filename, actor/time, Dataset/version, file hash, total rows, imported sample count, validation result and commit result. Receipt links to Dataset detail so updated samples/statistics are fetched again.
 
 ## 4. Authorization and errors
 
 - RECEIVER/ADMIN route guard is navigation only; every protected Dataset API remains subject to Backend dataset.manage.
-- 401 session expiration propagates through shared apiClient/AuthContext. 403 shows permission denial. 404/409 are surfaced; 409 reloads current data and is never retried automatically.
+- 401 session expiration propagates through shared apiClient/AuthContext. A Backend 403 on Dataset list/detail/sample/CSV operations clears/hides Dataset data, previews, receipts and mutation controls; the page exposes only access-denied state and explicit retry. 404/409 are surfaced; 409 clears stale validation, reloads current data and is never retried automatically.
 - No ADMIN/RECEIVER UUID, hard-coded manager allow-list or capability inference is present in UI.
 
 ## 5. Tests / CI
 
-Coverage planned: list pagination/status/error/empty/create; detail metadata/sample pagination/search/filter; sample create/edit/delete confirmation; validation result/fingerprints; freeze/version; frozen read-only; 401/403/409; CSV preview/import CSRF and explicit confirmation; PostgreSQL server-side category/search filter. Record actual test counts and workflow URLs here after Docker CI. No claim of production deployment or real dataset approval is made.
+Test inventory is recorded in docs/07_TESTING/TEST_CASES.md under Prompt 19. Frontend coverage includes list pagination/status/error/empty/create, detail metadata, sample pagination/search/filter/CRUD, validation/fingerprints, freeze/version, frozen read-only, 403 clearing/retry and CSV preview/import/receipt. PostgreSQL coverage includes combined category + text search, pagination total, literal wildcard handling, invalid category and q length limit. Final test counts and workflow URL are recorded after Docker CI. No claim of production deployment or real dataset approval is made.
