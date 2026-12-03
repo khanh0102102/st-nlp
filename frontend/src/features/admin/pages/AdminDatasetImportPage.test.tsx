@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 
 import { AdminDatasetImportPage } from "./AdminDatasetImportPage";
 import { adminApi } from "../adminApi";
@@ -111,7 +112,7 @@ describe("AdminDatasetImportPage", () => {
 
   it("does not upload a selected file until Preview is explicitly requested, then confirms import", async () => {
     const user = userEvent.setup();
-    render(<AdminDatasetImportPage />);
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
 
     await waitFor(() => {
       expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 100, expect.any(AbortSignal));
@@ -174,7 +175,7 @@ describe("AdminDatasetImportPage", () => {
         error_count: 1
       }
     });
-    render(<AdminDatasetImportPage />);
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
     await waitFor(() => {
       expect(adminApi.listDatasets).toHaveBeenCalledWith(1, 100, expect.any(AbortSignal));
     });
