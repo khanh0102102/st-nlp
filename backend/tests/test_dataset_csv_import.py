@@ -14,6 +14,12 @@ from sqlalchemy.orm import Session
 import app.api.datasets as dataset_api
 import app.core.permissions as permission_policy
 from app.api.dependencies import get_current_user, get_db
+from app.core.sessions import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    create_csrf_token,
+    create_session_token,
+)
 from app.db.models import Dataset, DatasetSample, IncidentCategory, User
 from app.infrastructure.database import SessionLocal, engine
 from app.main import app
@@ -103,6 +109,20 @@ def _restore_dependencies(state: tuple[dict, object, object]) -> None:
     dataset_api.get_settings = previous_dataset_settings
 
 
+
+def _authenticate_client(client: TestClient, user: User) -> None:
+    session_token = create_session_token(user.id, user.session_version)
+    csrf_token = create_csrf_token(user.id, user.session_version)
+    client.cookies.set(SESSION_COOKIE_NAME, session_token)
+    client.cookies.set(CSRF_COOKIE_NAME, csrf_token)
+    client.headers.update(
+        {
+            "Origin": "http://localhost:8080",
+            "X-CSRF-Token": csrf_token,
+        }
+    )
+
+
 def _csv(text: str, category_code: str | None = None) -> bytes:
     if category_code is None:
         return ("text_content\n" + text + "\n").encode("utf-8")
@@ -147,6 +167,7 @@ def test_csv_preview_and_atomic_import_reuses_sample_fingerprint_and_stores_rece
     previous = _activate_test_dependencies(db_session, actor)
     try:
         with TestClient(app) as client:
+            _authenticate_client(client, actor)
             preview = _preview(client, dataset.id, content)
             assert preview.status_code == 200, preview.text
             preview_data = preview.json()["data"]
@@ -432,6 +453,7 @@ def test_concurrent_identical_imports_commit_once_and_replay_one_receipt() -> No
 
         def send_import():
             with TestClient(app) as client:
+                _authenticate_client(client, actor_snapshot)
                 return _import(client, dataset_id, content, token)
 
         with ThreadPoolExecutor(max_workers=2) as pool:
