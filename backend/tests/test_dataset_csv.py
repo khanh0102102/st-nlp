@@ -31,7 +31,7 @@ def test_parse_utf8_csv_and_utf8_bom_with_physical_line_numbers() -> None:
     assert plain.encoding == "UTF-8"
     assert bom.encoding == "UTF-8 with BOM"
     assert plain.file_sha256 == hashlib.sha256(text.encode("utf-8")).hexdigest()
-    assert bom.file_sha256 == hashlib.sha256(b"\\xef\\xbb\\xbf" + text.encode("utf-8")).hexdigest()
+    assert bom.file_sha256 == hashlib.sha256(bytes((0xEF, 0xBB, 0xBF)) + text.encode("utf-8")).hexdigest()
     assert plain.headers == ("text_content", "category_code", "split")
     assert plain.rows[0].line_number == 2
     assert plain.rows[0].values["text_content"] == "Đường hỏng"
