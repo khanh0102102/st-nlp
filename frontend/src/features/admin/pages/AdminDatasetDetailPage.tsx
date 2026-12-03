@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { ROUTE_PATHS } from "../../../app/routePaths";
 import { useAuth } from "../../auth/AuthContext";
@@ -117,6 +117,8 @@ export function AdminDatasetDetailPage() {
   const [datasetError, setDatasetError] = useState<string | null>(null);
   const [samplesError, setSamplesError] = useState<string | null>(null);
   const [categoriesError, setCategoriesError] = useState<string | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const accessDeniedRef = useRef(false);
 
   const [samples, setSamples] = useState<AdminDatasetSample[]>([]);
   const [filters, setFilters] = useState<AdminDatasetSampleFilters>(EMPTY_FILTERS);
@@ -146,7 +148,24 @@ export function AdminDatasetDetailPage() {
   const [deleteSample, setDeleteSample] = useState<AdminDatasetSample | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const readOnly = dataset ? isReadOnly(dataset) : true;
+  const readOnly = accessDenied || (dataset ? isReadOnly(dataset) : true);
+
+  const denyDatasetAccess = useCallback((): void => {
+    accessDeniedRef.current = true;
+    setAccessDenied(true);
+    setDataset(null);
+    setCategories([]);
+    setSamples([]);
+    setSampleTotal(0);
+    setValidation(null);
+    setChildVersion(null);
+    setMetadataOpen(false);
+    setSampleEditorOpen(false);
+    setDeleteSample(null);
+    setFreezeDialogOpen(false);
+    setNotice(null);
+    setErrorNotice(null);
+  }, []);
 
   const loadDataset = useCallback(async (signal?: AbortSignal): Promise<void> => {
     if (!datasetId) return;
@@ -154,28 +173,34 @@ export function AdminDatasetDetailPage() {
     setDatasetError(null);
     try {
       const response = await adminApi.getDataset(datasetId, signal);
-      if (signal?.aborted) return;
+      if (signal?.aborted || accessDeniedRef.current) return;
       setDataset(response.data);
       setMetadataName(response.data.dataset_name);
       setSplitConfigText(JSON.stringify(response.data.split_config ?? {}, null, 2));
     } catch (error) {
-      if (!signal?.aborted) setDatasetError(apiErrorMessage(error));
+      if (!signal?.aborted) {
+        setDatasetError(apiErrorMessage(error));
+        if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
+      }
     } finally {
       if (!signal?.aborted) setDatasetLoading(false);
     }
-  }, [datasetId]);
+  }, [datasetId, denyDatasetAccess]);
 
   const loadCategories = useCallback(async (signal?: AbortSignal): Promise<void> => {
     setCategoriesError(null);
     try {
       const response = await adminApi.getCategories(signal);
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !accessDeniedRef.current) {
         setCategories([...response.data].sort((a, b) => a.sort_order - b.sort_order));
       }
     } catch (error) {
-      if (!signal?.aborted) setCategoriesError(apiErrorMessage(error));
+      if (!signal?.aborted) {
+        setCategoriesError(apiErrorMessage(error));
+        if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
+      }
     }
-  }, []);
+  }, [denyDatasetAccess]);
 
   const loadSamples = useCallback(async (signal?: AbortSignal): Promise<void> => {
     if (!datasetId) return;
@@ -183,15 +208,27 @@ export function AdminDatasetDetailPage() {
     setSamplesError(null);
     try {
       const response = await adminApi.listDatasetSamples(datasetId, filters, page, pageSize, signal);
-      if (signal?.aborted) return;
+      if (signal?.aborted || accessDeniedRef.current) return;
       setSamples(response.data);
       setSampleTotal(response.meta.total);
     } catch (error) {
-      if (!signal?.aborted) setSamplesError(apiErrorMessage(error));
+      if (!signal?.aborted) {
+        setSamplesError(apiErrorMessage(error));
+        if (error instanceof ApiError && error.status === 403) denyDatasetAccess();
+      }
     } finally {
       if (!signal?.aborted) setSamplesLoading(false);
     }
-  }, [datasetId, filters, page, pageSize]);
+  }, [datasetId, filters, page, pageSize, denyDatasetAccess]);
+
+  const retryDatasetAccess = useCallback(async (): Promise<void> => {
+    accessDeniedRef.current = false;
+    setAccessDenied(false);
+    setDatasetError(null);
+    setSamplesError(null);
+    setCategoriesError(null);
+    await Promise.all([loadDataset(), loadCategories(), loadSamples()]);
+  }, [loadDataset, loadCategories, loadSamples]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -219,7 +256,10 @@ export function AdminDatasetDetailPage() {
       return result;
     } catch (error) {
       setErrorNotice(apiErrorMessage(error));
-      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      if (error instanceof ApiError && error.status === 403) {
+        denyDatasetAccess();
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        setValidation(null);
         await refreshCurrentData();
       }
       return null;
@@ -353,7 +393,10 @@ export function AdminDatasetDetailPage() {
       setNotice("Metadata đã được Backend cập nhật. Kết quả READY cũ đã mất hiệu lực và cần validate lại.");
     } catch (error) {
       setErrorNotice(apiErrorMessage(error));
-      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      if (error instanceof ApiError && error.status === 403) {
+        denyDatasetAccess();
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        setValidation(null);
         await refreshCurrentData();
       }
     } finally {
@@ -383,7 +426,9 @@ export function AdminDatasetDetailPage() {
       await loadSamples();
     } catch (error) {
       setErrorNotice(apiErrorMessage(error));
-      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      if (error instanceof ApiError && error.status === 403) {
+        denyDatasetAccess();
+      } else if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
         setValidation(null);
         await refreshCurrentData();
       }
@@ -415,8 +460,10 @@ export function AdminDatasetDetailPage() {
       render: (sample) => (
         <div className="dataset-sample-content">
           <strong>{sample.text_content.length > 180 ? sample.text_content.slice(0, 177) + "…" : sample.text_content}</strong>
-          <small>{sample.source_type} · {formatDate(sample.created_at)}</small>
+          <small>{sample.source_type} · Tạo {formatDate(sample.created_at)} · Cập nhật {formatDate(sample.updated_at)}</small>
           <small>ID · {sample.id}</small>
+          {sample.source_report_id ? <small>Source report ID · <code>{sample.source_report_id}</code></small> : null}
+          {sample.source_review_id ? <small>Source review ID · <code>{sample.source_review_id}</code></small> : null}
         </div>
       )
     },
@@ -440,7 +487,19 @@ export function AdminDatasetDetailPage() {
     }
   ], [readOnly]);
 
-  if (datasetLoading) return <LoadingState label="Đang tải Dataset..." />;
+  if (accessDenied) {
+    return (
+      <section className="admin-page admin-dataset-detail-page">
+        <ErrorState
+          title="Không có quyền quản lý Dataset"
+          message="Backend đã từ chối quyền dataset.manage. Nội dung Dataset và các thao tác quản lý đã bị ẩn. Hãy kiểm tra quyền được cấp rồi thử tải lại."
+          onRetry={() => void retryDatasetAccess()}
+        />
+      </section>
+    );
+  }
+
+  if (datasetLoading || samplesLoading) return <LoadingState label="Đang tải Dataset và samples..." />;
   if (datasetError || !dataset) {
     return (
       <section className="admin-page admin-dataset-detail-page">
@@ -571,7 +630,7 @@ export function AdminDatasetDetailPage() {
         </div>
         <form className="dataset-sample-filters" onSubmit={(event) => { event.preventDefault(); updateFilter("q", searchDraft); }}>
           <FilterControls label="Lọc samples">
-            <SearchInput label="Tìm nội dung (server-side)" value={searchDraft} onChange={setSearchDraft} placeholder="Tìm trong text_content" />
+            <SearchInput label="Tìm nội dung (server-side)" value={searchDraft} onChange={setSearchDraft} placeholder="Tìm trong text_content" maxLength={100} />
             <label className="admin-report-filter-field">Category
               <select value={filters.category_code} onChange={(event) => updateFilter("category_code", event.currentTarget.value)}>
                 <option value="">Tất cả category</option>
