@@ -24,7 +24,15 @@ const datasetList = {
     version_label: "v1",
     dataset_status: "READY",
     label_schema_version: "stnlp-11-categories-v1",
-    sample_count: 12
+    sample_count: 12,
+    parent_dataset_id: null,
+    split_config: {},
+    class_distribution: {},
+    validation_report_uri: null,
+    provenance_summary: {},
+    created_by: "staff-1",
+    created_at: "2026-12-01T10:00:00Z",
+    frozen_at: null
   }],
   meta: { page: 1, page_size: 100, total: 1 }
 };
