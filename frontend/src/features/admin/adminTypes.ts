@@ -171,3 +171,86 @@ export interface AdminStatusChangeResponse {
     audit_event_recorded: boolean;
   };
 }
+
+
+export interface AdminDatasetSummary {
+  id: string;
+  dataset_name: string;
+  version_label: string;
+  dataset_status: "DRAFT" | "VALIDATING" | "READY" | "FROZEN" | "ARCHIVED" | string;
+  label_schema_version: string;
+  sample_count: number;
+}
+
+export interface AdminDatasetListResponse {
+  data: AdminDatasetSummary[];
+  meta: { page: number; page_size: number; total: number };
+}
+
+export interface AdminDatasetCsvError {
+  line_number: number | null;
+  column: string | null;
+  code: string;
+  message: string;
+}
+
+export interface AdminDatasetCsvPreview {
+  dataset_id: string;
+  dataset_version: string;
+  filename: string;
+  file_sha256: string;
+  encoding: string;
+  total_rows: number;
+  valid_rows: number;
+  rejected_rows: number;
+  valid: boolean;
+  can_import: boolean;
+  preview_rows: Array<Record<string, string | number>>;
+  errors: AdminDatasetCsvError[];
+  error_count: number;
+  errors_truncated: boolean;
+  preview_token: string;
+  idempotency_key: string;
+}
+
+export interface AdminDatasetCsvPreviewResponse {
+  data: AdminDatasetCsvPreview;
+  meta: {
+    max_file_bytes: number;
+    max_rows: number;
+    preview_rows: number;
+    audit_event_recorded: boolean;
+  };
+}
+
+export interface AdminDatasetCsvImportReceipt {
+  import_id: string;
+  idempotency_key: string;
+  dataset_id: string;
+  dataset_version: string;
+  imported_by: string;
+  imported_at: string;
+  filename: string;
+  file_sha256: string;
+  encoding: string;
+  total_rows: number;
+  valid_rows: number;
+  rejected_rows: number;
+  imported_sample_count: number;
+  source_type_counts: Record<string, number>;
+  result: "COMMITTED" | string;
+  format_version: string;
+}
+
+export interface AdminDatasetCsvImportResponse {
+  data: {
+    import: AdminDatasetCsvImportReceipt;
+    dataset_status: string;
+    sample_count: number;
+    class_distribution: Record<string, number>;
+  };
+  meta: {
+    idempotent_replay: boolean;
+    audit_event_recorded: boolean;
+  };
+}
