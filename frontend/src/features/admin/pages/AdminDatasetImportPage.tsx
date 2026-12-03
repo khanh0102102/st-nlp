@@ -124,6 +124,7 @@ export function AdminDatasetImportPage() {
     setIsPreviewing(true);
     setPreviewError(null);
     setImportError(null);
+    setServerErrors([]);
     setReceipt(null);
     setPreview(null);
     try {
@@ -153,6 +154,7 @@ export function AdminDatasetImportPage() {
 
     setIsImporting(true);
     setImportError(null);
+    setServerErrors([]);
     try {
       const response = await adminApi.importDatasetCsv(
         selectedDataset.id,
