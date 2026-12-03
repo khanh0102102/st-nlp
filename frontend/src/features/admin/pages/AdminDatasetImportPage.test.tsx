@@ -153,7 +153,29 @@ describe("AdminDatasetImportPage", () => {
     });
     expect(await screen.findByText("Đã import thành công")).toBeTruthy();
     expect(screen.getByText("import-123")).toBeTruthy();
+    expect(screen.getByText("samples.csv")).toBeTruthy();
+    expect(screen.getByText("Tổng số dòng").parentElement?.textContent).toContain("1");
+    expect(screen.getByText("Validation result").parentElement?.textContent).toContain("PASSED");
+    expect(screen.getByText("Import result").parentElement?.textContent).toContain("COMMITTED");
     expect(screen.getByText(/1 mẫu đã được thêm/)).toBeTruthy();
+  });
+
+  it("hides Dataset data and confirmation after Backend denies CSV preview permission", async () => {
+    const user = userEvent.setup();
+    vi.mocked(adminApi.previewDatasetCsvImport).mockRejectedValue(
+      new ApiError("Forbidden", { status: 403 })
+    );
+    render(<MemoryRouter><AdminDatasetImportPage /></MemoryRouter>);
+    await screen.findByLabelText("Dataset đích");
+    await user.selectOptions(screen.getByLabelText("Dataset đích"), "dataset-1");
+    const file = new File(["text_content\\nPhản ánh\\n"], "samples.csv", { type: "text/csv" });
+    await user.upload(screen.getByLabelText("File CSV (UTF-8)"), file);
+    await user.click(screen.getByRole("button", { name: "Xem trước và kiểm tra" }));
+
+    expect(await screen.findByText("Không có quyền quản lý Dataset")).toBeTruthy();
+    expect(screen.queryByLabelText("Dataset đích")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xác nhận import" })).toBeNull();
+    expect(adminApi.importDatasetCsv).not.toHaveBeenCalled();
   });
 
   it("shows row and column validation errors and does not offer confirm when preview rejects a row", async () => {
