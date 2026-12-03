@@ -130,6 +130,7 @@ export function AdminDatasetImportPage() {
     try {
       const response = await adminApi.previewDatasetCsvImport(selectedDataset.id, file);
       setPreview(response.data);
+      setReceipt(response.data.already_imported ? response.data.existing_import ?? null : null);
       setLimits({
         max_file_bytes: response.meta.max_file_bytes,
         max_rows: response.meta.max_rows
@@ -358,7 +359,13 @@ export function AdminDatasetImportPage() {
             </div>
           ) : null}
 
-          {preview.error_count > 0 ? (
+          {preview.already_imported ? (
+            <Notification
+              tone="info"
+              title="File này đã được import trước đó"
+              message="Hệ thống trả lại import receipt cũ theo Dataset + SHA-256. Không có sample mới nào được ghi."
+            />
+          ) : preview.error_count > 0 ? (
             <div className="dataset-import-errors" role="alert">
               <h3>Lỗi validation ({preview.error_count.toLocaleString("vi-VN")})</h3>
               <ErrorList errors={preview.errors} truncated={preview.errors_truncated} />
