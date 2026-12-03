@@ -103,7 +103,7 @@ def parse_dataset_csv(
             415, [_error("BINARY_CONTENT", "File chứa byte NUL và không phải CSV văn bản hợp lệ.")]
         )
 
-    has_bom = content.startswith(b"\\xef\\xbb\\xbf")
+    has_bom = content.startswith(bytes((0xEF, 0xBB, 0xBF)))
     try:
         decoded = content.decode("utf-8-sig", errors="strict")
     except UnicodeDecodeError:
