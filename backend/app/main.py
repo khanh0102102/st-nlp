@@ -11,6 +11,7 @@ from app.api.auth import router as auth_router
 from app.api.attachments import router as attachments_router
 from app.api.dashboard import router as dashboard_router
 from app.api.datasets import router as datasets_router
+from app.api.training import router as training_router
 from app.api.health import router as health_router
 from app.api.models import router as model_router
 from app.api.reports import (
@@ -117,4 +118,5 @@ app.include_router(admin_reports_router)
 app.include_router(dashboard_router)
 app.include_router(attachments_router)
 app.include_router(datasets_router)
+app.include_router(training_router)
 app.include_router(model_router)

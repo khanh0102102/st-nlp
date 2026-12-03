@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     model_artifacts_dir: Path = Path("/data/model-artifacts")
     audit_log_path: Path = Path("/data/audit/audit-events.jsonl")
     dataset_manager_user_ids_csv: str = ""
+    training_manager_user_ids_csv: str = ""
     dataset_csv_max_file_bytes: int = Field(
         default=5 * 1024 * 1024,
         ge=1024,
@@ -52,6 +53,26 @@ class Settings(BaseSettings):
     @property
     def dataset_manager_user_ids(self) -> frozenset[UUID]:
         return frozenset(UUID(item) for item in self.dataset_manager_user_ids_csv.split(",") if item)
+
+    @field_validator("training_manager_user_ids_csv")
+    @classmethod
+    def validate_training_manager_user_ids_csv(cls, value: str) -> str:
+        identifiers: list[str] = []
+        for item in value.split(","):
+            candidate = item.strip()
+            if not candidate:
+                continue
+            try:
+                identifiers.append(str(UUID(candidate)))
+            except ValueError as exc:
+                raise ValueError("TRAINING_MANAGER_USER_IDS_CSV must contain comma-separated UUIDs") from exc
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError("TRAINING_MANAGER_USER_IDS_CSV must not contain duplicate UUIDs")
+        return ",".join(identifiers)
+
+    @property
+    def training_manager_user_ids(self) -> frozenset[UUID]:
+        return frozenset(UUID(item) for item in self.training_manager_user_ids_csv.split(",") if item)
     google_client_id: str | None = None
     google_client_secret: SecretStr | None = None
     google_redirect_uri: str | None = None

@@ -256,6 +256,20 @@ Khi thực thi, bổ sung: Actual Result, Pass/Fail/Blocked, Build/Commit, Teste
 | TC-FE-005 | Citizen logout | Gửi CSRF token hiện tại; khi Backend trả 204 thì xóa session state trong memory |
 | TC-FE-006 | Protected route theo role | Loading được biểu diễn; anonymous chuyển login; role sai chuyển forbidden; đúng role được vào |
 | TC-FE-007 | Shared UI state components | Loading/empty/success/error có semantic role và hỗ trợ keyboard/focus cơ bản |
+
+## Prompt 20 — Training queue
+
+| Test ID | Kịch bản | Kết quả mong đợi | Trạng thái |
+|---|---|---|---|
+| TC-TRAIN-QUEUE-001 | Enqueue frozen+valid Dataset với key lặp | Một QUEUED run duy nhất, cùng principal/key trả lại cùng ID | Test code added; Docker pending |
+| TC-TRAIN-QUEUE-002 | API POST tạo run | Trả 202 sau persist và không gọi hàm fit | Test code added; Docker pending |
+| TC-TRAIN-QUEUE-003 | Role/status/allow-list matrix | Chỉ ACTIVE allow-listed RECEIVER/ADMIN có training.manage | Test code added; Docker pending |
+| TC-TRAIN-QUEUE-004 | Hai claim trên cùng queue | Một worker sở hữu run; worker khác không lấy run đó | Sequential test added; concurrent race pending |
+| TC-TRAIN-QUEUE-005 | Snapshot thay đổi sau enqueue | Worker fail an toàn, không fit trên snapshot khác | Test code added; Docker pending |
+| TC-TRAIN-QUEUE-006 | Hủy QUEUED run | Run chuyển CANCELLED ngay | Test code added; Docker pending |
+| TC-TRAIN-QUEUE-007 | Worker lease hết hạn | Run được reclaim theo attempts/backoff; max attempts kết thúc FAILED | Test code added; Docker pending |
+
+Integration/concurrency tests chỉ được đánh dấu PASS sau khi chạy trên PostgreSQL container.
 | TC-FE-008 | Citizen/Admin portal shared shell navigation | Navigation có accessible name, link đúng portal root và `aria-current=page`; không có menu nghiệp vụ ngoài phạm vi |
 | TC-FE-009 | CSRF proof hết hạn trong khi cookie session còn hiệu lực | Chỉ khi Backend trả detail `CSRF validation failed.`, lấy token mới qua `/auth/csrf` và retry request unsafe đúng một lần; lỗi 403 khác không retry |
 

@@ -290,8 +290,17 @@ class TrainingRun(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
             "duration_ms IS NULL OR duration_ms >= 0",
             name="duration_nonnegative",
         ),
+        CheckConstraint("attempt_count >= 0 AND max_attempts >= 1", name="attempt_counts_nonnegative"),
         Index("ix_training_runs_dataset_created", "dataset_id", "created_at"),
         Index("ix_training_runs_status", "run_status"),
+        Index(
+            "uq_training_runs_created_idempotency",
+            "created_by",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index("ix_training_runs_claim", "run_status", "available_at", "created_at"),
     )
 
     dataset_id: Mapped[UUID] = mapped_column(
@@ -321,6 +330,16 @@ class TrainingRun(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("users.id", name="fk_training_runs_created_by_users"),
         nullable=False,
     )
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    dataset_snapshot_sha256: Mapped[str | None] = mapped_column(String(64))
+    progress_json: Mapped[dict[str, object] | None] = mapped_column(JSONB)
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default=text("3"))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(100))
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failure_code: Mapped[str | None] = mapped_column(String(80))
 
 
 class ModelVersion(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):

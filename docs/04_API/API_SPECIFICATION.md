@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản | 1.2 |
-| Trạng thái | Baseline mixed contract — một phần endpoints đã triển khai; API tổng thể tiếp tục mở rộng |
+| Phiên bản | 1.3 |
+| Trạng thái | Baseline mixed contract — Prompt 20 Training Run endpoints được đặc tả và implementation đang chờ Docker CI verification |
 | API prefix đề xuất | /api/v1 |
 | Data format | JSON; multipart/form-data hoặc signed upload cho file |
 
@@ -552,3 +552,18 @@ The response retains data[] sample payloads and meta.page/page_size/total. Categ
 All Dataset routes continue to require dataset.manage via the centralized Backend dependency. Unsafe requests from Frontend carry the session-bound CSRF token. 401 means no active session; 403 means the authenticated account is not authorized; 409 means a version/state/duplicate/concurrency conflict. The UI refreshes after a 409 and must not automatically replay a mutation.
 
 Freeze/version is intentionally the existing combined POST /api/v1/admin/datasets/{dataset_id}/versions operation. It accepts only a READY parent, revalidates the locked parent, freezes it and creates a DRAFT child with cloned samples in one transaction. There is no independent Dataset-delete endpoint; clients must not present Dataset deletion as an available action.
+# Training Run orchestration — Prompt 20
+
+Các endpoint dưới đây thuộc Admin API và yêu cầu session ACTIVE cùng permission riêng `training.manage`. Permission deny-by-default chỉ cấp cho RECEIVER/ADMIN có UUID trong `TRAINING_MANAGER_USER_IDS_CSV`; allow-list rỗng từ chối tất cả. `dataset.manage` không cấp quyền training.
+
+| Method | Path | Nội dung |
+|---|---|---|
+| POST | `/api/v1/admin/training-runs` | Tạo run `QUEUED`; bắt buộc header `Idempotency-Key` (1–128 ký tự). Body: `dataset_id`, `model_family` (`NB`, `SVM`, `CNN_1D`, `LSTM`), `random_seed`, `epochs`. Trả `202` ngay sau persist; key lặp cùng principal trả cùng run. Dataset phải FROZEN và toàn validation phải qua. |
+| GET | `/api/v1/admin/training-runs?page=1&page_size=20&status=QUEUED&dataset_id=...` | Danh sách phân trang, filter trạng thái/Dataset. |
+| GET | `/api/v1/admin/training-runs/{run_id}` | Trạng thái, stage/progress thực tế, metrics và failure summary đã sanitize. |
+| GET | `/api/v1/admin/training-runs/{run_id}/metrics` | Metrics của run theo schema TrainingMetric. |
+| POST | `/api/v1/admin/training-runs/{run_id}/cancel` | QUEUED chuyển ngay `CANCELLED`; RUNNING đánh dấu yêu cầu hủy để worker xử lý tại checkpoint. Trả 404 nếu run không tồn tại. |
+
+Run payload gồm `id`, `dataset_id`, `model_family`, `run_status`, `progress`, attempt counters, timestamps, duration, failure code/summary, relative artifact URI và snapshot SHA-256. Không trả đường dẫn filesystem tuyệt đối, stack trace hay secret. Metrics trả metric name/value/split/averaging/category/support/details. Cancel một run đã terminal là idempotent và giữ nguyên trạng thái.
+
+POST chỉ ghi vào PostgreSQL queue và không gọi `train_registered_model()` trong request. Worker riêng claim bằng `FOR UPDATE SKIP LOCKED`. Training API response chỉ phản ánh progress stage được ghi thực tế; một lần fit scikit-learn không thể bị ngắt giữa chừng nên cancel RUNNING có hiệu lực tại ranh giới fit tiếp theo.

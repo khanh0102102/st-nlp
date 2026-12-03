@@ -231,3 +231,15 @@ Prompt 18 execution evidence (2026-12-03): PR #23 code/test head `0fd610dbb59cc8
 - No training/model UI is included. No migration, table/column, category code or database model change was introduced.
 - Docker CI push run [#635 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122389334) and pull_request run [#636 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122401851) on code/test head `85586f41e6dca25c0825bacf8a24066d7cb962e9`: Frontend 24 files / 164 tests passed; Backend/PostgreSQL 234 passed, 1 skipped, 10 warnings; Neural CPU 8 passed; trainer CLI, Docker build, stack startup, frontend/API health/liveness/readiness and cleanup PASS. Synthetic CI evidence does not establish production deployment or acceptance of real training data.
 - PR [#24](https://github.com/khanh0102102/st-nlp/pull/24) targets `main`; no direct commit was made to `main`. PR #21 remains open and unchanged.
+
+## 20. Prompt 20 — Training Run Orchestration
+
+| Requirement | Code/API mapping | DB mapping | Test mapping | Status |
+|---|---|---|---|---|
+| API enqueue/list/detail/cancel; HTTP does not fit | `backend/app/api/training.py`; `/api/v1/admin/training-runs` | `training_runs` | `test_training_api_enqueue_does_not_fit_in_request` | IMPLEMENTED; Docker execution pending |
+| Dedicated deny-by-default permission | `backend/app/core/permissions.py`; `TRAINING_MANAGER_USER_IDS_CSV`; API/CLI shared policy | `users` + config, no RBAC tables | `test_training_permission_is_deny_by_default` | IMPLEMENTED; Docker execution pending |
+| Dataset snapshot/idempotency | `backend/app/ml/training_jobs.py` | `training_runs.dataset_snapshot_sha256`, partial unique `(created_by,idempotency_key)` | enqueue replay/snapshot mismatch + concurrent idempotency tests | IMPLEMENTED; Docker execution pending |
+| PostgreSQL worker claim/lease | `backend/app/ml/training_jobs.py`; `training-worker` Compose profile | `training_runs` attempt/lease/available fields | concurrent claim, stale lease and bounded retry tests | IMPLEMENTED; Docker execution pending |
+| Artifact/metrics/model registration | `backend/app/ml/training.py` atomic promote + checksum; ModelVersion `EVALUATED` | existing `training_metrics`, `model_versions` | existing direct NB/SVM lifecycle tests | PARTIAL; worker lifecycle and retry duplicate tests pending |
+
+Migration `0005_training_run_queue` preserves the 12-table baseline. Compose config check and diff check returned exit 0. Docker backend image build/test was blocked because Docker Desktop Linux Engine was not running; see [Prompt 20 status](PROMPT_20_TRAINING_RUN_ORCHESTRATION.md). No acceptance row is marked TESTED/VERIFIED without Docker evidence.

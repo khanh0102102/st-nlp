@@ -11,18 +11,24 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 import app.ml.training as training_module
+from app.api.datasets import _validation_result
 from app.db.models import (
     Dataset,
     DatasetSample,
     IncidentCategory,
-    ModelVersion,
     TrainingMetric,
     TrainingRun,
     User,
 )
 from app.infrastructure.database import engine
 from app.ml.classical import load_classical_artifact, predict_classical
-from app.api.datasets import _validation_result
+from app.ml.training_jobs import (
+    claim_training_run,
+    dataset_snapshot,
+    enqueue_training_run,
+    execute_claimed_run,
+    request_cancel,
+)
 
 
 @pytest.fixture
@@ -105,7 +111,7 @@ def _create_dataset(
                         labeling_status="LABELED",
                         split=split,
                         source_type="SYNTHETIC_CI",
-                        text_fingerprint=_fingerprint(text),
+                        text_fingerprint=training_module.text_fingerprint(text),
                         label_guideline_version="ci-test-v1",
                     )
                 )
@@ -339,3 +345,232 @@ def test_training_rejects_identical_text_fingerprint_across_splits(
         select(TrainingRun).where(TrainingRun.dataset_id == dataset.id)
     ).all()
     assert runs == []
+
+
+def test_training_enqueue_is_idempotent_and_claim_is_exclusive(db_session: Session) -> None:
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    digest = dataset_snapshot(db_session, dataset.id)
+    first, created = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="NB", created_by=user.id,
+        idempotency_key="integration-key-1", random_seed=5,
+    )
+    second, replayed = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="NB", created_by=user.id,
+        idempotency_key="integration-key-1", random_seed=5,
+    )
+    assert created and not replayed
+    assert first.id == second.id
+    assert first.run_status == "QUEUED"
+    assert first.dataset_snapshot_sha256 == digest
+
+    claimed = claim_training_run(db_session, "worker-one")
+    assert claimed is not None and claimed.id == first.id
+    assert claimed.run_status == "RUNNING"
+    assert claimed.attempt_count == 1
+    assert claim_training_run(db_session, "worker-two") is None
+
+
+def test_training_cancel_queued_and_worker_fails_snapshot_mismatch(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    queued, _ = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="NB", created_by=user.id,
+        idempotency_key="cancel-key",
+    )
+    cancelled = request_cancel(db_session, queued.id)
+    assert cancelled is not None and cancelled.run_status == "CANCELLED"
+
+    changed, _ = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="SVM", created_by=user.id,
+        idempotency_key="snapshot-key",
+    )
+    # Simulate an out-of-band snapshot change without violating the frozen guard.
+    monkeypatch.setattr("app.ml.training_jobs.dataset_snapshot", lambda *_args: "0" * 64)
+    claim = claim_training_run(db_session, "worker-snapshot")
+    assert claim is not None and claim.id == changed.id
+    execute_claimed_run(db_session, changed.id, "worker-snapshot")
+    db_session.refresh(changed)
+    assert changed.run_status == "FAILED"
+    assert changed.failure_code == "DATASET_SNAPSHOT_MISMATCH"
+
+
+def test_training_expired_lease_is_reclaimed_and_bounded(db_session: Session) -> None:
+    from datetime import timedelta
+
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    run, _ = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="NB", created_by=user.id,
+        idempotency_key="lease-key",
+    )
+    first = claim_training_run(db_session, "worker-before-crash")
+    assert first is not None and first.id == run.id
+    first.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+    assert claim_training_run(db_session, "worker-recovery") is None
+    db_session.refresh(first)
+    assert first.run_status == "QUEUED"
+    first.available_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+    recovered = claim_training_run(db_session, "worker-recovery")
+    assert recovered is not None and recovered.id == run.id
+    assert recovered.attempt_count == 2
+    recovered.max_attempts = recovered.attempt_count
+    recovered.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db_session.commit()
+    assert claim_training_run(db_session, "worker-final") is None
+    db_session.refresh(recovered)
+    assert recovered.run_status == "FAILED"
+    assert recovered.failure_code == "LEASE_EXPIRED"
+
+
+def test_training_retry_is_bounded_and_timeout_is_terminal(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.ml.training as training_module
+
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    run, _ = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="NB", created_by=user.id,
+        idempotency_key="retry-key",
+    )
+    run.max_attempts = 2
+    db_session.commit()
+    monkeypatch.setattr(training_module, "train_registered_model", lambda **_kwargs: (_ for _ in ()).throw(RuntimeError("transient")))
+
+    for attempt in (1, 2):
+        if attempt > 1:
+            run.available_at = datetime.now(UTC)
+            db_session.commit()
+        claimed = claim_training_run(db_session, f"retry-worker-{attempt}")
+        assert claimed is not None and claimed.id == run.id
+        execute_claimed_run(db_session, run.id, f"retry-worker-{attempt}")
+        db_session.refresh(run)
+        if attempt == 1:
+            assert run.run_status == "QUEUED"
+            assert run.attempt_count == 1
+        else:
+            assert run.run_status == "FAILED"
+            assert run.attempt_count == 2
+
+    timeout_run, _ = enqueue_training_run(
+        db_session, dataset_id=dataset.id, model_family="SVM", created_by=user.id,
+        idempotency_key="timeout-key",
+    )
+    monkeypatch.setattr(training_module, "train_registered_model", lambda **_kwargs: (_ for _ in ()).throw(TimeoutError("timeout")))
+    timeout_claim = claim_training_run(db_session, "timeout-worker")
+    assert timeout_claim is not None and timeout_claim.id == timeout_run.id
+    execute_claimed_run(db_session, timeout_run.id, "timeout-worker")
+    db_session.refresh(timeout_run)
+    assert timeout_run.run_status == "FAILED"
+    assert timeout_run.failure_code == "TRAINING_TIMEOUT"
+
+
+def test_postgres_concurrent_idempotency_and_worker_claim_races() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    # Use committed rows and independent PostgreSQL connections so the locks and
+    # partial unique index are exercised across real concurrent transactions.
+    with Session(engine, expire_on_commit=False) as setup:
+        user = _create_admin(setup)
+        dataset, _ = _create_dataset(setup, user=user)
+        user_id, dataset_id = user.id, dataset.id
+        setup.commit()
+
+    enqueue_barrier = Barrier(2)
+
+    def enqueue_concurrently():
+        with Session(engine, expire_on_commit=False) as session:
+            enqueue_barrier.wait(timeout=10)
+            run, created = enqueue_training_run(
+                session, dataset_id=dataset_id, model_family="NB", created_by=user_id,
+                idempotency_key="concurrent-test-key",
+            )
+            return run.id, created
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _index: enqueue_concurrently(), range(2)))
+    assert results[0][0] == results[1][0]
+    assert sorted(created for _run_id, created in results) == [False, True]
+
+    claim_barrier = Barrier(2)
+
+    def claim_concurrently(worker_name: str):
+        with Session(engine, expire_on_commit=False) as session:
+            claim_barrier.wait(timeout=10)
+            run = claim_training_run(session, worker_name)
+            return run.id if run else None
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = list(pool.map(claim_concurrently, ("race-worker-a", "race-worker-b")))
+    assert claims.count(results[0][0]) == 1
+    assert claims.count(None) == 1
+
+
+def test_training_api_enqueue_does_not_fit_in_request(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fastapi.testclient import TestClient
+
+    import app.ml.training as training_module
+    from app.api.dependencies import get_current_user, get_db
+    from app.core import permissions as permissions_module
+    from app.main import app
+
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    monkeypatch.setattr(
+        permissions_module, "get_settings",
+        lambda: SimpleNamespace(training_manager_user_ids=frozenset({user.id})),
+    )
+    monkeypatch.setattr(training_module, "train_registered_model", lambda **_kwargs: pytest.fail("fit called in API request"))
+
+    def override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: user
+    try:
+        response = TestClient(app).post(
+            "/api/v1/admin/training-runs",
+            headers={"Idempotency-Key": "api-no-fit"},
+            json={"dataset_id": str(dataset.id), "model_family": "NB"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 202
+    assert response.json()["data"]["run_status"] == "QUEUED"
+
+
+@pytest.mark.parametrize(
+    ("role", "account_status", "listed", "expected"),
+    [
+        ("ADMIN", "ACTIVE", True, True),
+        ("RECEIVER", "ACTIVE", True, True),
+        ("CITIZEN", "ACTIVE", True, False),
+        ("ADMIN", "ACTIVE", False, False),
+        ("RECEIVER", "SUSPENDED", True, False),
+    ],
+)
+def test_training_permission_is_deny_by_default(
+    monkeypatch: pytest.MonkeyPatch, role: str, account_status: str,
+    listed: bool, expected: bool,
+) -> None:
+    from types import SimpleNamespace
+
+    from app.core import permissions as permissions_module
+    from app.core.permissions import TRAINING_MANAGE, has_permission
+
+    user_id = uuid4()
+    allowlist = frozenset({user_id}) if listed else frozenset()
+    monkeypatch.setattr(
+        permissions_module, "get_settings",
+        lambda: SimpleNamespace(training_manager_user_ids=allowlist),
+    )
+    user = SimpleNamespace(id=user_id, account_status=account_status, role_codes=[role])
+    assert has_permission(user, TRAINING_MANAGE) is expected

@@ -52,6 +52,12 @@ jobs:
       - name: Run database migration, seed and backend tests
         run: docker compose --profile test run --rm api-test
 
+      - name: Build isolated PostgreSQL-backed training worker image
+        run: docker compose --profile training build training-worker
+
+      - name: Run training queue PostgreSQL integration tests
+        run: docker compose --profile test run --rm api-test python -m pytest -q -p no:cacheprovider tests/test_ml_training_integration.py
+
       - name: Run neural model tests in the CPU training image
         run: docker compose --profile test run --rm --no-deps ml-test
 
