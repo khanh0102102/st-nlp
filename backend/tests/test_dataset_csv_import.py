@@ -1,0 +1,317 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from uuid import UUID, uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+import app.api.datasets as dataset_api
+import app.core.permissions as permission_policy
+from app.api.dependencies import get_current_user, get_db
+from app.db.models import Dataset, DatasetSample, IncidentCategory, User
+from app.infrastructure.database import engine
+from app.main import app
+from app.ml.preprocessing import text_fingerprint
+
+
+@pytest.fixture
+def db_session():
+    with engine.connect() as connection:
+        outer_transaction = connection.begin()
+        session = Session(
+            bind=connection,
+            autoflush=False,
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        )
+        try:
+            yield session
+        finally:
+            session.close()
+            if outer_transaction.is_active:
+                outer_transaction.rollback()
+
+
+def _create_user(session: Session, role: str = "ADMIN") -> User:
+    user = User(
+        email=f"csv-import-{role.lower()}-{uuid4().hex}@example.test",
+        display_name="Dataset CSV Import Test",
+        role_codes=[role],
+        account_status="ACTIVE",
+    )
+    session.add(user)
+    session.flush()
+    return user
+
+
+def _create_dataset(session: Session, owner: User, *, status: str = "DRAFT") -> Dataset:
+    dataset = Dataset(
+        dataset_name=f"CSV import {uuid4().hex}",
+        version_label="v1",
+        dataset_status=status,
+        label_schema_version="stnlp-11-categories-v1",
+        sample_count=0,
+        class_distribution_json={},
+        provenance_summary={"origin": "synthetic-ci"},
+        created_by=owner.id,
+    )
+    session.add(dataset)
+    session.flush()
+    return dataset
+
+
+def _activate_test_dependencies(
+    session: Session,
+    actor: User,
+    *,
+    allowlisted: bool = True,
+) -> tuple[dict, object, object]:
+    previous_overrides = app.dependency_overrides.copy()
+    previous_permissions_settings = permission_policy.get_settings
+    previous_dataset_settings = dataset_api.get_settings
+    permission_policy.get_settings = lambda: SimpleNamespace(
+        dataset_manager_user_ids=frozenset({actor.id} if allowlisted else set())
+    )
+    dataset_api.get_settings = lambda: SimpleNamespace(
+        secret_key=SecretStr("dataset-csv-integration-test-secret"),
+        dataset_csv_max_file_bytes=1024 * 1024,
+        dataset_csv_max_rows=100,
+        dataset_csv_preview_rows=20,
+        dataset_csv_max_field_chars=20_000,
+        dataset_csv_preview_token_ttl_seconds=1_800,
+    )
+
+    def override_db():
+        yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_current_user] = lambda: actor
+    return previous_overrides, previous_permissions_settings, previous_dataset_settings
+
+
+def _restore_dependencies(state: tuple[dict, object, object]) -> None:
+    previous_overrides, previous_permissions_settings, previous_dataset_settings = state
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(previous_overrides)
+    permission_policy.get_settings = previous_permissions_settings
+    dataset_api.get_settings = previous_dataset_settings
+
+
+def _csv(text: str, category_code: str | None = None) -> bytes:
+    if category_code is None:
+        return ("text_content\n" + text + "\n").encode("utf-8")
+    return (
+        "text_content,category_code,split\n"
+        + f"{text},{category_code},TRAIN\n"
+    ).encode("utf-8")
+
+
+def _preview(client: TestClient, dataset_id: UUID, content: bytes):
+    return client.post(
+        f"/api/v1/admin/datasets/{dataset_id}/imports/csv/preview",
+        files={"file": ("training.csv", content, "text/csv")},
+    )
+
+
+def _import(
+    client: TestClient,
+    dataset_id: UUID,
+    content: bytes,
+    token: str,
+):
+    return client.post(
+        f"/api/v1/admin/datasets/{dataset_id}/imports/csv",
+        data={"preview_token": token},
+        files={"file": ("training.csv", content, "text/csv")},
+    )
+
+
+def test_csv_preview_and_atomic_import_reuses_sample_fingerprint_and_stores_receipt(
+    db_session: Session,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    category = db_session.scalar(
+        select(IncidentCategory)
+        .where(IncidentCategory.is_active.is_(True))
+        .order_by(IncidentCategory.sort_order)
+    )
+    assert category is not None
+    content = _csv(f"CSV imported sample {uuid4().hex}", category.category_code)
+    previous = _activate_test_dependencies(db_session, actor)
+    try:
+        with TestClient(app) as client:
+            preview = _preview(client, dataset.id, content)
+            assert preview.status_code == 200, preview.text
+            preview_data = preview.json()["data"]
+            assert preview_data["can_import"] is True
+            assert preview_data["valid_rows"] == 1
+            assert preview_data["rejected_rows"] == 0
+            assert preview_data["encoding"] == "UTF-8"
+
+            imported = _import(
+                client, dataset.id, content, preview_data["preview_token"]
+            )
+            assert imported.status_code == 200, imported.text
+            body = imported.json()
+            assert body["data"]["import"]["result"] == "COMMITTED"
+            assert body["data"]["import"]["imported_sample_count"] == 1
+            assert body["meta"]["idempotent_replay"] is False
+            assert body["data"]["dataset_status"] == "DRAFT"
+            assert body["data"]["sample_count"] == 1
+
+            replay = _import(
+                client, dataset.id, content, preview_data["preview_token"]
+            )
+            assert replay.status_code == 200, replay.text
+            assert replay.json()["meta"]["idempotent_replay"] is True
+            assert replay.json()["data"]["import"]["import_id"] == body["data"]["import"]["import_id"]
+    finally:
+        _restore_dependencies(previous)
+
+    db_session.refresh(dataset)
+    sample = db_session.scalar(
+        select(DatasetSample).where(DatasetSample.dataset_id == dataset.id)
+    )
+    assert sample is not None
+    assert sample.text_fingerprint == text_fingerprint(sample.text_content)
+    assert sample.category_id == category.id
+    assert sample.labeling_status == "LABELED"
+    assert sample.split == "TRAIN"
+    assert sample.source_type == "CSV_IMPORT"
+    assert dataset.sample_count == 1
+    assert dataset.class_distribution_json == {category.category_code: 1}
+    assert dataset.provenance_summary["origin"] == "synthetic-ci"
+    receipt = dataset.provenance_summary["csv_imports"][0]
+    assert receipt["imported_by"] == str(actor.id)
+    assert receipt["file_sha256"] == body["data"]["import"]["file_sha256"]
+    assert receipt["rejected_rows"] == 0
+
+
+def test_csv_preview_reports_invalid_category_duplicate_and_source_reference_by_row(
+    db_session: Session,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    content = (
+        "text_content,category_code,split,source_report_id,source_review_id\n"
+        "Unique valid candidate,NOT_A_CATEGORY,TRAIN,,\n"
+        "Duplicate text,ROAD_BRIDGE_INFRA_DAMAGE,TRAIN,,\n"
+        "  duplicate   text ,ROAD_BRIDGE_INFRA_DAMAGE,VALIDATION,,\n"
+        "Source mismatch,ROAD_BRIDGE_INFRA_DAMAGE,TRAIN,"
+        f"{uuid4()},{uuid4()}\n"
+    ).encode("utf-8")
+    previous = _activate_test_dependencies(db_session, actor)
+    try:
+        with TestClient(app) as client:
+            response = _preview(client, dataset.id, content)
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["can_import"] is False
+    errors = data["errors"]
+    codes = {item["code"] for item in errors}
+    assert "INVALID_OR_INACTIVE_CATEGORY" in codes
+    assert "DUPLICATE_IN_FILE" in codes
+    assert "SOURCE_PROVENANCE_MISMATCH" in codes
+    assert data["valid_rows"] == 0
+    assert data["rejected_rows"] == 4
+
+    assert db_session.scalar(
+        select(func.count()).select_from(DatasetSample).where(
+            DatasetSample.dataset_id == dataset.id
+        )
+    ) == 0
+
+
+def test_csv_confirm_revalidates_and_rejects_frozen_dataset(
+    db_session: Session,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    category = db_session.scalar(
+        select(IncidentCategory).where(IncidentCategory.is_active.is_(True))
+    )
+    assert category is not None
+    content = _csv(f"CSV to frozen dataset {uuid4().hex}", category.category_code)
+    previous = _activate_test_dependencies(db_session, actor)
+    try:
+        with TestClient(app) as client:
+            preview = _preview(client, dataset.id, content)
+            assert preview.status_code == 200, preview.text
+            dataset.dataset_status = "FROZEN"
+            db_session.flush()
+            rejected = _import(
+                client,
+                dataset.id,
+                content,
+                preview.json()["data"]["preview_token"],
+            )
+    finally:
+        _restore_dependencies(previous)
+
+    assert rejected.status_code == 409, rejected.text
+    assert db_session.scalar(
+        select(func.count()).select_from(DatasetSample).where(
+            DatasetSample.dataset_id == dataset.id
+        )
+    ) == 0
+
+
+def test_csv_confirm_rolls_back_all_samples_when_stats_refresh_fails(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    category = db_session.scalar(
+        select(IncidentCategory).where(IncidentCategory.is_active.is_(True))
+    )
+    assert category is not None
+    content = _csv(f"CSV rollback sample {uuid4().hex}", category.category_code)
+    previous = _activate_test_dependencies(db_session, actor)
+    try:
+        with TestClient(app) as client:
+            preview = _preview(client, dataset.id, content)
+            assert preview.status_code == 200, preview.text
+            token = preview.json()["data"]["preview_token"]
+
+            def fail_stats(*args, **kwargs):
+                raise RuntimeError("synthetic stats refresh failure")
+
+            monkeypatch.setattr(dataset_api, "_refresh_dataset_stats", fail_stats)
+            response = _import(client, dataset.id, content, token)
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 500
+    db_session.rollback()
+    assert db_session.scalar(
+        select(func.count()).select_from(DatasetSample).where(
+            DatasetSample.dataset_id == dataset.id
+        )
+    ) == 0
+    db_session.refresh(dataset)
+    assert dataset.provenance_summary.get("csv_imports") is None
+    assert dataset.dataset_status == "DRAFT"
+
+
+def test_csv_import_permission_denied_before_upload_processing(
+    db_session: Session,
+) -> None:
+    actor = _create_user(db_session)
+    dataset = _create_dataset(db_session, actor)
+    previous = _activate_test_dependencies(db_session, actor, allowlisted=False)
+    try:
+        with TestClient(app) as client:
+            response = _preview(client, dataset.id, _csv("Denied import"))
+    finally:
+        _restore_dependencies(previous)
+
+    assert response.status_code == 403
