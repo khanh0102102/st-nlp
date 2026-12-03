@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Link } from "react-router";
 import { ROUTE_PATHS } from "../../../app/routePaths";
 import { useAuth } from "../../auth/AuthContext";
 import { ApiError, toErrorMessage } from "../../../shared/api/apiError";
@@ -457,9 +456,9 @@ export function AdminDatasetImportPage() {
             Import thành công chỉ xác nhận file vượt qua các kiểm tra kỹ thuật đã triển khai.
             Hệ thống không tự xác nhận license, consent, anonymization hoặc quyền tái sử dụng nguồn.
           </p>
-          <Link className="button button-primary" to={ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(receipt.dataset_id)}>
+          <a className="button button-primary" href={ROUTE_PATHS.adminDatasets + "/" + encodeURIComponent(receipt.dataset_id)}>
             Mở Dataset đã cập nhật để xem samples và thống kê
-          </Link>
+          </a>
         </section>
       ) : null}
     </section>
