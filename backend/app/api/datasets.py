@@ -1596,9 +1596,17 @@ async def import_dataset_csv(
         None,
     )
     if previous_receipt is not None:
+        replay_dataset_status = dataset.dataset_status
+        replay_sample_count = dataset.sample_count
+        replay_class_distribution = dataset.class_distribution_json or {}
         session.rollback()
         return {
-            "data": {"import": previous_receipt},
+            "data": {
+                "import": previous_receipt,
+                "dataset_status": replay_dataset_status,
+                "sample_count": replay_sample_count,
+                "class_distribution": replay_class_distribution,
+            },
             "meta": {"idempotent_replay": True, "audit_event_recorded": False},
         }
 
