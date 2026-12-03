@@ -524,4 +524,15 @@ Backend category/search/filter tests phải chạy với PostgreSQL trong Docker
 - Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
 - Docker Compose validation, application/test image builds, application stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
 - CI uses synthetic fixtures. It is not production deployment or evidence that real-data source rights, consent, PII/privacy or model quality are approved.
-- No Prompt 19 PR or merge was performed; `main` remains unchanged.
+- PR [#24](https://github.com/khanh0102102/st-nlp/pull/24) targets `main`; the PR has not been merged at the time of this test inventory revision. PR #21 remains open and separate.
+
+
+### Prompt 19 — final Docker CI verification after PostgreSQL filter-test correction
+
+- Exact code/test head: `85586f41e6dca25c0825bacf8a24066d7cb962e9`.
+- GitHub Actions push run [#635 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122389334); pull_request run [#636 — SUCCESS](https://github.com/khanh0102102/st-nlp/actions/runs/47122401851).
+- Frontend: TypeScript/type-check + lint passed; 24 test files / 164 tests passed.
+- Backend/PostgreSQL: migration/seed and API/database suite passed; 234 passed, 1 skipped, 10 warnings. The consolidated sample query test verifies combined category/text/split filters, pagination total, literal `%`, `_`, backslash, invalid category and q length limit.
+- Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
+- Docker Compose validation, application/test image builds, stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
+- CI uses synthetic fixtures; no production deployment, real-data rights/consent/PII approval or model quality certification is implied.
