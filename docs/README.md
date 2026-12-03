@@ -64,4 +64,4 @@
 - ADR-0005 ML Training Runtime Boundary.
 
 Tài liệu đánh dấu TBD/Proposed không tự trở thành quyết định đã được phê duyệt. Mọi thay đổi ảnh hưởng nghiệp vụ, API, Database, bảo mật hoặc triển khai phải cập nhật tài liệu chuyên ngành và Requirements Traceability Matrix trong cùng Pull Request.
-undefined
+- PROMPT_18_DATASET_CSV_IMPORT — CSV contract, preview/confirm transaction, idempotency, provenance receipt and known audit/schema limitations.
