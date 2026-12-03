@@ -1306,6 +1306,72 @@ async def preview_dataset_csv_import(
     dataset = session.get(Dataset, dataset_id)
     if dataset is None:
         raise HTTPException(status_code=404, detail="Dataset not found.")
+
+    idempotency_key = dataset_csv_idempotency_key(dataset.id, parsed.file_sha256)
+    previous_receipt = next(
+        (
+            item
+            for item in _dataset_csv_history(dataset)
+            if item.get("idempotency_key") == idempotency_key
+        ),
+        None,
+    )
+    if previous_receipt is not None:
+        replay_rows = int(previous_receipt.get("total_rows", 0))
+        replay_token = create_dataset_csv_preview_token(
+            settings.secret_key.get_secret_value(),
+            dataset.id,
+            staff.id,
+            dataset.version_label,
+            dataset.label_schema_version,
+            parsed.file_sha256,
+            replay_rows,
+        )
+        recorded = _audit(
+            request,
+            staff,
+            "dataset.csv_import_replay_detected",
+            "dataset",
+            dataset.id,
+            details={
+                "file_sha256": parsed.file_sha256,
+                "idempotency_key": idempotency_key,
+                "import_id": previous_receipt.get("import_id"),
+            },
+        )
+        preview_rows = [
+            {"line_number": row.line_number, **row.values}
+            for row in parsed.rows[: settings.dataset_csv_preview_rows]
+        ]
+        return {
+            "data": {
+                "dataset_id": str(dataset.id),
+                "dataset_version": dataset.version_label,
+                "filename": parsed.filename,
+                "file_sha256": parsed.file_sha256,
+                "encoding": parsed.encoding,
+                "total_rows": replay_rows,
+                "valid_rows": int(previous_receipt.get("valid_rows", 0)),
+                "rejected_rows": int(previous_receipt.get("rejected_rows", 0)),
+                "valid": True,
+                "can_import": False,
+                "already_imported": True,
+                "existing_import": previous_receipt,
+                "preview_rows": preview_rows,
+                "errors": [],
+                "error_count": 0,
+                "errors_truncated": False,
+                "preview_token": replay_token,
+                "idempotency_key": idempotency_key,
+            },
+            "meta": {
+                "max_file_bytes": settings.dataset_csv_max_file_bytes,
+                "max_rows": settings.dataset_csv_max_rows,
+                "preview_rows": settings.dataset_csv_preview_rows,
+                "audit_event_recorded": recorded,
+            },
+        }
+
     if dataset.dataset_status in {"FROZEN", "ARCHIVED"}:
         raise HTTPException(status_code=409, detail="Frozen or archived datasets are read-only.")
 
