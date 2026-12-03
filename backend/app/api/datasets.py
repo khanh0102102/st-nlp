@@ -989,11 +989,13 @@ def _validate_dataset_csv_rows(
         if isinstance(line, int):
             errors_by_line.setdefault(line, []).append(item)
 
-    existing_rows = session.scalars(
-        select(DatasetSample.text_content).where(DatasetSample.dataset_id == dataset.id)
+    existing_texts = session.scalars(
+        select(DatasetSample.text_content).where(
+            DatasetSample.dataset_id == dataset.id
+        )
     ).all()
     existing_fingerprints: set[str] = set()
-    for existing_text in existing_rows:
+    for existing_text in existing_texts:
         try:
             existing_fingerprints.add(_fingerprint(existing_text))
         except ValueError:
@@ -1001,7 +1003,6 @@ def _validate_dataset_csv_rows(
 
     prepared: list[dict[str, object]] = []
     incoming_fingerprints: dict[str, list[int]] = {}
-    parsed_lines: set[int] = set()
 
     def add_error(
         line_number: int,
@@ -1020,13 +1021,11 @@ def _validate_dataset_csv_rows(
 
     for row in parsed.rows:
         line_number = row.line_number
-        parsed_lines.add(line_number)
         values = row.values
         row_has_error = False
 
         for field_name, field_limit in CSV_FIELD_MAX_LENGTHS.items():
-            value = values.get(field_name, "")
-            if len(value) > field_limit:
+            if len(values.get(field_name, "")) > field_limit:
                 add_error(
                     line_number,
                     field_name,
@@ -1034,6 +1033,7 @@ def _validate_dataset_csv_rows(
                     f"Trường {field_name} vượt giới hạn {field_limit} ký tự.",
                 )
                 row_has_error = True
+
         text_content = values.get("text_content", "").strip()
         if not text_content:
             add_error(
@@ -1080,9 +1080,13 @@ def _validate_dataset_csv_rows(
             row_has_error = True
 
         category: IncidentCategory | None = None
-        label_state = labeling_status or "UNLABELED"
+        label_state = labeling_status or (
+            "LABELED" if category_code is not None else "UNLABELED"
+        )
         if not row_has_error:
             try:
+                # This is the exact Prompt 17 label rule: a category with an
+                # omitted labeling_status defaults to LABELED.
                 category, label_state = _resolve_label(
                     session, category_code, labeling_status
                 )
@@ -1095,22 +1099,23 @@ def _validate_dataset_csv_rows(
                 )
                 row_has_error = True
 
-        if label_state == "LABELED" and split is None:
-            add_error(
-                line_number,
-                "split",
-                "LABELED_SPLIT_REQUIRED",
-                "Sample LABELED phải có split.",
-            )
-            row_has_error = True
-        elif label_state != "LABELED" and split is not None:
-            add_error(
-                line_number,
-                "split",
-                "UNLABELED_SPLIT_FORBIDDEN",
-                "Sample chưa được gán nhãn không được gán split.",
-            )
-            row_has_error = True
+        if not row_has_error:
+            if label_state == "LABELED" and split is None:
+                add_error(
+                    line_number,
+                    "split",
+                    "LABELED_SPLIT_REQUIRED",
+                    "Sample LABELED phải có split.",
+                )
+                row_has_error = True
+            elif label_state != "LABELED" and split is not None:
+                add_error(
+                    line_number,
+                    "split",
+                    "UNLABELED_SPLIT_FORBIDDEN",
+                    "Sample chưa được gán nhãn không được gán split.",
+                )
+                row_has_error = True
 
         source_report_id: UUID | None = None
         source_review_id: UUID | None = None
@@ -1122,6 +1127,7 @@ def _validate_dataset_csv_rows(
                 "source_report_id và source_review_id phải được cung cấp cùng nhau.",
             )
             row_has_error = True
+
         if source_report_text is not None:
             try:
                 source_report_id = UUID(source_report_text)
@@ -1133,8 +1139,9 @@ def _validate_dataset_csv_rows(
                     "source_report_id phải là UUID hợp lệ.",
                 )
                 row_has_error = True
+        if source_review_text is not None:
             try:
-                source_review_id = UUID(source_review_text or "")
+                source_review_id = UUID(source_review_text)
             except ValueError:
                 add_error(
                     line_number,
@@ -1157,13 +1164,21 @@ def _validate_dataset_csv_rows(
                 )
                 row_has_error = True
 
-        if (
-            source_report_id is not None
-            and source_review_id is not None
-            and category is not None
-            and fingerprint is not None
-        ):
+        if fingerprint is not None:
+            incoming_fingerprints.setdefault(fingerprint, []).append(line_number)
+            if fingerprint in existing_fingerprints:
+                add_error(
+                    line_number,
+                    "text_content",
+                    "DUPLICATE_EXISTING_SAMPLE",
+                    "Normalized fingerprint đã tồn tại trong Dataset.",
+                )
+                row_has_error = True
+
+        if source_report_id is not None and source_review_id is not None:
             try:
+                # Validate existence, report/review pairing, selected category
+                # and exact immutable source report text even for unlabeled rows.
                 _validate_sample_source(
                     session,
                     source_report_id=source_report_id,
@@ -1185,104 +1200,48 @@ def _validate_dataset_csv_rows(
                 )
                 row_has_error = True
 
-        if fingerprint is not None:
-            incoming_fingerprints.setdefault(fingerprint, []).append(line_number)
-            if fingerprint in existing_fingerprints:
+        if not row_has_error and fingerprint is not None:
+            prepared.append(
+                {
+                    "line_number": line_number,
+                    "text_content": text_content,
+                    "category_id": category.id if category else None,
+                    "category_code": category.category_code if category else None,
+                    "labeling_status": label_state,
+                    "split": split,
+                    "source_type": source_type,
+                    "source_report_id": source_report_id,
+                    "source_review_id": source_review_id,
+                    "text_fingerprint": fingerprint,
+                    "label_guideline_version": label_guideline_version,
+                }
+            )
+
+    for line_numbers in incoming_fingerprints.values():
+        if len(line_numbers) > 1:
+            for line_number in line_numbers:
                 add_error(
                     line_number,
                     "text_content",
-                    "DUPLICATE_EXISTING_SAMPLE",
-                    "Normalized fingerprint đã tồn tại trong Dataset.",
+                    "DUPLICATE_IN_FILE",
+                    "Normalized fingerprint xuất hiện nhiều lần trong cùng file CSV.",
                 )
-                row_has_error = True
 
-        if len(source_type) > CSV_FIELD_MAX_LENGTHS["source_type"]:
-            add_error(
-                line_number,
-                "source_type",
-                "FIELD_TOO_LONG",
-                "source_type vượt giới hạn 40 ký tự.",
-            )
-            row_has_error = True
-        if (
-            label_guideline_version is not None
-            and len(label_guideline_version)
-            > CSV_FIELD_MAX_LENGTHS["label_guideline_version"]
-        ):
-            add_error(
-                line_number,
-                "label_guideline_version",
-                "FIELD_TOO_LONG",
-                "label_guideline_version vượt giới hạn 40 ký tự.",
-            )
-            row_has_error = True
-
-        if not row_has_error and category is not None and fingerprint is not None:
-            prepared.append(
-                {
-                    "line_number": line_number,
-                    "text_content": text_content,
-                    "category_id": category.id,
-                    "category_code": category.category_code,
-                    "labeling_status": label_state,
-                    "split": split,
-                    "source_type": source_type,
-                    "source_report_id": source_report_id,
-                    "source_review_id": source_review_id,
-                    "text_fingerprint": fingerprint,
-                    "label_guideline_version": label_guideline_version,
-                }
-            )
-        elif not row_has_error and category is None and fingerprint is not None:
-            prepared.append(
-                {
-                    "line_number": line_number,
-                    "text_content": text_content,
-                    "category_id": None,
-                    "category_code": None,
-                    "labeling_status": label_state,
-                    "split": split,
-                    "source_type": source_type,
-                    "source_report_id": source_report_id,
-                    "source_review_id": source_review_id,
-                    "text_fingerprint": fingerprint,
-                    "label_guideline_version": label_guideline_version,
-                }
-            )
-
-    for fingerprint, line_numbers in incoming_fingerprints.items():
-        if len(line_numbers) > 1:
-            for line_number in line_numbers:
-                if not any(
-                    item.get("code") == "DUPLICATE_IN_FILE"
-                    for item in errors_by_line.get(line_number, [])
-                ):
-                    add_error(
-                        line_number,
-                        "text_content",
-                        "DUPLICATE_IN_FILE",
-                        "Normalized fingerprint xuất hiện nhiều lần trong cùng file CSV.",
-                    )
-
-    total_rows = len(parsed.rows) + len(parsed.structural_errors)
-    if total_rows == 0:
-        add_error(
-            2,
-            "text_content",
-            "NO_DATA_ROWS",
-            "CSV phải có ít nhất một dòng dữ liệu.",
+    if not parsed.rows and not parsed.structural_errors:
+        errors.append(
+            {
+                "line_number": 2,
+                "column": "text_content",
+                "code": "NO_DATA_ROWS",
+                "message": "CSV phải có ít nhất một dòng dữ liệu.",
+            }
         )
-        total_rows = 1
 
-    valid_line_numbers = {
-        row.line_number
-        for row in parsed.rows
-        if row.line_number not in errors_by_line
-    }
+    bad_lines = set(errors_by_line)
+    valid_rows = sum(1 for row in parsed.rows if row.line_number not in bad_lines)
     prepared = [
-        row for row in prepared if row["line_number"] in valid_line_numbers
+        row for row in prepared if row["line_number"] not in bad_lines
     ]
-    valid_rows = len(valid_line_numbers)
     return prepared, errors, valid_rows
 
 
@@ -1300,10 +1259,6 @@ def _dataset_csv_history(dataset: Dataset) -> list[dict[str, object]]:
             detail="Dataset CSV import history is malformed; import is blocked.",
         )
     return history
-
-
-def _read_dataset_csv_upload(file: UploadFile, max_file_bytes: int):
-    raise RuntimeError("Use the asynchronous upload reader in the endpoint.")
 
 
 async def _read_dataset_csv_upload_async(file: UploadFile, max_file_bytes: int) -> bytes:
