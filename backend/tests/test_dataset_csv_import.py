@@ -182,6 +182,7 @@ def test_csv_preview_and_atomic_import_reuses_sample_fingerprint_and_stores_rece
             assert imported.status_code == 200, imported.text
             body = imported.json()
             assert body["data"]["import"]["result"] == "COMMITTED"
+            assert body["data"]["import"]["validation_result"] == "PASSED"
             assert body["data"]["import"]["imported_sample_count"] == 1
             assert body["meta"]["idempotent_replay"] is False
             assert body["data"]["dataset_status"] == "DRAFT"
