@@ -533,6 +533,11 @@ def create_dataset(
     session: Session = Depends(get_db),
     staff: User = Depends(require_permissions(DATASET_MANAGE)),
 ):
+    if payload.provenance_summary and "csv_imports" in payload.provenance_summary:
+        raise HTTPException(
+            status_code=422,
+            detail="csv_imports is server-managed import provenance and cannot be supplied by clients.",
+        )
     dataset = Dataset(
         dataset_name=payload.dataset_name.strip(),
         version_label=payload.version_label.strip(),
