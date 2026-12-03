@@ -340,3 +340,19 @@ Dataset API tuần tự hóa mutation bằng cách khóa hàng parent Dataset tr
 - This is automated Docker CI evidence on the stated PR head; it is not production deployment or acceptance of a real, approved Dataset.
 
 Database writer limitation remains unchanged: this CI proves API-level lock coordination and PostgreSQL triggers currently implemented; it does not prove arbitrary direct SQL/ETL writer serialization. Non-API writers must use the documented Dataset parent-row lock protocol; parent-locking trigger and unique (dataset_id, text_fingerprint) index remain approval-gated and unimplemented.
+
+
+### Prompt 18 — CSV import provenance mapping
+
+Prompt 18 không thay đổi vật lý schema: vẫn đúng 12 bảng nghiệp vụ, không migration và không thêm bảng import-batch/history. Các header được map vào cột dataset_samples đã tồn tại; category_code chỉ là mã tra cứu incident_categories để lấy category_id, không thêm category_code vào sample table.
+
+Receipt import thành công được lưu trong JSONB đã có datasets.provenance_summary.csv_imports; chỉ giữ tối đa 100 receipt gần nhất. Receipt chứa Dataset/version, actor, timestamp, filename, encoding, file SHA-256, row counts, số sample import, source_type counts, idempotency key và kết quả commit. provenance_summary do client cập nhật không được ghi đè key csv_imports; key này do server quản lý.
+
+Giới hạn schema được ghi nhận:
+- dataset_samples không có import_id; không thể truy vấn từng sample theo receipt/import batch một cách chính xác.
+- Receipt không chứa raw CSV; file không được lưu vào permanent/public storage. Hash xác nhận byte identity nhưng không khôi phục file nguồn.
+- Chỉ import committed có receipt trong Database. Rejected preview/import events hiện ghi vào local JSONL audit sink, không có rejected-import history bền vững trong Database.
+- Local JSONL không được xem là production-grade tamper-evident/durable audit; TBD-012 vẫn mở.
+- Arbitrary direct SQL/ETL writer vẫn không được API parent-row lock bảo vệ toàn diện; writer ngoài API phải tuân thủ Dataset → DatasetSample lock protocol như Prompt 17.
+
+Muốn per-sample import linkage, durable import/reject history, source file retention hoặc DB-enforced idempotency phải có quyết định riêng và đánh giá schema/migration; không tự tạo business table thứ 13 trong Prompt 18.
