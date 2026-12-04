@@ -109,6 +109,15 @@ Mỗi test run cần ghi:
 
 Khi code được thêm, CI nên chạy format/lint/type check/unit/API tests; integration/E2E có thể chạy theo job riêng. Không giả định pipeline đã tồn tại trong repository hiện tại.
 
+### 8.1. Docker Compose full lifecycle E2E
+
+- `docker compose --profile training up -d` phải khởi chạy PostgreSQL, API, inference và worker trước khi chạy `inference-e2e-test`.
+- `docker compose --profile test run --rm inference-e2e-test` chạy E2E qua PostgreSQL/API/inference container và worker thật; suite dùng polling có deadline thay vì chờ cố định.
+- CI dùng Compose project name riêng cho mỗi run, xuất backend/E2E JUnit XML dưới `test-reports/` và luôn gọi `docker compose down --volumes --remove-orphans` để dọn DB, upload và model artifacts tổng hợp.
+- `api-test` chạy API/PostgreSQL authorization, CSRF/session, ownership, dataset/model/training, checksum, queue lease/retry/cancel và concurrency cases. `ml-test` chạy neural CPU smoke riêng; nếu thiếu dependency thì case được báo skip, không đổi thành pass.
+- Xem [PROMPT_24_FULL_LIFECYCLE_E2E](../10_PROJECT_GOVERNANCE/PROMPT_24_FULL_LIFECYCLE_E2E.md) để biết ma trận bao phủ và giới hạn bằng chứng.
+- Synthetic/test-only fixtures chỉ xác minh wiring, persistence, quyền và state transitions. Không dùng để kết luận chất lượng mô hình hoặc chấp thuận dữ liệu thật.
+
 
 ## 9. Test bổ sung cho catalog và Database baseline
 

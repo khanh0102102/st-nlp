@@ -397,6 +397,35 @@ def test_training_cancel_queued_and_worker_fails_snapshot_mismatch(
     assert changed.failure_code == "DATASET_SNAPSHOT_MISMATCH"
 
 
+def test_running_training_cancel_is_applied_before_worker_execution(
+    db_session: Session,
+) -> None:
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    run, created = enqueue_training_run(
+        db_session,
+        dataset_id=dataset.id,
+        model_family="NB",
+        created_by=user.id,
+        idempotency_key="cancel-running-key",
+    )
+    assert created
+    claimed = claim_training_run(db_session, "worker-cancel-running")
+    assert claimed is not None and claimed.id == run.id
+
+    requested = request_cancel(db_session, run.id)
+    assert requested is not None
+    assert requested.run_status == "RUNNING"
+    assert requested.cancel_requested_at is not None
+
+    execute_claimed_run(db_session, run.id, "worker-cancel-running")
+    db_session.refresh(run)
+    assert run.run_status == "CANCELLED"
+    assert run.finished_at is not None
+    assert run.worker_id is None
+    assert run.lease_expires_at is None
+
+
 def test_training_expired_lease_is_reclaimed_and_bounded(db_session: Session) -> None:
     from datetime import timedelta
 

@@ -81,10 +81,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+      - ./test-reports:/test-reports
     command:
       - sh
       - -c
-      - alembic -c /app/alembic.ini upgrade 0001_initial_schema && python -m app.db.seed && alembic -c /app/alembic.ini upgrade head && alembic -c /app/alembic.ini downgrade 0001_initial_schema && alembic -c /app/alembic.ini upgrade head && python -m app.db.seed && python -m pytest -q -p no:cacheprovider
+      - alembic -c /app/alembic.ini upgrade 0001_initial_schema && python -m app.db.seed && alembic -c /app/alembic.ini upgrade head && alembic -c /app/alembic.ini downgrade 0001_initial_schema && alembic -c /app/alembic.ini upgrade head && python -m app.db.seed && python -m pytest -q -ra -p no:cacheprovider --junitxml=/test-reports/backend.xml
 
   inference-e2e-test:
     profiles: ["test"]
@@ -103,6 +105,7 @@ services:
       RUN_INFERENCE_E2E: "1"
     volumes:
       - model_artifacts_data:/data/model-artifacts
+      - ./test-reports:/test-reports
     depends_on:
       db:
         condition: service_healthy
@@ -113,7 +116,7 @@ services:
     networks:
       - default
       - inference_internal
-    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_inference_e2e.py"]
+    command: ["python", "-m", "pytest", "-q", "-ra", "-p", "no:cacheprovider", "--junitxml=/test-reports/prompt24-e2e.xml", "tests/test_inference_e2e.py"]
     restart: "no"
 
   ml-test:
