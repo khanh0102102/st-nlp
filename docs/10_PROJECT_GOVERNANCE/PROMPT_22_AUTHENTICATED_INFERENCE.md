@@ -1,6 +1,6 @@
 # Prompt 22 — Authenticated Inference Service
 
-Status: **IMPLEMENTED — local Docker verification passed; GitHub Actions pending**  
+Status: **IMPLEMENTED — local Docker verification passed; GitHub Actions pending**
 Updated: 2026-12-04
 
 ## Scope
