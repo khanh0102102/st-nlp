@@ -18,6 +18,7 @@ import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
 import { AdminDatasetImportPage } from "../features/admin/pages/AdminDatasetImportPage";
 import { AdminDatasetListPage } from "../features/admin/pages/AdminDatasetListPage";
 import { AdminDatasetDetailPage } from "../features/admin/pages/AdminDatasetDetailPage";
+import { AdminTrainingPage } from "../features/admin/pages/AdminTrainingPage";
 import { SignInPage } from "../features/auth/pages/SignInPage";
 import { AdminLayout } from "../shared/layouts/AdminLayout";
 import { PortalLayout } from "../shared/layouts/PortalLayout";
@@ -136,6 +137,14 @@ export const router = createBrowserRouter([
           { path: "import", element: <AdminDatasetImportPage /> },
           { path: ":datasetId", element: <AdminDatasetDetailPage /> }
         ]
+      },
+      {
+        path: "training",
+        element: (
+          <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
+            <AdminTrainingPage />
+          </RequireRoles>
+        )
       },
       {
         path: "models/*",

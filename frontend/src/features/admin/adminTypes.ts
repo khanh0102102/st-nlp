@@ -187,6 +187,59 @@ export interface AdminDatasetListResponse {
   meta: { page: number; page_size: number; total: number };
 }
 
+export type TrainingRunStatus = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
+
+export interface TrainingRun {
+  id: string;
+  dataset_id: string;
+  model_family: string;
+  algorithm_name: string;
+  run_status: TrainingRunStatus;
+  progress: Record<string, unknown> | null;
+  attempt_count: number;
+  max_attempts: number;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  failure_code: string | null;
+  failure_summary: string | null;
+  artifact_uri: string | null;
+  dataset_snapshot_sha256: string | null;
+}
+
+export interface TrainingMetric {
+  metric_name: string;
+  metric_value: number;
+  data_split: string;
+  averaging: string | null;
+  category_id: string | null;
+  support_count: number | null;
+  details: Record<string, unknown> | null;
+}
+
+export interface TrainingRunListResponse {
+  data: TrainingRun[];
+  meta: { page: number; page_size: number; total: number };
+}
+
+export interface TrainingRunDetailResponse {
+  data: TrainingRun;
+  metrics: TrainingMetric[];
+}
+
+export interface TrainingRunCreateResponse {
+  data: TrainingRun;
+  meta: { idempotent_replay: boolean };
+}
+
+export interface TrainingRunCreateRequest {
+  dataset_id: string;
+  model_family: "NB" | "SVM" | "CNN_1D" | "LSTM";
+  random_seed: number;
+  epochs: number;
+}
+
 export interface AdminDatasetCsvError {
   line_number: number | null;
   column: string | null;

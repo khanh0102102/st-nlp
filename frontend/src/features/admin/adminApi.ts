@@ -26,7 +26,11 @@ import type {
   AdminDatasetSampleListResponse,
   AdminDatasetSamplePatchRequest,
   AdminDatasetValidationResponse,
-  AdminDatasetVersionResponse
+  AdminDatasetVersionResponse,
+  TrainingRunListResponse,
+  TrainingRunDetailResponse,
+  TrainingRunCreateResponse,
+  TrainingRunCreateRequest
 } from "./adminTypes";
 
 function dashboardPath(path: string, filters: AdminDashboardFilters): string {
@@ -40,6 +44,37 @@ function dashboardPath(path: string, filters: AdminDashboardFilters): string {
 }
 
 export const adminApi = {
+  listTrainingRuns(
+    page: number,
+    pageSize: number,
+    filters: { status?: string; datasetId?: string },
+    signal?: AbortSignal
+  ): Promise<TrainingRunListResponse> {
+    const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (filters.status) query.set("status", filters.status);
+    if (filters.datasetId) query.set("dataset_id", filters.datasetId);
+    return apiClient.get<TrainingRunListResponse>(
+      API_PATHS.admin.trainingRuns + "?" + query.toString(), { signal }
+    );
+  },
+
+  getTrainingRun(runId: string, signal?: AbortSignal): Promise<TrainingRunDetailResponse> {
+    return apiClient.get<TrainingRunDetailResponse>(API_PATHS.admin.trainingRunDetail(runId), { signal });
+  },
+
+  createTrainingRun(payload: TrainingRunCreateRequest, idempotencyKey: string, csrfToken: string): Promise<TrainingRunCreateResponse> {
+    return apiClient.post<TrainingRunCreateResponse>(API_PATHS.admin.trainingRuns, payload, {
+      csrfToken,
+      headers: { "Idempotency-Key": idempotencyKey }
+    });
+  },
+
+  cancelTrainingRun(runId: string, csrfToken: string) {
+    return apiClient.post<{ data: import("./adminTypes").TrainingRun }>(
+      API_PATHS.admin.trainingRunCancel(runId), {}, { csrfToken }
+    );
+  },
+
   listDatasets(
     page = 1,
     pageSize = 20,
