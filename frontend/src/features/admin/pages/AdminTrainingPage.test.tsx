@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ApiError } from "../../../shared/api/apiError";
@@ -46,7 +46,7 @@ describe("AdminTrainingPage", () => {
   it("lists real runs with status, progress, attempts and server filters", async () => {
     const user = userEvent.setup();
     renderPage();
-    expect(await screen.findByText("MultinomialNB")).toBeTruthy();
+    expect(await screen.findByText(/MultinomialNB/)).toBeTruthy();
     expect(screen.getByText("QUEUED")).toBeTruthy();
     expect(screen.getByText("0/3")).toBeTruthy();
     await user.selectOptions(screen.getByRole("combobox", { name: "Trạng thái" }), "QUEUED");
@@ -59,7 +59,7 @@ describe("AdminTrainingPage", () => {
       data: [{ ...run, id: `run-page-${page}` }], meta: { page: page ?? 1, page_size: 20, total: 25 }
     }));
     renderPage();
-    await screen.findByText("run-page-1");
+    await screen.findByRole("button", { name: "Xem Training Run run-page-1" });
     await user.click(screen.getByRole("button", { name: "Trang sau" }));
     await waitFor(() => expect(adminApi.listTrainingRuns).toHaveBeenLastCalledWith(2, 20, { status: undefined, datasetId: undefined }, expect.any(AbortSignal)));
   });
@@ -68,7 +68,7 @@ describe("AdminTrainingPage", () => {
     const user = userEvent.setup();
     vi.mocked(adminApi.createTrainingRun).mockResolvedValue({ data: run, meta: { idempotent_replay: false } });
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: "Tạo Training Run" }));
     await user.selectOptions(screen.getByLabelText("Dataset FROZEN *"), dataset.id);
     await user.selectOptions(screen.getByLabelText("Model family *"), "SVM");
@@ -86,7 +86,7 @@ describe("AdminTrainingPage", () => {
     const user = userEvent.setup();
     vi.mocked(adminApi.createTrainingRun).mockRejectedValue(new ApiError("Frozen dataset failed validation.", { status: 422 }));
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: "Tạo Training Run" }));
     await user.selectOptions(screen.getByLabelText("Dataset FROZEN *"), dataset.id);
     await user.click(screen.getByRole("button", { name: "Xếp hàng huấn luyện" }));
@@ -97,7 +97,7 @@ describe("AdminTrainingPage", () => {
     vi.mocked(adminApi.listTrainingRuns).mockRejectedValue(new ApiError("Forbidden", { status: 403 }));
     renderPage();
     expect(await screen.findByText("Không có quyền Training")).toBeTruthy();
-    expect(screen.queryByText("MultinomialNB")).toBeNull();
+    expect(screen.queryByText(/MultinomialNB/)).toBeNull();
     expect(screen.getByText(/Backend từ chối quyền training.manage/)).toBeTruthy();
   });
 
@@ -108,7 +108,7 @@ describe("AdminTrainingPage", () => {
     });
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: "Tạo Training Run" }));
     const selector = screen.getByLabelText("Dataset FROZEN *");
     expect(within(selector).getByRole("option", { name: /Road reports/ })).toBeTruthy();
@@ -121,7 +121,7 @@ describe("AdminTrainingPage", () => {
     ] });
     const user = userEvent.setup();
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: /Xem Training Run/ }));
     expect(await screen.findByText("0,83")).toBeTruthy();
     expect(screen.getByText("Training API chưa trả hyperparameters/config.")).toBeTruthy();
@@ -139,8 +139,9 @@ describe("AdminTrainingPage", () => {
     vi.useFakeTimers();
     vi.mocked(adminApi.listTrainingRuns).mockResolvedValue({ data: [{ ...run, run_status: "SUCCEEDED", progress: { stage: "SUCCEEDED" } }], meta: { page: 1, page_size: 20, total: 1 } });
     renderPage();
-    await waitFor(() => expect(adminApi.listTrainingRuns).toHaveBeenCalledTimes(1));
-    await vi.advanceTimersByTimeAsync(30000);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(adminApi.listTrainingRuns).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
     expect(adminApi.listTrainingRuns).toHaveBeenCalledTimes(1);
   });
 
@@ -149,7 +150,7 @@ describe("AdminTrainingPage", () => {
     vi.mocked(adminApi.cancelTrainingRun).mockRejectedValue(new ApiError("Conflict", { status: 409 }));
     vi.mocked(adminApi.getTrainingRun).mockResolvedValue({ data: run, metrics: [] });
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: /Xem Training Run/ }));
     await screen.findByText("Training API hiện chưa cung cấp log summary. Không hiển thị container logs hoặc filesystem path trong UI.");
     await user.click(screen.getByRole("button", { name: "Hủy Training Run" }));
@@ -161,9 +162,9 @@ describe("AdminTrainingPage", () => {
   it("confirms successful cancellation from Backend response", async () => {
     const user = userEvent.setup();
     vi.mocked(adminApi.cancelTrainingRun).mockResolvedValue({ data: { ...run, run_status: "CANCELLED", progress: { stage: "CANCELLED" } } });
-    vi.mocked(adminApi.getTrainingRun).mockResolvedValue({ data: { ...run, run_status: "CANCELLED", progress: { stage: "CANCELLED" } }, metrics: [] });
+    vi.mocked(adminApi.getTrainingRun).mockResolvedValue({ data: run, metrics: [] });
     renderPage();
-    await screen.findByText("MultinomialNB");
+    await screen.findByText(/MultinomialNB/);
     await user.click(screen.getByRole("button", { name: /Xem Training Run/ }));
     await screen.findByText("Training API hiện chưa cung cấp log summary. Không hiển thị container logs hoặc filesystem path trong UI.");
     await user.click(screen.getByRole("button", { name: "Hủy Training Run" }));
@@ -177,14 +178,14 @@ describe("AdminTrainingPage", () => {
     vi.mocked(adminApi.getTrainingRun)
       .mockResolvedValueOnce({ data: run, metrics: [] })
       .mockResolvedValueOnce({ data: { ...run, run_status: "CANCELLED", progress: { stage: "CANCELLED" } }, metrics: [] });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     renderPage();
-    await vi.waitFor(() => expect(screen.getByText("MultinomialNB")).toBeTruthy());
-    await user.click(screen.getByRole("button", { name: /Xem Training Run/ }));
-    await vi.waitFor(() => expect(adminApi.getTrainingRun).toHaveBeenCalledTimes(1));
-    await vi.advanceTimersByTimeAsync(3000);
-    await vi.waitFor(() => expect(adminApi.getTrainingRun).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("Đã hủy")).toBeTruthy();
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    fireEvent.click(screen.getByRole("button", { name: /Xem Training Run/ }));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    expect(adminApi.getTrainingRun).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); await Promise.resolve(); await Promise.resolve(); });
+    expect(adminApi.getTrainingRun).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Đã hủy", { selector: "dd" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Hủy Training Run" })).toBeNull();
   });
 });
