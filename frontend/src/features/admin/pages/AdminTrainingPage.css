@@ -1,0 +1,48 @@
+.admin-training-page{min-width:0}
+.training-filters{display:flex;align-items:flex-end;flex-wrap:wrap;gap:14px}
+.training-filters .admin-report-filter-field{min-width:190px;flex:1}
+.training-filter-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.training-freshness{color:#60788b;font-size:11px}
+.training-freshness.is-stale{color:#945d14;font-weight:800}
+.training-run-link{display:grid;gap:4px;padding:0;border:0;background:none;color:#245d7b;text-align:left;cursor:pointer;font:inherit}
+.training-run-link:hover strong{text-decoration:underline}
+.training-run-link small{color:#718697;font-size:10px}
+.training-status{display:inline-flex;padding:5px 9px;border:1px solid #d3dee7;border-radius:999px;background:#f5f8fa;color:#476276;font-size:10px;font-weight:800;white-space:nowrap}
+.training-status-queued{border-color:#e8d6aa;background:#fff9e9;color:#805b12}
+.training-status-running{border-color:#a8cadd;background:#edf7fc;color:#24617f}
+.training-status-succeeded{border-color:#afd7c1;background:#eef9f2;color:#276943}
+.training-status-failed{border-color:#e5b6b0;background:#fff2f0;color:#913f36}
+.training-status-cancelled{border-color:#d3d8de;background:#f4f5f6;color:#596a77}
+.training-form-panel,.training-detail{padding:22px}
+.training-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:18px}
+.training-panel-heading h2{margin:0;color:#18374f;font-size:20px;overflow-wrap:anywhere}
+.training-create-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.training-create-form .admin-report-filter-field{min-width:0}
+.training-form-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;padding-top:4px}
+.training-inline-error{grid-column:1/-1;margin:0;color:#9a4439;font-size:12px}
+.training-detail{display:grid;gap:18px}
+.training-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:0}
+.training-detail-grid>div{display:grid;grid-template-columns:minmax(130px,.7fr) minmax(0,1.3fr);gap:12px;padding:11px 0;border-bottom:1px solid #e8eef2}
+.training-detail-grid dt{color:#657c8d;font-size:11px;font-weight:800}
+.training-detail-grid dd{min-width:0;margin:0;color:#294861;font-size:12px;overflow-wrap:anywhere}
+.training-detail-grid .training-detail-wide{grid-column:1/-1}
+.training-hash{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px!important}
+.training-metrics h3{margin:0 0 12px;color:#18374f;font-size:15px}
+.training-muted{color:#718697;font-size:12px}
+.training-failure-code{margin:0;color:#913f36;font-size:11px;font-weight:700}
+@media(max-width:760px){
+ .training-filters{align-items:stretch;flex-direction:column}
+ .training-filters .admin-report-filter-field{width:100%}
+ .training-filter-actions{justify-content:space-between}
+ .training-create-form,.training-detail-grid{grid-template-columns:minmax(0,1fr)}
+ .training-detail-grid .training-detail-wide{grid-column:auto}
+ .training-detail-grid>div{grid-template-columns:minmax(115px,.65fr) minmax(0,1.35fr)}
+ .training-form-actions{justify-content:stretch}
+ .training-form-actions .button{flex:1}
+}
+@media(max-width:440px){
+ .training-form-panel,.training-detail{padding:15px}
+ .training-panel-heading{align-items:stretch;flex-direction:column}
+ .training-panel-heading .button{align-self:flex-start}
+ .training-detail-grid>div{grid-template-columns:minmax(0,1fr);gap:5px}
+}

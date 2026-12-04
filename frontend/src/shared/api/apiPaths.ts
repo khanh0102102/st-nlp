@@ -23,6 +23,11 @@ export const API_PATHS = {
   },
   admin: {
     datasets: "/api/v1/admin/datasets",
+    trainingRuns: "/api/v1/admin/training-runs",
+    trainingRunDetail: (runId: string) =>
+      `/api/v1/admin/training-runs/${encodeURIComponent(runId)}`,
+    trainingRunCancel: (runId: string) =>
+      `/api/v1/admin/training-runs/${encodeURIComponent(runId)}/cancel`,
     datasetCsvPreview: (datasetId: string) =>
       `/api/v1/admin/datasets/${encodeURIComponent(datasetId)}/imports/csv/preview`,
     datasetCsvImport: (datasetId: string) =>

@@ -569,4 +569,10 @@ Các endpoint dưới đây thuộc Admin API và yêu cầu session ACTIVE cùn
 
 Run payload gồm `id`, `dataset_id`, `model_family`, `run_status`, `progress`, attempt counters, timestamps, duration, failure code/summary, relative artifact URI và snapshot SHA-256. Không trả đường dẫn filesystem tuyệt đối, stack trace hay secret. Metrics trả metric name/value/split/averaging/category/support/details. Cancel một run đã terminal là idempotent và giữ nguyên trạng thái.
 
+### 7.7. Training Management UI integration — Prompt 21
+
+Frontend chỉ dùng các query đã có: list hỗ trợ phân trang, `status` và `dataset_id`; model-family và khoảng thời gian chưa được hỗ trợ làm filter server-side. Model families và cấu hình nhận được từ POST là `NB`, `SVM`, `CNN_1D`, `LSTM`, `random_seed` (0–2^31−1) và `epochs` (1–500). Dataset selector đọc `GET /api/v1/admin/datasets?status=FROZEN`; status FROZEN chỉ được tạo từ READY sau khi Backend revalidate toàn bộ Dataset. POST training vẫn revalidate và kiểm tra snapshot trước khi persist.
+
+Contract hiện tại chưa trả `created_by`, `hyperparameters_json` hoặc log summary của worker trong Training Run response. Detail response có `failure_code`, `failure_summary` đã sanitize, `progress`, attempt/timestamps, snapshot hash và metrics; UI không suy ra creator/config/log từ các giá trị này. Dataset API yêu cầu `dataset.manage`, khác với `training.manage`; do đó Training Manager không có cả hai permission có thể theo dõi run nhưng không tải được Dataset selector. Đây là contract/permission gap cần quyết định riêng trước khi nghiệm thu đầy đủ Training Management UI. Không thêm fields, permission hoặc endpoint trong Prompt 21 nếu chưa có quyết định tương ứng.
+
 POST chỉ ghi vào PostgreSQL queue và không gọi `train_registered_model()` trong request. Worker riêng claim bằng `FOR UPDATE SKIP LOCKED`. Training API response chỉ phản ánh progress stage được ghi thực tế; một lần fit scikit-learn không thể bị ngắt giữa chừng nên cancel RUNNING có hiệu lực tại ranh giới fit tiếp theo.
