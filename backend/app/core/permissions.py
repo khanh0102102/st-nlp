@@ -11,6 +11,7 @@ from app.db.models import User
 REPORT_ATTACHMENT_DOWNLOAD = "report.attachment.download"
 DATASET_MANAGE = "dataset.manage"
 TRAINING_MANAGE = "training.manage"
+MODEL_MANAGE = "model.manage"
 
 ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
     "CITIZEN": frozenset(),
@@ -30,6 +31,10 @@ def has_permission(user: User, permission: str) -> bool:
     if permission == TRAINING_MANAGE:
         return bool(set(user.role_codes or []).intersection({"RECEIVER", "ADMIN"})) and (
             user.id in get_settings().training_manager_user_ids
+        )
+    if permission == MODEL_MANAGE:
+        return bool(set(user.role_codes or []).intersection({"RECEIVER", "ADMIN"})) and (
+            user.id in get_settings().model_manager_user_ids
         )
     return any(
         permission in ROLE_PERMISSIONS.get(role, frozenset())

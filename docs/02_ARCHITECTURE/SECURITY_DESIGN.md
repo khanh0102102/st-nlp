@@ -185,6 +185,12 @@ Baseline giữ nguyên 12 bảng và không tạo roles/permissions table. Quy�
 
 dataset.manage chỉ áp dụng cho Dataset và DatasetSample CRUD, validation, freeze/version. Không dùng permission này thay cho các quyền training, model registration/approval, activation hoặc rollback; các quyền đó phải được xác định riêng theo security review. Tất cả route Dataset gọi dependency require_permissions(DATASET_MANAGE); client không thể tự khai báo role hoặc allow-list.
 
+## 18. Permission quản lý Model Registry (model.manage) — Proposed
+
+Theo ADR-0007, Backend yêu cầu account ACTIVE, role RECEIVER hoặc ADMIN và UUID có trong `MODEL_MANAGER_USER_IDS_CSV`. Allow-list mặc định rỗng (deny-all); quyền này tách biệt khỏi `dataset.manage` và `training.manage`, không tạo bảng role/permission mới. Route guard RECEIVER/ADMIN chỉ hỗ trợ điều hướng; mọi GET và mutation Model Registry đều gọi policy `require_permissions(MODEL_MANAGE)`. ADR còn Proposed; owner phải duyệt trước khi cấp allow-list ở môi trường dùng chung/production.
+
+Approve yêu cầu status EVALUATED và evaluation/provenance/artifact metadata đầy đủ. Training SUCCEEDED đơn lẻ không đủ. Ngưỡng chất lượng định lượng vẫn TBD, do đó API báo `thresholds_configured=false` và không tự động approve/activate. Activation/rollback bắt buộc qua lock giữ single-ACTIVE; UI gửi expected active model ID để phát hiện stale conflict. Audit event ghi actor/action/resource/time/outcome qua sink hiện có; local JSONL chưa đáp ứng durable production audit.
+
 
 ### Prompt 17 account-state response semantics
 

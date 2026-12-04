@@ -254,3 +254,12 @@ Migration `0005_training_run_queue` preserves the 12-table baseline. Compose con
 | Report failure persistence and successful end-to-end activation/prediction | existing report submission flow; isolated `ml-inference` Compose service | `reports`, `predictions`, `preprocessing_runs`, `model_versions`, existing dataset/training tables | report endpoint to inference-container PostgreSQL E2E test with synthetic fixture | PASS — local Docker |
 
 No migration or new business table was added. The report API and `/internal/v1/predict` request/envelope remain compatible; score semantics use the existing `confidence_type` field. Local Docker verification is recorded in [Prompt 22 status](PROMPT_22_AUTHENTICATED_INFERENCE.md); GitHub Actions has not been run from this branch.
+
+## Prompt 23 — Model Registry traceability addendum
+
+| Requirement | Implementation | Contract/data | Verification | Status |
+|---|---|---|---|---|
+| FR-ML-06: model registry list/detail/register and lifecycle gated by evaluation | `/admin/models/*`; `backend/app/api/models.py`; centralized `model.manage` | `GET/POST /api/v1/admin/models`, detail/history, approve/activate/rollback; existing model_versions/training_metrics | `AdminModelRegistryPage` tests; model authorization/API/PostgreSQL registry tests; concurrency suite | Implemented; Docker frontend 187 passed; isolated PostgreSQL API 257 passed, 2 skipped |
+| FR-ML-07: activate only approved and rollback to previously approved model; preserve one ACTIVE | API state guards, advisory transaction lock, partial unique index, UI confirmation + expected active ID | `POST .../{id}/activate|rollback`; optional `expected_active_model_id` for backward-compatible optimistic conflict checks | model registry integration/concurrency tests | Verified by existing E2E and PostgreSQL concurrency suite; stale conflict covered |
+| FR-AUD-01/02: lifecycle audit with actor/resource/time/action, bounded view | Existing audit sink + model history endpoint; UI hides sensitive keys/path/logs | `GET .../{id}/history`, existing sink; no audit table or schema change | audit sink and model history tests | Local only; production sink remains blocked |
+| NFR-SEC model authorization | `require_permissions(MODEL_MANAGE)` on every registry endpoint, independent allow-list | `MODEL_MANAGER_USER_IDS_CSV`, empty deny-all; ADR-0007 Proposed | role/account/allow-list API tests | Implemented locally; owner approval required before shared/production assignment |

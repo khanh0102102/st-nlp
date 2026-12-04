@@ -31,6 +31,7 @@ import type {
   TrainingRunDetailResponse,
   TrainingRunCreateResponse,
   TrainingRunCreateRequest
+  ,ModelDetailResponse, ModelHistoryResponse, ModelLifecycleResponse, ModelListResponse, ModelRegisterRequest
 } from "./adminTypes";
 
 function dashboardPath(path: string, filters: AdminDashboardFilters): string {
@@ -44,6 +45,30 @@ function dashboardPath(path: string, filters: AdminDashboardFilters): string {
 }
 
 export const adminApi = {
+  listModels(page: number, pageSize: number, filters: { status?: string; modelFamily?: string }, signal?: AbortSignal): Promise<ModelListResponse> {
+    const query = new URLSearchParams({ page: String(page), page_size: String(pageSize) });
+    if (filters.status) query.set("status", filters.status);
+    if (filters.modelFamily) query.set("model_family", filters.modelFamily);
+    return apiClient.get<ModelListResponse>(`${API_PATHS.admin.models}?${query}`, { signal });
+  },
+  getModel(modelId: string, signal?: AbortSignal): Promise<ModelDetailResponse> {
+    return apiClient.get<ModelDetailResponse>(API_PATHS.admin.modelDetail(modelId), { signal });
+  },
+  getModelHistory(modelId: string, signal?: AbortSignal): Promise<ModelHistoryResponse> {
+    return apiClient.get<ModelHistoryResponse>(API_PATHS.admin.modelHistory(modelId), { signal });
+  },
+  registerModel(payload: ModelRegisterRequest, csrfToken: string): Promise<ModelLifecycleResponse> {
+    return apiClient.post<ModelLifecycleResponse>(API_PATHS.admin.models, payload, { csrfToken });
+  },
+  approveModel(modelId: string, csrfToken: string): Promise<ModelLifecycleResponse> {
+    return apiClient.post<ModelLifecycleResponse>(API_PATHS.admin.modelApprove(modelId), {}, { csrfToken });
+  },
+  activateModel(modelId: string, expectedActiveModelId: string | null, csrfToken: string): Promise<ModelLifecycleResponse> {
+    return apiClient.post<ModelLifecycleResponse>(API_PATHS.admin.modelActivate(modelId), { expected_active_model_id: expectedActiveModelId }, { csrfToken });
+  },
+  rollbackModel(modelId: string, expectedActiveModelId: string | null, csrfToken: string): Promise<ModelLifecycleResponse> {
+    return apiClient.post<ModelLifecycleResponse>(API_PATHS.admin.modelRollback(modelId), { expected_active_model_id: expectedActiveModelId }, { csrfToken });
+  },
   listTrainingRuns(
     page: number,
     pageSize: number,

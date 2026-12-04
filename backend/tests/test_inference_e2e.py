@@ -12,6 +12,7 @@ from sqlalchemy import select
 import app.api.models as model_api
 import app.api.reports as reports_api
 import app.ml.training as training_api
+import app.ml.training_jobs as training_jobs
 from app.api.dependencies import get_current_user, get_db
 from app.db.models import (
     Dataset,
@@ -119,12 +120,29 @@ def test_registry_lifecycle_and_report_prediction_through_internal_container(
 
     try:
         with SessionLocal() as session:
+            run, created = training_jobs.enqueue_training_run(
+                session,
+                dataset_id=dataset_id,
+                model_family="NB",
+                created_by=admin_id,
+                idempotency_key=f"inference-e2e-{uuid4().hex}",
+                random_seed=22,
+            )
+            assert created
+            snapshot = run.dataset_snapshot_sha256
+            assert snapshot is not None
+            run.run_status = "RUNNING"
+            run.started_at = datetime.now(UTC)
+            session.commit()
+
             evaluated = training_api.train_registered_model(
                 session=session,
                 dataset_id=dataset_id,
                 model_family="NB",
                 created_by=admin_id,
                 random_seed=22,
+                training_run_id=run.id,
+                expected_snapshot=snapshot,
             )
             assert evaluated.model_status == "EVALUATED"
             model_id = evaluated.id
