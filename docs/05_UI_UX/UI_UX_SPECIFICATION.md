@@ -317,3 +317,13 @@ Giao diện không tự gán nhãn/split, không cho rằng source đã có lice
 - 401 theo AuthContext kết thúc session, 404 báo resource không còn, 409 báo conflict và trigger reload dữ liệu.
 - POST/PATCH/DELETE/CSV multipart requests dùng CSRF token từ AuthContext. Nút được disable khi token chưa sẵn sàng nhưng Backend vẫn là nơi quyết định quyền.
 - Loading, error/retry, empty, success, access denied, validation errors và conflict được thể hiện rõ. Không triển khai Training UI trong Prompt 19.
+
+## 21. Training Management UI — Prompt 21
+
+- Admin routes: `/admin/training`; hiển thị mục Huấn luyện cho role RECEIVER/ADMIN. Route guard chỉ cải thiện trải nghiệm; mọi request dùng `training.manage` do Backend kiểm tra.
+- Danh sách dùng `GET /api/v1/admin/training-runs` phân trang và filter status/Dataset. Không hiển thị filter model family hoặc thời gian vì API chưa hỗ trợ các filter đó.
+- Form dùng Dataset API để lấy các version `FROZEN`, model family `NB`, `SVM`, `CNN_1D`, `LSTM`, random seed 0–2^31−1 và epochs 1–500. POST dùng idempotency key và CSRF token. Backend tiếp tục xác nhận permission, snapshot, Dataset validation và cấu hình.
+- Detail chỉ hiển thị status, stage/progress, attempt, timestamps, duration, snapshot hash, failure summary và metrics nhận từ API. Không tạo progress phần trăm, không hiển thị đường dẫn artifact/filesystem, stack trace, logs container hoặc PII.
+- Cancel chỉ xuất hiện cho QUEUED/RUNNING; QUEUED được hủy ngay, RUNNING là yêu cầu hủy theo checkpoint. Backend response quyết định trạng thái cuối.
+- List và detail dùng polling tuần tự, không chồng request, backoff 3–15 giây và dừng terminal/unmount/tối đa 10 lần; dữ liệu được gắn nhãn stale khi tự làm mới đã dừng hoặc request lỗi.
+- Contract gaps đang hiển thị rõ trong detail: Training API chưa trả creator, config/hyperparameters hay log summary; Dataset API cần `dataset.manage` riêng với `training.manage`, nên một Training Manager chỉ có quyền training không thể tải selector. Các trường/filter này không được suy ra ở browser.

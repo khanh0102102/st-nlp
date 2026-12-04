@@ -42,6 +42,13 @@ const ADMIN_NAVIGATION: readonly AdminNavItem[] = [
     icon: "▦"
   },
   {
+    label: "Huấn luyện",
+    path: ROUTE_PATHS.adminTraining,
+    description: "Training runs và metrics",
+    roles: ["RECEIVER", "ADMIN"],
+    icon: "▶"
+  },
+  {
     label: "Mô hình AI",
     path: ROUTE_PATHS.adminModels,
     description: "Model registry",
