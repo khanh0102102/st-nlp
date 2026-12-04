@@ -119,7 +119,13 @@ jobs:
         run: docker compose --profile test run --rm inference-e2e-test
 
       - name: Restart PostgreSQL, application and workers
-        run: docker compose restart db api training-worker ml-inference web
+        run: |
+          docker compose restart db
+          docker compose up -d --wait db
+          docker compose restart api training-worker ml-inference
+          docker compose up -d --wait api training-worker ml-inference
+          docker compose restart web
+          docker compose up -d --wait web
 
       - name: Poll readiness after restart
         shell: bash
