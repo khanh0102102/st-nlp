@@ -61,6 +61,7 @@
 - PROMPT_20_TRAINING_RUN_ORCHESTRATION — PostgreSQL-backed queue, training permission, snapshot, admin API and separate worker.
 - PROMPT_21_TRAINING_MANAGEMENT_UI — Training Runs UI, Dataset selector contract gap and bounded polling.
 - PROMPT_23_MODEL_REGISTRY_UI — Model lifecycle UI, registry API metadata and proposed model permission policy.
+- PROMPT_24_FULL_LIFECYCLE_E2E — Docker/PostgreSQL end-to-end lifecycle, synthetic fixture boundaries, restart checks and CI test reports.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.

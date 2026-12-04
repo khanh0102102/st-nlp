@@ -70,3 +70,4 @@ models/*.onnx
 # Test and notebook outputs
 .ipynb_checkpoints/
 .pytest_cache/
+test-reports/

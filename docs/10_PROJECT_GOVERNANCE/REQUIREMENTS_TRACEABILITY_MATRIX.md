@@ -263,3 +263,15 @@ No migration or new business table was added. The report API and `/internal/v1/p
 | FR-ML-07: activate only approved and rollback to previously approved model; preserve one ACTIVE | API state guards, advisory transaction lock, partial unique index, UI confirmation + expected active ID | `POST .../{id}/activate|rollback`; optional `expected_active_model_id` for backward-compatible optimistic conflict checks | model registry integration/concurrency tests | Verified by existing E2E and PostgreSQL concurrency suite; stale conflict covered |
 | FR-AUD-01/02: lifecycle audit with actor/resource/time/action, bounded view | Existing audit sink + model history endpoint; UI hides sensitive keys/path/logs | `GET .../{id}/history`, existing sink; no audit table or schema change | audit sink and model history tests | Local only; production sink remains blocked |
 | NFR-SEC model authorization | `require_permissions(MODEL_MANAGE)` on every registry endpoint, independent allow-list | `MODEL_MANAGER_USER_IDS_CSV`, empty deny-all; ADR-0007 Proposed | role/account/allow-list API tests | Implemented locally; owner approval required before shared/production assignment |
+
+## Prompt 24 — Full lifecycle E2E
+
+| Requirement | Implementation / contract | Test mapping | Status |
+|---|---|---|---|
+| Citizen report → inference → staff review | Existing report, session, inference and review APIs; no API/schema changes | `test_inference_e2e.py`; auth/session, report ownership, inference failure and review integrity suites | Docker E2E PASS locally; identities use signed synthetic sessions; Google provider is not called |
+| Dataset lifecycle and provenance | Existing dataset API creates samples, validates, freezes/version; report/review provenance uses existing columns | `test_dataset_management_api.py`, `test_dataset_authorization.py`, full lifecycle E2E | Docker PostgreSQL PASS; exactly 11 canonical categories |
+| Queue worker → EVALUATED → approval/activation → re-inference | Existing training_runs queue, worker, model registry and internal inference network | `test_ml_training_integration.py`, model registry tests, full lifecycle E2E | Worker/container E2E PASS locally before and after DB/service restart |
+| Failure, security, concurrency and restart | Existing token/session/CSRF/ownership/checksum/lease/idempotency/one-active controls | Inference, auth, attachment, dataset, training, registry integration suites; concurrent approve/rollback and four-request E2E smoke | Covered by tests listed in [PROMPT_24_FULL_LIFECYCLE_E2E](PROMPT_24_FULL_LIFECYCLE_E2E.md); worker SIGKILL while RUNNING and long-duration stress are not covered |
+| Test result/fixture reporting and cleanup | Dedicated Compose project per CI run; JUnit XML; `down --volumes` in `always()` cleanup | `.github/workflows/ci.yml`, Compose test services | Local clean-project verification PASS; remote GitHub Actions pending |
+
+Evidence uses `synthetic/test-only` data only. It verifies mechanics; it is not model quality evidence or authorization to use real training data. No migration, API compatibility change, business table, broker or new infrastructure service was added.
