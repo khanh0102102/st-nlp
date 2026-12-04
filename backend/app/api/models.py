@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +16,11 @@ from app.api.dependencies import get_db, require_roles
 from app.core.config import get_settings
 from app.db.models import ModelVersion, User
 from app.infrastructure.audit import append_audit_event
+from app.services.model_artifacts import (
+    ArtifactStorageError,
+    resolve_artifact_path,
+    sha256_file,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/admin/models", tags=["model registry"])
@@ -47,26 +51,14 @@ class ModelRegister(BaseModel):
 
 
 def _artifact_path(uri: str) -> Path:
-    relative = Path(uri)
-    if relative.is_absolute():
-        raise HTTPException(status_code=422, detail="Artifact URI must be relative.")
-    root = get_settings().model_artifacts_dir.resolve()
-    target = (root / relative).resolve()
     try:
-        target.relative_to(root)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Artifact URI escapes the model storage root.") from None
-    if not target.is_file():
-        raise HTTPException(status_code=422, detail="Model artifact does not exist in private storage.")
-    return target
+        return resolve_artifact_path(uri, get_settings().model_artifacts_dir)
+    except ArtifactStorageError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
 def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return sha256_file(path)
 
 
 def _payload(model: ModelVersion) -> dict[str, object]:

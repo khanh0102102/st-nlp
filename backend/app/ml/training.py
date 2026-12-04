@@ -26,6 +26,7 @@ from app.db.models import (
 from app.infrastructure.audit import append_audit_event
 from app.infrastructure.request_id import current_request_id
 from app.ml.classical import fit_classical
+from app.ml.contracts import LABEL_SCHEMA_VERSION
 from app.ml.metrics import evaluate_predictions, flatten_metrics
 from app.ml.preprocessing import PREPROCESSING_VERSION, text_fingerprint
 
@@ -368,7 +369,7 @@ def train_registered_model(
             version_label=version_label,
             text_representation=run.text_representation,
             preprocessing_version=PREPROCESSING_VERSION,
-            label_schema_version="stnlp-11-categories-v1",
+            label_schema_version=LABEL_SCHEMA_VERSION,
             training_run_id=run.id,
             artifact_uri=relative_path.as_posix(),
             artifact_checksum=checksum,

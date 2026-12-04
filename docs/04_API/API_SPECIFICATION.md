@@ -360,6 +360,9 @@ Các route dưới đây đã được tạo trên feature branch; đây là hi�
 - Nếu ML_SERVICE_URL rỗng, service lỗi hoặc body sai hợp đồng, POST report vẫn trả 201 khi report đã lưu; prediction INFERENCE_FAILED và category/confidence NULL (không phải inference success).
 - PostgreSQL từ chối review do citizen/inactive user và update final_category_id thiếu review marker cùng transaction.
 - Activate/rollback giữ đúng một ACTIVE model và không xóa model version lịch sử.
+- `POST /internal/v1/predict` giữ contract `{report_id}` và Bearer token hiện tại. Request chỉ được xử lý khi token hợp lệ; service chỉ phân giải model ACTIVE từ registry, xác minh path nằm trong artifact root, SHA-256, preprocessing version, label schema và mapping đúng 11 category canonical trước khi nạp.
+- Inference chạy ở container `ml-inference` riêng, không publish port host; API gọi qua mạng Compose nội bộ. Readiness cần Database và model ACTIVE hợp lệ; liveness không gọi dịch vụ ngoài. Artifact được mount read-only vào inference process.
+- Kết quả giữ response envelope `data` tương thích report caller hiện tại. `confidence_type` phải theo family: NB/CNN_1D/LSTM là `MODEL_PROBABILITY_UNCALIBRATED`; SVM là `RAW_DECISION_SCORE`. Score SVM không được diễn giải thành calibrated probability. Lỗi service trả mã lỗi ổn định; report đã commit vẫn được lưu với prediction `INFERENCE_FAILED`, category/score NULL.
 - Dashboard đếm dữ liệu PostgreSQL, không dùng số mẫu cố định.
 - Upload kiểm tra magic bytes, JPEG/PNG/WebP, tối đa 10 MiB/file và tối đa 5 file/report; binary lưu ở private local volume.
 

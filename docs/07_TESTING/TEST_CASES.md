@@ -550,3 +550,19 @@ Backend category/search/filter tests phải chạy với PostgreSQL trong Docker
 - Neural CPU tests: 8 passed; ML trainer CLI smoke: PASS.
 - Docker Compose validation, application/test image builds, stack startup, frontend/API health, API liveness/readiness and cleanup: PASS.
 - CI uses synthetic fixtures; no production deployment, real-data rights/consent/PII approval or model quality certification is implied.
+
+
+## Prompt 22 — Authenticated inference
+
+| Test | Scenario | Expected result |
+|---|---|---|
+| INFER-001 | Missing/invalid internal bearer token | 401 before request body parsing; no token is logged |
+| INFER-002 | Malformed or oversized request | Deterministic 4xx response; no prediction is created |
+| INFER-003 | No active model / inactive model | Readiness or inference fails explicitly; no fallback label/score |
+| INFER-004 | Artifact missing, outside root, or checksum mismatch | Model load fails and readiness stays unavailable |
+| INFER-005 | Preprocessing/label schema/map mismatch | Model load fails; only the canonical 11-category map is accepted |
+| INFER-006 | NB/SVM prediction | Training preprocessing parity; NB uncalibrated probability and SVM raw decision score preserve distinct types |
+| INFER-007 | Inference timeout or execution failure | Report remains persisted; prediction is `INFERENCE_FAILED` with null category/score |
+| INFER-008 | Registry activation + report POST through Compose inference service | Prediction and preprocessing metadata persist and report response reflects the database rows |
+
+`test_inference_e2e.py` is gated by `RUN_INFERENCE_E2E=1` and runs through the dedicated Compose service after API/DB startup. Local Docker run passed (1 test). Its synthetic fixture proves integration mechanics, not model quality; CI must discard its test database and artifact volumes.
