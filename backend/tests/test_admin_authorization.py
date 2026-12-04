@@ -81,27 +81,27 @@ def test_admin_api_role_matrix_is_enforced_by_backend(db_session: Session) -> No
         "/api/v1/admin/reports?page=1&page_size=1",
         "/api/v1/admin/map/reports?page=1&page_size=1",
     ]
-    admin_only_routes = [
+    deny_by_default_routes = [
         "/api/v1/admin/datasets?page=1&page_size=1",
         "/api/v1/admin/models?page=1&page_size=1",
     ]
 
     try:
         with _client_for(citizen) as client:
-            for path in shared_staff_routes + admin_only_routes:
+            for path in shared_staff_routes + deny_by_default_routes:
                 assert client.get(path).status_code == 403, path
 
         with _client_for(receiver) as client:
             for path in shared_staff_routes:
                 assert client.get(path).status_code == 200, path
-            for path in admin_only_routes:
+            for path in deny_by_default_routes:
                 assert client.get(path).status_code == 403, path
 
         with _client_for(admin) as client:
-            for path in shared_staff_routes + ["/api/v1/admin/models?page=1&page_size=1"]:
+            for path in shared_staff_routes:
                 assert client.get(path).status_code == 200, path
-            # Dataset administration is separately allow-listed; ADMIN alone is not sufficient.
-            for path in ["/api/v1/admin/datasets?page=1&page_size=1"]:
+            # Dataset and model administration are separately allow-listed.
+            for path in ["/api/v1/admin/datasets?page=1&page_size=1", "/api/v1/admin/models?page=1&page_size=1"]:
                 assert client.get(path).status_code == 403, path
     finally:
         _restore_overrides(previous)

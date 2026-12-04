@@ -240,6 +240,38 @@ export interface TrainingRunCreateRequest {
   epochs: number;
 }
 
+export type ModelStatus = "REGISTERED" | "EVALUATED" | "APPROVED" | "ACTIVE" | "RETIRED" | "REJECTED";
+export interface ModelVersion {
+  id: string; model_family: string; algorithm_name: string; version_label: string;
+  text_representation: string; preprocessing_version: string; label_schema_version: string;
+  training_run_id: string | null; training_run_status: string | null;
+  training_run_created_at: string | null; training_run_finished_at: string | null;
+  dataset: { id: string; name: string; version_label: string; status: string; label_schema_version: string } | null;
+  dataset_snapshot_sha256: string | null; artifact_uri: string; artifact_checksum: string;
+  hyperparameters: Record<string, unknown> | null; metrics_summary: Record<string, unknown> | null;
+  status: ModelStatus; is_active: boolean; registered_by: string | null; approved_by: string | null;
+  approved_at: string | null; activated_at: string | null; retired_at: string | null; created_at: string;
+  score_type: string; calibration_status: string;
+}
+export type ModelMetric = TrainingMetric;
+export interface ModelListResponse { data: ModelVersion[]; meta: { page: number; page_size: number; total: number }; }
+export interface ModelDetailResponse {
+  data: ModelVersion; metrics: ModelMetric[];
+  approval: { eligible: boolean; blockers: string[]; thresholds_configured: boolean };
+}
+export interface ModelHistoryEvent {
+  actor_id?: string; action?: string; resource_type?: string; resource_id?: string;
+  timestamp?: string; outcome?: string; request_id?: string | null; details?: Record<string, unknown>;
+}
+export interface ModelHistoryResponse { data: ModelHistoryEvent[]; }
+export interface ModelRegisterRequest {
+  model_family: "NB" | "SVM" | "CNN_1D" | "LSTM"; algorithm_name: string; version_label: string;
+  text_representation: string; preprocessing_version: string; label_schema_version: string;
+  artifact_uri: string; artifact_checksum: string; training_run_id?: string | null;
+  hyperparameters_json?: Record<string, unknown> | null; metrics_summary_json?: Record<string, unknown> | null;
+}
+export interface ModelLifecycleResponse { data: ModelVersion; meta: { audit_event_recorded: boolean }; }
+
 export interface AdminDatasetCsvError {
   line_number: number | null;
   column: string | null;

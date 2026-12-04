@@ -227,6 +227,19 @@ Frontend phải gửi cùng một bộ filter đến cả hai endpoint, không g
 | POST | /api/v1/admin/models/{model_id}/activate | Kích hoạt model có quyền |
 | POST | /api/v1/admin/models/{model_id}/rollback | Rollback theo policy |
 
+### Model Registry API — contract triển khai cho Prompt 23
+
+Các route `/api/v1/admin/models` yêu cầu permission tập trung `model.manage`: session/account ACTIVE, role RECEIVER hoặc ADMIN và UUID trong `MODEL_MANAGER_USER_IDS_CSV`. Allow-list rỗng deny-all. Quyền độc lập với `dataset.manage` và `training.manage`; mọi mutation được kiểm tra server-side. Policy đang Proposed và cần owner approval trước khi cấp allow-list production.
+
+- `GET /api/v1/admin/models`: pagination `page`/`page_size`, filter `status` và `model_family`; trả dataset/training provenance khi registry có liên kết.
+- `GET /{model_id}`: artifact URI/checksum, preprocessing/taxonomy version, saved summary, persisted TrainingMetric rows, score semantics/calibration metadata và approval blockers. `GET /{model_id}/history` đọc tối đa 100 lifecycle event từ audit sink hiện có; không đọc container logs.
+- `POST /`: dùng ModelRegister contract hiện có; backend kiểm tra artifact nằm trong registry storage và checksum.
+- `POST /{model_id}/approve`: chỉ nhận EVALUATED model có Training Run SUCCEEDED, frozen Dataset snapshot/taxonomy phù hợp, cấu trúc metrics tổng thể + per-class đủ 11 category và artifact checksum hợp lệ. Numeric promotion thresholds chưa được chốt nên không được UI/backend tự suy ra.
+- `POST /{model_id}/activate` và `/rollback`: nhận optional `expected_active_model_id`; UI gửi observed ID hoặc null để trả 409 nếu active version đã đổi. Omission giữ tương thích caller cũ. Advisory lock và unique index tiếp tục giữ global single-ACTIVE invariant. Rollback chỉ target model RETIRED đã được approve.
+- Score semantics trả `RAW_DECISION_SCORE` cho SVM; family khác là `MODEL_PROBABILITY_UNCALIBRATED`. Không được trình bày như calibrated confidence.
+
+Lifecycle audit dùng sink hiện có và trả `meta.audit_event_recorded`; audit write failure sau commit được thể hiện ở metadata, không rollback trạng thái model đã commit. Local JSONL sink chưa phải production tamper-proof sink.
+
 Training nên được điều phối bất đồng bộ; API trả 202 và run ID khi phù hợp.
 
 ### Dataset API — contract triển khai và vòng đời (Prompt 17)

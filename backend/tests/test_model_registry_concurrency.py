@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -106,6 +107,25 @@ def test_concurrent_model_activation_keeps_exactly_one_active(
 
     barrier = Barrier(2)
     staff = SimpleNamespace(id=admin_id)
+
+    # A UI write based on an old empty/current-active observation must fail
+    # before changing either candidate when the active version differs.
+    try:
+        with SessionLocal() as session:
+            with pytest.raises(HTTPException) as stale:
+                model_api.activate_model(
+                    model_a_id,
+                    SimpleNamespace(state=SimpleNamespace(request_id="registry-stale-test")),
+                    session,
+                    staff,
+                    model_api.ModelLifecycleRequest(expected_active_model_id=uuid4()),
+                )
+        assert stale.value.status_code == 409
+    except Exception:
+        with SessionLocal.begin() as cleanup:
+            cleanup.execute(delete(ModelVersion).where(ModelVersion.id.in_([model_a_id, model_b_id])))
+            cleanup.execute(delete(User).where(User.id == admin_id))
+        raise
 
     def activate(model_id):
         with SessionLocal() as session:
@@ -228,7 +248,7 @@ def test_rollback_reactivates_approved_model_and_records_lifecycle_audit(
 
         assert response["data"]["status"] == "ACTIVE"
         assert response["meta"]["audit_event_recorded"] is True
-        assert audited_actions == ["model.rolled_back"]
+        assert audited_actions == ["model.retired", "model.rolled_back"]
 
         with SessionLocal() as check:
             current = check.get(ModelVersion, active_id)

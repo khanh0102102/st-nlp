@@ -327,3 +327,12 @@ Giao diện không tự gán nhãn/split, không cho rằng source đã có lice
 - Cancel chỉ xuất hiện cho QUEUED/RUNNING; QUEUED được hủy ngay, RUNNING là yêu cầu hủy theo checkpoint. Backend response quyết định trạng thái cuối.
 - List và detail dùng polling tuần tự, không chồng request, backoff 3–15 giây và dừng terminal/unmount/tối đa 10 lần; dữ liệu được gắn nhãn stale khi tự làm mới đã dừng hoặc request lỗi.
 - Contract gaps đang hiển thị rõ trong detail: Training API chưa trả creator, config/hyperparameters hay log summary; Dataset API cần `dataset.manage` riêng với `training.manage`, nên một Training Manager chỉ có quyền training không thể tải selector. Các trường/filter này không được suy ra ở browser.
+
+## 22. Model Registry UI — Prompt 23
+
+- `/admin/models/*` là màn hình Model Registry thật, dùng list/detail/register/approve/activate/rollback API; trang tương thích mobile và dùng shared Admin table, state, pagination, confirmation components.
+- Role RECEIVER/ADMIN chỉ qua navigation guard. API `model.manage` là nguồn authoritative và 403 phải xóa/ẩn dữ liệu registry.
+- Approve chỉ enable khi detail API trả EVALUATED + approval eligible; activate chỉ cho APPROVED; rollback target phải RETIRED đã approved. Mọi lifecycle action có confirmation; activate/rollback gửi active version đã quan sát và yêu cầu reload khi 409.
+- Metrics hiển thị score type/calibration status từ API. Không gọi SVM raw decision score là xác suất; không suy ra calibration hoặc tự tính metrics. Không render artifact URI/path hoặc container logs.
+- Polling exponential backoff giới hạn lượt, dừng khi terminal hoặc unmount. UI chỉ render status/metrics/audit event do Backend cung cấp.
+- Dedicated `model.manage` allow-list chính sách Proposed trong ADR-0007; empty list deny-all.

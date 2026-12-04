@@ -23,6 +23,12 @@ export const API_PATHS = {
   },
   admin: {
     datasets: "/api/v1/admin/datasets",
+    models: "/api/v1/admin/models",
+    modelDetail: (modelId: string) => `/api/v1/admin/models/${encodeURIComponent(modelId)}`,
+    modelHistory: (modelId: string) => `/api/v1/admin/models/${encodeURIComponent(modelId)}/history`,
+    modelApprove: (modelId: string) => `/api/v1/admin/models/${encodeURIComponent(modelId)}/approve`,
+    modelActivate: (modelId: string) => `/api/v1/admin/models/${encodeURIComponent(modelId)}/activate`,
+    modelRollback: (modelId: string) => `/api/v1/admin/models/${encodeURIComponent(modelId)}/rollback`,
     trainingRuns: "/api/v1/admin/training-runs",
     trainingRunDetail: (runId: string) =>
       `/api/v1/admin/training-runs/${encodeURIComponent(runId)}`,

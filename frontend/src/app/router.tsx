@@ -14,7 +14,7 @@ import { AdminDashboardPage } from "../features/admin/pages/AdminDashboardPage";
 import { AdminReportListPage } from "../features/admin/pages/AdminReportListPage";
 import { AdminReportMapPage } from "../features/admin/pages/AdminReportMapPage";
 import { AdminReportDetailPage } from "../features/admin/pages/AdminReportDetailPage";
-import { AdminSectionPage } from "../features/admin/pages/AdminSectionPage";
+import { AdminModelRegistryPage } from "../features/admin/pages/AdminModelRegistryPage";
 import { AdminDatasetImportPage } from "../features/admin/pages/AdminDatasetImportPage";
 import { AdminDatasetListPage } from "../features/admin/pages/AdminDatasetListPage";
 import { AdminDatasetDetailPage } from "../features/admin/pages/AdminDatasetDetailPage";
@@ -149,13 +149,8 @@ export const router = createBrowserRouter([
       {
         path: "models/*",
         element: (
-          <RequireRoles allowedRoles={["ADMIN"]}>
-            <AdminSectionPage
-              eyebrow="ADMIN PORTAL / MODEL REGISTRY"
-              title="Quản lý mô hình AI"
-              description="Theo dõi model registry và vòng đời phiên bản mô hình."
-              apiDescription="API model registry hiện chỉ cho phép role ADMIN; giao diện này chưa thực hiện thao tác thay đổi trạng thái mô hình."
-            />
+          <RequireRoles allowedRoles={["RECEIVER", "ADMIN"]}>
+            <AdminModelRegistryPage />
           </RequireRoles>
         )
       },

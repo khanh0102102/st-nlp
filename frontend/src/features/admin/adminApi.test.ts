@@ -199,3 +199,31 @@ describe("adminApi report management", () => {
     );
   });
 });
+
+describe("adminApi Model Registry", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends model filters and pagination through the registry contract", async () => {
+    mockedClient.get.mockResolvedValue({ data: [], meta: { page: 2, page_size: 10, total: 0 } } as never);
+    await adminApi.listModels(2, 10, { status: "EVALUATED", modelFamily: "SVM" });
+    const url = String(mockedClient.get.mock.calls[0][0]);
+    const query = new URLSearchParams(url.split("?")[1]);
+    expect(url).toContain("/api/v1/admin/models?");
+    expect(query.get("page")).toBe("2");
+    expect(query.get("page_size")).toBe("10");
+    expect(query.get("status")).toBe("EVALUATED");
+    expect(query.get("model_family")).toBe("SVM");
+  });
+
+  it("sends CSRF and optimistic active model expectation on lifecycle mutations", async () => {
+    mockedClient.post.mockResolvedValue({ data: {}, meta: { audit_event_recorded: true } } as never);
+    await adminApi.registerModel({ model_family: "NB", algorithm_name: "NB", version_label: "v1", text_representation: "tfidf", preprocessing_version: "prep-v1", label_schema_version: "taxonomy-v1", artifact_uri: "model.bin", artifact_checksum: "a".repeat(64) }, "csrf");
+    await adminApi.approveModel("model-1", "csrf");
+    await adminApi.activateModel("model-1", null, "csrf");
+    await adminApi.rollbackModel("model-2", "model-1", "csrf");
+    expect(mockedClient.post).toHaveBeenNthCalledWith(1, "/api/v1/admin/models", expect.any(Object), { csrfToken: "csrf" });
+    expect(mockedClient.post).toHaveBeenNthCalledWith(2, "/api/v1/admin/models/model-1/approve", {}, { csrfToken: "csrf" });
+    expect(mockedClient.post).toHaveBeenNthCalledWith(3, "/api/v1/admin/models/model-1/activate", { expected_active_model_id: null }, { csrfToken: "csrf" });
+    expect(mockedClient.post).toHaveBeenNthCalledWith(4, "/api/v1/admin/models/model-2/rollback", { expected_active_model_id: "model-1" }, { csrfToken: "csrf" });
+  });
+});

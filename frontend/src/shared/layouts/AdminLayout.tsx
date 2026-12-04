@@ -52,7 +52,7 @@ const ADMIN_NAVIGATION: readonly AdminNavItem[] = [
     label: "Mô hình AI",
     path: ROUTE_PATHS.adminModels,
     description: "Model registry",
-    roles: ["ADMIN"],
+    roles: ["RECEIVER", "ADMIN"],
     icon: "◇"
   }
 ];

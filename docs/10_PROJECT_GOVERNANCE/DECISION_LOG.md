@@ -40,6 +40,7 @@ Các lựa chọn dưới đây được chốt để bắt đầu local impleme
 | DEC-016 | Report submission degradation | Persist report independently of ML availability; unavailable/malformed inference becomes INFERENCE_FAILED with category/confidence NULL; raw_content unchanged | reports.py, PostgreSQL/endpoint tests, CI #26 | ACCEPTED |
 | DEC-017 | Review/database invariant | Append review first; transaction-local `stnlp.current_review_id` binds final_category update to exact review; PostgreSQL actor/consistency triggers and append-only protection | Alembic 0002, PostgreSQL tests, CI #26 | ACCEPTED |
 | DEC-018 | Single active model | Partial unique index allows one global ACTIVE; advisory transaction lock serializes activation/rollback; retire previous model before promoting target | Model API, concurrency/rollback tests, CI #26 | ACCEPTED FOR LOCAL REGISTRY |
+| DEC-019 | Model Registry authorization | Dedicated `model.manage`: ACTIVE RECEIVER/ADMIN plus `MODEL_MANAGER_USER_IDS_CSV`; empty allow-list denies all; independent from dataset/training | ADR-0007, centralized Backend permission, API/UI tests | PROPOSED — owner approval required before shared/production allow-list |
 ## 4. Trade-offs and implementation controls
 
 | ID | Chủ đề | Quy tắc |

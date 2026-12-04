@@ -68,7 +68,7 @@ describe("AdminLayout", () => {
     expect(screen.getByRole("link", { name: /Phản ánh/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Bản đồ/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Bộ dữ liệu/ })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Mô hình AI/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /Mô hình AI/ })).toBeTruthy();
     receiver.unmount();
 
     renderAdmin("/admin/models", ["ADMIN"]);
