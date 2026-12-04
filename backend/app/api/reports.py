@@ -144,6 +144,30 @@ ALLOWED_CONFIDENCE_TYPES = {
     "MODEL_PROBABILITY_UNCALIBRATED",
     "CALIBRATED_PROBABILITY",
 }
+INTERNAL_INFERENCE_ERROR_CODES = {
+    "NO_ACTIVE_MODEL",
+    "MODEL_REGISTRY_UNAVAILABLE",
+    "MODEL_FAMILY_UNSUPPORTED",
+    "MODEL_METADATA_MISMATCH",
+    "PREPROCESSING_VERSION_MISMATCH",
+    "LABEL_SCHEMA_VERSION_MISMATCH",
+    "CATEGORY_CATALOG_MISMATCH",
+    "ARTIFACT_PATH_INVALID",
+    "ARTIFACT_MISSING",
+    "ARTIFACT_UNREADABLE",
+    "ARTIFACT_CHECKSUM_MISMATCH",
+    "MODEL_ARTIFACT_INVALID",
+    "INVALID_INPUT",
+    "PREPROCESSING_FAILED",
+    "UNKNOWN_MODEL_LABEL",
+    "SCORE_SEMANTICS_MISMATCH",
+    "SCORE_INVALID",
+    "SCORE_OUT_OF_RANGE",
+    "INFERENCE_TIMEOUT",
+    "INFERENCE_EXECUTION_FAILED",
+    "INFERENCE_SERVICE_UNAVAILABLE",
+    "ACTIVE_MODEL_CHANGED_DURING_LOAD",
+}
 
 
 def _request_ml_prediction(
@@ -178,14 +202,25 @@ def _request_ml_prediction(
         )
         return None, "ML_SERVICE_UNAVAILABLE"
 
-    if response.status_code == 409:
-        return None, "NO_ACTIVE_MODEL"
     if response.status_code != 200:
-        code = (
-            "ML_SERVICE_UNAVAILABLE"
-            if response.status_code >= 500
-            else "ML_SERVICE_REJECTED"
-        )
+        code = None
+        try:
+            error_body = response.json()
+            candidate_code = error_body.get("code") if isinstance(error_body, dict) else None
+            if isinstance(candidate_code, str) and candidate_code in INTERNAL_INFERENCE_ERROR_CODES:
+                code = candidate_code
+        except (ValueError, TypeError, AttributeError):
+            pass
+        if response.status_code == 409:
+            code = code or "NO_ACTIVE_MODEL"
+        elif response.status_code == 504:
+            code = code or "ML_SERVICE_TIMEOUT"
+        elif response.status_code == 401:
+            code = code or "ML_SERVICE_AUTH_FAILED"
+        elif response.status_code >= 500:
+            code = code or "ML_SERVICE_UNAVAILABLE"
+        else:
+            code = code or "ML_SERVICE_REJECTED"
         logging.getLogger(__name__).warning(
             "ML inference returned HTTP %s report_id=%s",
             response.status_code,

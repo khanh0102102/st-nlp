@@ -328,7 +328,7 @@ def train_neural(
 
 
 def load_neural_artifact(path: Path) -> tuple[nn.Module, dict[str, Any]]:
-    artifact = torch.load(path, map_location="cpu", weights_only=False)
+    artifact = torch.load(path, map_location="cpu", weights_only=True)
     class_codes = artifact["class_codes"]
     model = _build_model(
         artifact["model_family"],

@@ -28,6 +28,7 @@ from app.db.models import (
 from app.db.seed import CATEGORIES
 from app.infrastructure.audit import append_audit_event
 from app.ml.preprocessing import text_fingerprint
+from app.ml.contracts import LABEL_SCHEMA_VERSION
 from app.services.dataset_csv import (
     DatasetCsvInputError,
     ParsedDatasetCsv,
@@ -43,7 +44,6 @@ LABEL_STATUSES = {"LABELED", "UNLABELED", "NEEDS_REVIEW", "INSUFFICIENT_INFORMAT
 SPLITS = {"TRAIN", "VALIDATION", "TEST"}
 DATASET_STATUSES = {"DRAFT", "VALIDATING", "READY", "FROZEN", "ARCHIVED"}
 OFFICIAL_CATEGORY_CODES = frozenset(item[0] for item in CATEGORIES)
-LABEL_SCHEMA_VERSION = "stnlp-11-categories-v1"
 
 
 class DatasetCreate(BaseModel):

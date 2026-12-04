@@ -19,6 +19,7 @@ COPY backend/alembic.ini ./alembic.ini
 COPY backend/migrations ./migrations
 COPY --chown=stnlp:stnlp backend/app ./app
 COPY backend/docker-entrypoint.sh ./docker-entrypoint.sh
+RUN sed -i 's/\r$//' ./docker-entrypoint.sh
 
 USER stnlp
 
@@ -65,3 +66,8 @@ USER stnlp
 
 ENTRYPOINT ["python"]
 CMD ["-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_ml_neural.py"]
+
+FROM ml-training AS ml-inference
+
+ENTRYPOINT ["uvicorn"]
+CMD ["app.ml.inference_service:app", "--host", "0.0.0.0", "--port", "8100", "--no-access-log"]
