@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ ALGORITHM_NAMES = {
 }
 LEASE_SECONDS = int(os.getenv("TRAINING_LEASE_SECONDS", "120"))
 MAX_ATTEMPTS = int(os.getenv("TRAINING_MAX_ATTEMPTS", "3"))
+TRAINING_RUN_TIMEOUT_SECONDS = int(os.getenv("TRAINING_RUN_TIMEOUT_SECONDS", "3600"))
 logger = logging.getLogger(__name__)
 
 
@@ -142,16 +143,46 @@ def claim_training_run(
     session: Session, worker_id: str, run_id: UUID | None = None
 ) -> TrainingRun | None:
     now = datetime.now(UTC)
-    # Expired leases are reclaimed in the same locked transaction as claims.
+    # Expired leases and timed-out pre-queue RUNNING records are handled in the
+    # same locked transaction as claims. Older direct-training records can lack
+    # both a lease and a snapshot; those are failed closed below, never retrained.
+    legacy_running_cutoff = now - timedelta(seconds=TRAINING_RUN_TIMEOUT_SECONDS)
     stale = session.scalars(select(TrainingRun).where(
         TrainingRun.run_status == "RUNNING",
-        TrainingRun.lease_expires_at < now,
+        or_(
+            TrainingRun.lease_expires_at < now,
+            and_(
+                TrainingRun.lease_expires_at.is_(None),
+                TrainingRun.worker_id.is_(None),
+                TrainingRun.started_at.is_not(None),
+                TrainingRun.started_at < legacy_running_cutoff,
+            ),
+        ),
     ).with_for_update(skip_locked=True)).all()
     for run in stale:
-        if run.cancel_requested_at is not None or run.attempt_count >= run.max_attempts:
+        missing_legacy_snapshot = (
+            run.lease_expires_at is None and run.dataset_snapshot_sha256 is None
+        )
+        if run.cancel_requested_at is not None:
+            run.run_status = "CANCELLED"
+            run.failure_code = None
+            run.failure_summary = None
+            run.finished_at = now
+            run.progress_json = {"stage": "CANCELLED"}
+            _audit_transition(run, run.run_status)
+        elif missing_legacy_snapshot:
+            run.run_status = "FAILED"
+            run.failure_code = "MISSING_WORKER_LEASE"
+            run.failure_summary = (
+                "Timed-out legacy training run has no worker lease or dataset snapshot."
+            )
+            run.finished_at = now
+            run.progress_json = {"stage": "FAILED"}
+            _audit_transition(run, run.run_status, run.failure_code)
+        elif run.attempt_count >= run.max_attempts:
             run.run_status = "CANCELLED" if run.cancel_requested_at else "FAILED"
-            run.failure_code = None if run.cancel_requested_at else "LEASE_EXPIRED"
-            run.failure_summary = None if run.cancel_requested_at else "Worker lease expired after maximum attempts."
+            run.failure_code = "LEASE_EXPIRED"
+            run.failure_summary = "Worker lease expired after maximum attempts."
             run.finished_at = now
             run.progress_json = {"stage": run.run_status}
             _audit_transition(run, run.run_status, run.failure_code)

@@ -1,74 +1,127 @@
-# ST-NLP — Smart Traffic & Urban Incident Classifier
+# ST-NLP
 
-ST-NLP là hệ thống hỗ trợ tiếp nhận phản ánh giao thông và hạ tầng đô thị. NLP được thiết kế để phân loại nội dung văn bản vào đúng 11 danh mục; kết quả AI chỉ là đề xuất, cán bộ có thẩm quyền mới xác nhận nhãn cuối cùng.
+ST-NLP (Smart Traffic & Urban Incident Classifier) là ứng dụng web tiếp nhận phản ánh về giao thông và hạ tầng đô thị. Hệ thống dùng NLP/ML để đề xuất một trong 11 danh mục; cán bộ tiếp nhận xem xét và xác nhận hoặc điều chỉnh kết quả.
 
-## Trạng thái repository
+## Tính năng
 
-- Branch đang chứa implementation đã kiểm thử: feature/project-foundation.
-- main chưa được cập nhật các commit triển khai này; không dùng lệnh clone mặc định nếu cần lấy phiên bản đang phát triển.
-- CI run #26 ([result](https://github.com/khanh0102102/st-nlp/actions/runs/46146303002)) xác minh Docker build, PostgreSQL migration upgrade/downgrade/re-upgrade, đúng 11 categories/12 business tables, 61 backend tests passed + 1 skipped, 8 neural tests passed, model activate/rollback concurrency, trainer CLI smoke và health checks.
-- Đây là local development foundation, chưa phải release hoàn chỉnh hoặc production-ready.
+- Cổng người dân: đăng nhập, gửi phản ánh bằng văn bản, đính kèm ảnh, chọn vị trí và xem trạng thái cùng kết quả AI.
+- Cổng cán bộ: tra cứu, xem bản đồ, kiểm duyệt phản ánh và cập nhật trạng thái theo quyền được cấp.
+- Quản lý dữ liệu AI: nhập CSV, quản lý Dataset/Samples, tạo Training Run, xem metrics và quản lý phiên bản model.
+- Inference service riêng: nạp model `ACTIVE` đã đăng ký và trả nhãn đề xuất cùng confidence. Kết quả AI cần cán bộ xem xét.
+- PostgreSQL lưu dữ liệu; named volumes lưu database, ảnh tải lên, model artifacts và audit events.
 
-## Local development (Docker-only)
+## Yêu cầu
 
-Prerequisites trên máy host: Git, Docker Desktop (Windows/macOS) hoặc Docker Engine + Docker Compose plugin (Linux), và trình duyệt. Không cần cài Python, Node.js, npm, pip, PostgreSQL hoặc thư viện NLP/ML trên host.
+Cần Git, Docker Desktop (Windows/macOS) hoặc Docker Engine cùng Docker Compose plugin (Linux), và trình duyệt. Không cần cài Python, Node.js, PostgreSQL hay thư viện NLP/ML trên máy host.
 
-Lấy đúng branch đã triển khai:
+## Chạy local
 
-    git clone --branch feature/project-foundation --single-branch https://github.com/khanh0102102/st-nlp.git
-    cd st-nlp
-    docker compose up --build -d
+Clone repository và vào thư mục dự án:
 
-Mở http://localhost:8080.
+```bash
+git clone https://github.com/khanh0102102/st-nlp.git
+cd st-nlp
+```
 
-Các cấu hình local mặc định đủ để chạy stack cơ bản. Sao chép .env.example thành .env khi muốn tùy chỉnh biến môi trường hoặc cấu hình Google OAuth. Đăng nhập Google thật cần OAuth client credentials và redirect URI hợp lệ; CI không kiểm thử tài khoản Google thật.
+Các giá trị mặc định trong Compose dùng cho local. Nếu cần cấu hình riêng, sao chép `.env.example` thành `.env` rồi chỉnh các biến cần thiết. Không commit `.env`.
 
-Lệnh quản trị:
+Build và khởi động toàn bộ dịch vụ mặc định:
 
-    docker compose ps
-    docker compose logs -f
-    docker compose logs -f api
-    docker compose down
+```bash
+docker compose up --build -d
+docker compose ps
+```
 
-Cảnh báo: docker compose down -v xóa named volumes, bao gồm PostgreSQL, uploads, model artifacts và audit local. Chỉ dùng khi chủ động muốn xóa dữ liệu.
+Mở ứng dụng tại <http://localhost:8080>. API tự chạy migration và seed danh mục khi khởi động. Stack mặc định gồm PostgreSQL, API, frontend/Nginx và `ml-inference`. Kiểm tra trạng thái bằng `docker compose ps`; các dịch vụ chính cần ở trạng thái healthy.
 
-## Docker profiles
+### Đăng nhập
 
-- Mặc định: PostgreSQL, FastAPI và frontend/Nginx.
-- Profile test: backend/API tests và CPU neural tests.
-- Profile training: image CLI huấn luyện riêng; không cài dependency ML nặng vào API runtime.
+- Người dân đăng nhập bằng Google. Cần cấu hình `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` và redirect URI trong `.env`; redirect URI local mặc định là `http://localhost:8080/api/v1/auth/google/callback`.
+- Tài khoản cán bộ được tạo riêng bằng CLI. Lệnh sau hỏi mật khẩu an toàn trong terminal:
 
-Huấn luyện yêu cầu dataset đã đóng băng, đủ TRAIN/VALIDATION/TEST và TRAIN có đủ 11 danh mục. CI đã chạy NB/SVM training integration trên dataset tổng hợp trong PostgreSQL và xác minh TrainingRun, 120 TrainingMetric rows, ModelVersion, checksum và artifact reload; chưa chứng minh chất lượng mô hình trên dataset thật. Xem Deployment Guide.
+```bash
+docker compose exec api python -m app.cli create-staff \
+  --email "canbo@example.com" \
+  --display-name "Cán bộ thử nghiệm" \
+  --role ADMIN
+```
 
-## Phạm vi hiện tại và giới hạn
+`--role` nhận `ADMIN` hoặc `RECEIVER`. Quyền quản lý Dataset, Training và Model Registry còn cần UUID tài khoản nằm trong các allowlist tương ứng ở `.env`: `DATASET_MANAGER_USER_IDS_CSV`, `TRAINING_MANAGER_USER_IDS_CSV` và `MODEL_MANAGER_USER_IDS_CSV`. Ba quyền này độc lập; role không tự cấp các quyền đó. Sau khi đổi `.env`, tạo lại các service cần nhận cấu hình, ví dụ:
 
-- Database implementation giữ đúng 12 bảng nghiệp vụ, seed đúng 11 danh mục; critical raw_content/review/model-registry invariants được bảo vệ ở PostgreSQL.
-- Backend có nền tảng auth, reports, review, dashboard, dataset và model-registry APIs; các luồng nghiệp vụ vẫn đang được hoàn thiện.
-- NLP/ML core đã có Vietnamese preprocessing, metrics, TF-IDF + Naive Bayes/Linear SVM, CNN 1D và BiLSTM components.
-- Chưa có inference service được xác thực để nạp active model và xử lý prediction end-to-end. Khi chưa có model, hệ thống không tự tạo nhãn AI giả.
-- Citizen Portal đã có nền tảng, đăng nhập/hồ sơ, gửi phản ánh, chọn vị trí, lịch sử và chi tiết phản ánh; luồng OAuth thật và nghiệm thu end-to-end trên môi trường triển khai vẫn còn mở. Admin Portal, dashboard và bản đồ quản trị chưa được triển khai hoàn chỉnh.
+```bash
+docker compose up -d --force-recreate api
+docker compose --profile training up -d --force-recreate training-worker
+```
+
+## Huấn luyện và quản lý model
+
+Training worker chỉ chạy khi bật profile `training`:
+
+```bash
+docker compose --profile training up --build -d training-worker
+```
+
+Trong cổng quản trị, vào `/admin/datasets` để nhập và chuẩn bị dữ liệu, rồi vào `/admin/training` để tạo Training Run. Dataset phải được đóng băng (`FROZEN`) và đáp ứng điều kiện chia tập/nhãn theo đặc tả. Xem hướng dẫn chi tiết ở [Deployment Guide](docs/08_DEPLOYMENT/DEPLOYMENT_GUIDE.md), [Dataset Specification](docs/09_AI_ML/DATASET_SPECIFICATION.md) và [API Specification](docs/04_API/API_SPECIFICATION.md).
+
+Training artifact được lưu trong named volume `model_artifacts_data`, không nằm trong Git. Sau khi huấn luyện, cần đánh giá và thực hiện đúng quy trình quản lý trạng thái model trước khi model `ACTIVE` được inference service sử dụng.
+
+## Lệnh vận hành thường dùng
+
+```bash
+docker compose ps
+docker compose logs -f api
+docker compose logs -f ml-inference
+docker compose logs -f training-worker
+docker compose down
+```
+
+`docker compose down` giữ lại dữ liệu trong named volumes. **Không chạy `docker compose down -v` nếu muốn giữ database, ảnh, model artifacts và audit events**; lệnh đó xóa các volume này.
+
+## Kiểm tra và test
+
+Kiểm tra cú pháp Compose:
+
+```bash
+docker compose config --quiet
+```
+
+Các test được chạy trong container, ví dụ:
+
+```bash
+docker compose --profile test run --build --rm frontend-test
+docker compose --profile test run --build --rm --no-deps ml-test
+docker compose --profile test run --build --rm api-test
+```
+
+`api-test` chạy chuỗi migration có bước downgrade/re-upgrade; chỉ chạy trên database test dùng riêng, không chạy với database local chứa dữ liệu cần giữ. Hướng dẫn kiểm thử và các giới hạn của từng test nằm trong [Deployment Guide](docs/08_DEPLOYMENT/DEPLOYMENT_GUIDE.md).
+
+## Dữ liệu và file local
+
+`Data/` chứa dữ liệu CSV local và được `.gitignore` loại khỏi Git. Không commit dữ liệu người dùng, `.env`, ảnh upload, audit log hoặc model artifacts. Dùng `.env.example` làm mẫu cấu hình an toàn.
 
 ## Cấu trúc repository
 
-- docs/: yêu cầu, nghiệp vụ, kiến trúc, database, API, UI/UX, phát triển, kiểm thử, triển khai, AI/ML và governance.
-- backend/: FastAPI, SQLAlchemy, Alembic, APIs và NLP/ML modules.
-- frontend/: React/Vite SPA được phục vụ qua Nginx.
-- docker-compose.yml: local application, test và training profiles.
+- `frontend/`: React, TypeScript và Vite.
+- `backend/`: FastAPI, SQLAlchemy, Alembic và API/NLP/ML.
+- `database/`: tài liệu và tài nguyên database.
+- `docker/`: cấu hình Docker/Nginx.
+- `docs/`: yêu cầu, kiến trúc, API, dữ liệu, AI/ML, kiểm thử và triển khai.
+- `docker-compose.yml`: các dịch vụ local và profile `test`, `training`, `development`.
 
-## Tài liệu bắt đầu
+Compose hiện còn khai báo profile `data-collection`, nhưng checkout này chưa có `tools/data_collection/Dockerfile`; profile đó chưa build/chạy được. Phần thu thập dữ liệu chưa được tính là chức năng hoàn tất.
 
-- AGENTS.md — quy tắc coding agent.
-- docs/README.md — mục lục.
-- Repository Audit, Requirements Traceability Matrix, Implementation Plan, Decision Log và Implementation Status trong docs/10_PROJECT_GOVERNANCE/.
+## Tài liệu
 
-## API foundation hiện có
+- [Tổng quan dự án](docs/00_OVERVIEW/PROJECT_OVERVIEW.md)
+- [Phạm vi dự án](docs/00_OVERVIEW/PROJECT_SCOPE.md)
+- [Đặc tả 11 danh mục](docs/01_REQUIREMENTS/CLASSIFICATION_SPECIFICATION.md)
+- [Kiến trúc hệ thống](docs/02_ARCHITECTURE/SYSTEM_ARCHITECTURE.md)
+- [Thiết kế database](docs/03_DATABASE/DATABASE_DESIGN.md)
+- [Đặc tả API](docs/04_API/API_SPECIFICATION.md)
+- [Hướng dẫn triển khai local](docs/08_DEPLOYMENT/DEPLOYMENT_GUIDE.md)
+- [Đặc tả Dataset](docs/09_AI_ML/DATASET_SPECIFICATION.md)
+- [Mục lục tài liệu](docs/README.md)
 
-- Catalog: GET /api/v1/categories.
-- Citizen profile/reports: /api/v1/citizen/profile, /api/v1/citizen/reports.
-- Attachments: /api/v1/attachments và report-scoped download routes.
-- Staff review/history/status transitions: /api/v1/admin/reports.
-- Dashboard/map: /api/v1/admin/dashboard/*, /api/v1/admin/map/reports.
-- Auth: /api/v1/auth/staff/login, Google OIDC start/callback, session, CSRF và logout.
-- Dataset/model registry foundations: /api/v1/admin/datasets, /api/v1/admin/models.
+## Trạng thái triển khai
 
-Xem API Specification. Các endpoint tồn tại trong code chưa đồng nghĩa toàn bộ workflow và frontend đã được nghiệm thu. External Google OAuth chưa được thử bằng credentials thật; inference chưa hoàn chỉnh, nên không tạo prediction category/confidence giả.
+Đây là dự án đang phát triển và kiểm thử local. Việc chạy được bằng Docker Compose không đồng nghĩa đã sẵn sàng production. Trước khi triển khai dùng chung cần hoàn tất cấu hình secret, OAuth, bảo mật, nguồn và quyền sử dụng dữ liệu, lưu trữ/backup, giám sát và quy trình phê duyệt model theo tài liệu dự án.

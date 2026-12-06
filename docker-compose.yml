@@ -260,6 +260,29 @@ services:
     stop_grace_period: 5m
     restart: unless-stopped
 
+  data-collection:
+    profiles: ["data-collection"]
+    build:
+      context: .
+      dockerfile: tools/data_collection/Dockerfile
+    working_dir: /workspace
+    volumes:
+      - ./tools/data_collection:/workspace
+    networks:
+      - data_collection_egress
+    command: ["--help"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 1.0
+    init: true
+    restart: "no"
+
   web:
     build:
       context: .
@@ -289,5 +312,6 @@ volumes:
   frontend_node_modules:
 
 networks:
+  data_collection_egress: {}
   inference_internal:
     internal: true

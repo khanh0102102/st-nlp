@@ -71,3 +71,8 @@ models/*.onnx
 .ipynb_checkpoints/
 .pytest_cache/
 test-reports/
+
+# Local web collection config and generated/source data (never commit collected text)
+tools/data_collection/sources.json
+tools/data_collection/output/
+/Data/
