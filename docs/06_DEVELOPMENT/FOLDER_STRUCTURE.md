@@ -26,6 +26,8 @@
     ├── frontend/
     ├── backend/
     ├── database/
+    ├── tools/
+    │   └── data_collection/ # CLI thu thập dữ liệu độc lập, chạy trong Docker
     └── tests/
 
 ## 2. Frontend structure hiện tại và hướng mở rộng

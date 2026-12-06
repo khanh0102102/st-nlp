@@ -47,6 +47,7 @@
 ## 09 — AI/ML
 
 - DATASET_SPECIFICATION (09_AI_ML/DATASET_SPECIFICATION.md).
+- PROMPT 25 Dataset Governance deliverables (Proposed/Draft pending owner approval): Data Source Register template, Dataset Approval Checklist, Labeling/Adjudication Guideline and Data Split & Leakage Prevention Policy.
 - PREPROCESSING (09_AI_ML/PREPROCESSING.md).
 - MODEL_DESIGN (09_AI_ML/MODEL_DESIGN.md).
 
@@ -62,6 +63,8 @@
 - PROMPT_21_TRAINING_MANAGEMENT_UI — Training Runs UI, Dataset selector contract gap and bounded polling.
 - PROMPT_23_MODEL_REGISTRY_UI — Model lifecycle UI, registry API metadata and proposed model permission policy.
 - PROMPT_24_FULL_LIFECYCLE_E2E — Docker/PostgreSQL end-to-end lifecycle, synthetic fixture boundaries, restart checks and CI test reports.
+- PROMPT_25_DATASET_GOVERNANCE — provenance gap audit, proposed data contract/options, approval checklist and owner blockers; no legal approval or enforcement is claimed.
+- PROMPT_25_OWNER_DECISIONS — owner decision register and proposed backend governance contract for Prompt25B; no decision is approved by this document.
 - DECISION_LOG, IMPLEMENTATION_STATUS.
 - ADR-0001 Docker-only.
 - ADR-0002 Technology Stack.

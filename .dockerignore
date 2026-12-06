@@ -50,10 +50,13 @@ uploads/
 media/
 
 # User datasets, model artifacts and generated checkpoints
+/Data/
 /datasets/
 /artifacts/
 /checkpoints/
 /model_artifacts/
+tools/data_collection/output/
+tools/data_collection/sources.json
 *.pt
 *.pth
 *.h5

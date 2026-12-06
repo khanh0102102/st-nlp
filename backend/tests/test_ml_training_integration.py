@@ -23,6 +23,7 @@ from app.db.models import (
 from app.infrastructure.database import engine
 from app.ml.classical import load_classical_artifact, predict_classical
 from app.ml.training_jobs import (
+    TRAINING_RUN_TIMEOUT_SECONDS,
     claim_training_run,
     dataset_snapshot,
     enqueue_training_run,
@@ -454,6 +455,39 @@ def test_training_expired_lease_is_reclaimed_and_bounded(db_session: Session) ->
     db_session.refresh(recovered)
     assert recovered.run_status == "FAILED"
     assert recovered.failure_code == "LEASE_EXPIRED"
+
+
+def test_timed_out_legacy_running_run_without_lease_fails_closed(
+    db_session: Session,
+) -> None:
+    from datetime import timedelta
+
+    user = _create_admin(db_session)
+    dataset, _ = _create_dataset(db_session, user=user)
+    run, _ = enqueue_training_run(
+        db_session,
+        dataset_id=dataset.id,
+        model_family="NB",
+        created_by=user.id,
+        idempotency_key="legacy-running-no-lease-key",
+    )
+    run.run_status = "RUNNING"
+    run.started_at = datetime.now(UTC) - timedelta(
+        seconds=TRAINING_RUN_TIMEOUT_SECONDS + 1
+    )
+    run.dataset_snapshot_sha256 = None
+    run.worker_id = None
+    run.lease_expires_at = None
+    run.progress_json = None
+    db_session.commit()
+
+    assert claim_training_run(db_session, "worker-legacy-recovery") is None
+    db_session.refresh(run)
+    assert run.run_status == "FAILED"
+    assert run.failure_code == "MISSING_WORKER_LEASE"
+    assert run.finished_at is not None
+    assert run.worker_id is None
+    assert run.lease_expires_at is None
 
 
 def test_training_retry_is_bounded_and_timeout_is_terminal(

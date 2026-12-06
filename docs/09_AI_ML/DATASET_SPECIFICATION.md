@@ -214,3 +214,11 @@ Không có schema migration, import-history table hay cột mới. Receipt của
 Receipt không tạo liên kết import_id trên từng DatasetSample vì schema hiện tại không có cột này; không thể chứng minh một sample riêng thuộc receipt nào chỉ từ row sample. Preview/reject events đi qua audit JSONL local hiện hữu, không phải durable production audit; không có lịch sử từ chối bền vững sau khi log local bị mất. Không lưu file CSV trong public/permanent storage; chỉ lưu receipt metadata và SHA-256. Nếu cần truy xuất file gốc, per-row import_id, retention bền vững hay rejected-import history, cần quyết định/phê duyệt riêng và đánh giá schema/audit sink, không tự thêm bảng thứ 13.
 
 CSV import không đánh dấu sample/Dataset là approved. Dataset acceptance vẫn cần provenance/quyền sử dụng được con người xác nhận theo Dataset Specification và TBD-010.
+
+## 15. Governance gate — Proposed, chưa được triển khai
+
+Dataset phải có bằng chứng quyền sử dụng và privacy review được người có thẩm quyền xác nhận riêng cho từng mục đích trước khi được xem là eligible cho research, training, evaluation hoặc deployment. Trạng thái kỹ thuật `READY`/`FROZEN` không phải approval. Dataset thiếu approval được xem là `NOT APPROVED/PENDING` theo quy trình đề xuất, kể cả khi validate/freeze thành công.
+
+Register/checklist/guideline/split policy, quyết định chờ Owner và backend contract đề xuất được ghi tại [PROMPT 25 — Dataset Governance](../10_PROJECT_GOVERNANCE/PROMPT_25_DATASET_GOVERNANCE.md) và [PROMPT 25 — Owner Decisions](../10_PROJECT_GOVERNANCE/PROMPT_25_OWNER_DECISIONS.md). Các tài liệu đang Proposed/Draft; code hiện chưa chặn Training Run dựa trên quyền/consent/PII approval. Chưa có nguồn dữ liệu thật nào được phê duyệt hoặc dùng trong CI. Không nhập dữ liệu thật hay tuyên bố có approval cho đến khi Project Owner/privacy/data owner cung cấp và duyệt bằng chứng.
+
+Gate machine-enforceable cần policy, approver authorization, approval snapshot/expiry/revocation, per-row lineage và audit retention được chốt trước. Không thay đổi enum Dataset, schema 12 bảng hay API trong tài liệu này; các lựa chọn và impact đang chờ quyết định owner.
